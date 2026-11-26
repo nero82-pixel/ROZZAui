@@ -28,6 +28,7 @@ function CP:Build(anchor)
   local f = CreateFrame("Frame", "ROZZAuiCraftPanel", anchor, "BackdropTemplate")
   self.frame = f
   f:SetWidth(WIDTH)
+  f:SetClampedToScreen(true)
   f:SetFrameStrata("HIGH")
   W.Skin(f, "bg", "line", R.db.ui.alpha)
   f:SetPoint("TOPLEFT", anchor, "TOPRIGHT", R.modules.economy.db.panelOffset or 44, 0)

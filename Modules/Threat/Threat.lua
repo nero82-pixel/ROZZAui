@@ -276,13 +276,16 @@ end
 local function ShowNumber(fs, v)
   if v == nil then fs:SetText(T.Hex("dim", "—")); return end
   if Safe(v) then
-    if v >= 1000000 then fs:SetText(string.format("%.1fm", v / 1000000))
-    elseif v >= 10000 then fs:SetText(string.format("%.1fk", v / 1000))
-    else fs:SetText(tostring(math.floor(v + 0.5))) end
+    if v >= 1000000 then fs:SetText(string.format("%.2fm", v / 1000000))
+    elseif v >= 10000 then fs:SetText(string.format("%.2fk", v / 1000))
+    else fs:SetText(string.format("%.2f", v)) end
     return
   end
+  -- protected number: format it to 2 decimals (formatting keeps it protected, but it still displays)
+  local ok, txt = pcall(string.format, "%.2f", v)
+  if ok and pcall(fs.SetText, fs, txt) then return end
   if AbbreviateNumbers then
-    local ok, txt = pcall(AbbreviateNumbers, v)
+    ok, txt = pcall(AbbreviateNumbers, v)
     if ok and pcall(fs.SetText, fs, txt) then return end
   end
   if not pcall(fs.SetText, fs, v) then fs:SetText(T.Hex("muted", "protected")) end

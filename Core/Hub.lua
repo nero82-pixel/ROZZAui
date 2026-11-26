@@ -87,7 +87,7 @@ function Hub:Build()
   self.pages = {}
 
   self:BuildRail()
-  f:SetScale(R.db.ui.scale)
+  f:SetScale(R:FitScale(860, 660))
 end
 
 function Hub:Entries()
@@ -173,6 +173,6 @@ end
 
 function Hub:ApplyAppearance()
   if not self.frame then return end
-  self.frame:SetScale(R.db.ui.scale)
+  self.frame:SetScale(R:FitScale(860, 660))
   self.frame:SetBackdropColor(T.c.bg[1], T.c.bg[2], T.c.bg[3], R.db.ui.alpha)
 end

@@ -1,6 +1,16 @@
 -- ROZZAui boot: loaded last. Wires saved data, modules, dock, strip, slash.
 local ADDON, R = ...
 
+-- UI scale for a window of w x h (unscaled units): the chosen scale, shrunk
+-- only as far as needed so the window still fits on a small or low-res screen.
+function R:FitScale(w, h)
+  local s = (self.db and self.db.ui and self.db.ui.scale) or 1
+  local uw, uh = UIParent:GetWidth(), UIParent:GetHeight()
+  if w and uw and uw > 0 and w * s > uw - 16 then s = (uw - 16) / w end
+  if h and uh and uh > 0 and h * s > uh - 40 then s = (uh - 40) / h end
+  return math.max(0.5, s)
+end
+
 function R:ApplyAppearance()
   if self.Hub then self.Hub:ApplyAppearance() end
   if self.Dock then self.Dock:Apply() end

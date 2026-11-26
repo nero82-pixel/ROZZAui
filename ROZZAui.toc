@@ -2,7 +2,7 @@
 ## Title: |cffE0B25AROZZA|rui
 ## Notes: One addon, many modules: economy prices and craft profit, info strip and a tidy dock. More modules to come.
 ## Author: Myles Watkins
-## Version: 0.6.3
+## Version: 0.6.4
 ## IconTexture: Interface\AddOns\ROZZAui\Media\Icons\economy
 ## OptionalDeps: Auc-Advanced
 ## SavedVariables: ROZZAuiDB

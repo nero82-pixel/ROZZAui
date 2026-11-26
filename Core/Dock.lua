@@ -59,6 +59,7 @@ function Dock:Build()
     y = y - BTN - 2
   end
   f:SetSize(BTN + PAD * 2, -y + PAD)
+  f:SetScale(R:FitScale(nil, -y + PAD))
 
   -- move with Shift + drag (vertical only)
   f:SetMovable(true)
@@ -96,7 +97,7 @@ function Dock:Apply()
   local tucked = R.db.ui.dockTucked
   self.frame:SetShown(not tucked and not self.combatHidden)
   self.tab:SetShown(tucked and not self.combatHidden)
-  self.frame:SetScale(R.db.ui.scale)
+  self.frame:SetScale(R:FitScale(nil, self.frame:GetHeight()))
   self.tab:ClearAllPoints()
   self.tab:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", 0, R.db.ui.dockY - 20)
 end

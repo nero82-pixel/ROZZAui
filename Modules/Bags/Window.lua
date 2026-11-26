@@ -433,22 +433,35 @@ function Win:Refresh()
   local live = (char == me) and ((view == "bags" and self.kind == "bags") or (view == "bank" and self.kind == "bank" and atBank))
   local cols = self:Columns()
   local width = PAD * 2 + cols * (SIZE + GAP) - GAP
-  f:SetWidth(width)
 
   -- title bar
   local rec = D.CharRecord(char)
   local cc = rec.class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[rec.class]
   self.who.text:SetText(cc and ("|c" .. cc.colorStr .. char .. "|r") or char)
   self.who:SetWidth(self.who.text:GetStringWidth() + 22)
+  local headW = 12 + 20 + 8 + self.who:GetWidth() -- logo + name
   if self.bagsChip then
+    for _, c in ipairs({ self.bagsChip, self.bankChip, self.mailChip }) do
+      c:SetWidth(math.max(40, c.label:GetStringWidth() + 22)) -- re-measure: fonts may have loaded since creation
+    end
     self.bagsChip:ClearAllPoints(); self.bagsChip:SetPoint("LEFT", self.who, "RIGHT", 10, 0)
     self.bankChip:ClearAllPoints(); self.bankChip:SetPoint("LEFT", self.bagsChip, "RIGHT", 4, 0)
     self.mailChip:ClearAllPoints(); self.mailChip:SetPoint("LEFT", self.bankChip, "RIGHT", 4, 0)
     self.bagsChip:SetActive(view == "bags")
     self.bankChip:SetActive(view == "bank")
     self.mailChip:SetActive(view == "mail")
+    headW = headW + 10 + self.bagsChip:GetWidth() + self.bankChip:GetWidth() + self.mailChip:GetWidth() + 8
   end
-  if self.titleTag then self.titleTag:ClearAllPoints(); self.titleTag:SetPoint("LEFT", self.who, "RIGHT", 6, 0) end
+  if self.titleTag then
+    self.titleTag:ClearAllPoints(); self.titleTag:SetPoint("LEFT", self.who, "RIGHT", 6, 0)
+    headW = headW + 6 + self.titleTag:GetStringWidth()
+  end
+  -- right side: close, stack, bag slots (+ Fill bank on the bank window), always reserved
+  local rightW = 6 + 26 + 2 + 26 + 2 + 26 + 14
+  if self.fillBtn then rightW = rightW + 6 + math.max(60, self.fillBtn:GetWidth()) end
+  -- never narrower than the title bar needs, whatever the column count or resolution
+  width = math.max(width, math.ceil(headW + rightW))
+  f:SetWidth(width)
   if self.fillBtn then self.fillBtn:SetShown(live) end
   self.stackBtn:SetShown(live)
   self.slotsBtn:SetShown(live)
@@ -558,6 +571,7 @@ function Win:Refresh()
 
   self.content:SetHeight(contentH)
   f:SetHeight(top + contentH + 10 + FOOT_H)
+  f:SetScale(R:FitScale(width, top + contentH + 10 + FOOT_H))
 
   -- footer
   local money = (char == me) and GetMoney() or rec.money
@@ -678,7 +692,7 @@ end
 
 function Win:ApplyAppearance()
   if not self.frame then return end
-  self.frame:SetScale(R.db.ui.scale)
+  self.frame:SetScale(R:FitScale(self.frame:GetWidth(), self.frame:GetHeight()))
   self.frame:SetBackdropColor(T.c.bg[1], T.c.bg[2], T.c.bg[3], R.db.ui.alpha)
 end
 
