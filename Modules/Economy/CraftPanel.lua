@@ -1,0 +1,295 @@
+-- Economy: craft panel docked beside the professions window.
+local _, R = ...
+local T, W, P, Rec = R.T, R.W, R.Prices, R.Recipes
+local CP = {}
+R.CraftPanel = CP
+
+local WIDTH, PAD = 300, 12
+local SRC_TAG = { vendor = "vendor", vendorE = "vendorE", ah = "ah", avg = "avg", none = "none" }
+
+---------------------------------------------------------------------------
+-- Build
+---------------------------------------------------------------------------
+-- Result card: green for a profit, red for a loss, grey when there's no price.
+local function VerdictCard(parent, title)
+  local c = W.Frame(parent, 10, 62, "raised2", "line")
+  c.title = W.Text(c, title:upper(), 9, "soft", "bold")
+  c.title:SetPoint("TOPLEFT", 10, -9)
+  c.value = W.Text(c, "", 18, "text", "bold")
+  c.value:SetPoint("TOPLEFT", 10, -22)
+  c.note = W.Text(c, "", 10, "soft")
+  c.note:SetPoint("TOPLEFT", 10, -45)
+  c.best = W.Tag(c, "best")
+  c.best:SetPoint("TOPRIGHT", -8, -8)
+  return c
+end
+
+function CP:Build(anchor)
+  local f = CreateFrame("Frame", "ROZZAuiCraftPanel", anchor, "BackdropTemplate")
+  self.frame = f
+  f:SetWidth(WIDTH)
+  f:SetFrameStrata("HIGH")
+  W.Skin(f, "bg", "line", R.db.ui.alpha)
+  f:SetPoint("TOPLEFT", anchor, "TOPRIGHT", R.modules.economy.db.panelOffset or 44, 0)
+  f:EnableMouse(true)
+
+  -- header
+  local head = CreateFrame("Frame", nil, f)
+  head:SetPoint("TOPLEFT", 1, -1); head:SetPoint("TOPRIGHT", -1, -1); head:SetHeight(36)
+  W.Fill(head, "bar"):SetAllPoints()
+  local hl = W.Line(head, true, "lineSoft"); hl:SetPoint("BOTTOMLEFT"); hl:SetPoint("BOTTOMRIGHT")
+  local logo = W.Frame(head, 16, 16, "bar", "gold"); logo:SetPoint("LEFT", 12, 0)
+  W.Text(logo, "R", 10, "gold", "title", "CENTER"):SetPoint("CENTER")
+  self.name = W.Text(head, "", 12, "text", "bold")
+  self.name:SetPoint("LEFT", logo, "RIGHT", 8, 0)
+  self.name:SetPoint("RIGHT", -70, 0)
+  self.scan = W.Text(head, "", 10, "muted", "regular", "RIGHT")
+  self.scan:SetPoint("RIGHT", -12, 0)
+
+  -- verdict cards
+  local cw = math.floor((WIDTH - PAD * 2 - 8) / 2)
+  self.vCard = VerdictCard(f, "Sell to vendor")
+  self.vCard:SetWidth(cw); self.vCard:SetPoint("TOPLEFT", PAD, -48)
+  self.aCard = VerdictCard(f, "Sell on AH")
+  self.aCard:SetWidth(cw); self.aCard:SetPoint("TOPLEFT", self.vCard, "TOPRIGHT", 8, 0)
+
+  self.buyHead = W.Caps(f, "Buy mats at or below")
+  self.buyHead:SetPoint("TOPLEFT", PAD, -122)
+
+  self.rows = {}
+  self.lines = {}
+
+  -- "already own the mats" toggle
+  local own = CreateFrame("Button", nil, f, "BackdropTemplate")
+  W.Skin(own, "field", "lineSoft")
+  own:SetHeight(28)
+  own.label = W.Text(own, "If you already own the mats", 11, "soft")
+  own.label:SetPoint("LEFT", 10, 0)
+  own.chev = W.Icon(own, "chevron", 10, "muted")
+  own.chev:SetPoint("RIGHT", -10, 0)
+  own.detail = W.Text(f, "", 11, "muted")
+  own.detail:SetWordWrap(true)
+  own:SetScript("OnClick", function()
+    R.modules.economy.db.showOwn = not R.modules.economy.db.showOwn
+    CP:Refresh()
+  end)
+  self.own = own
+
+  f:SetScript("OnEnter", nil)
+  f:Hide()
+end
+
+local function Row(i)
+  local f = CP.frame
+  local r = CP.rows[i]
+  if r then return r end
+  r = CreateFrame("Frame", nil, f)
+  r:SetHeight(28)
+  r.icon = r:CreateTexture(nil, "ARTWORK")
+  r.icon:SetSize(20, 20); r.icon:SetPoint("LEFT", 0, 0)
+  r.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+  r.name = W.Text(r, "", 12, "text")
+  r.name:SetPoint("LEFT", r.icon, "RIGHT", 8, 0)
+  r.price = W.Text(r, "", 12, "text", "regular", "RIGHT")
+  r.price:SetPoint("RIGHT", 0, 0)
+  r.tag = W.Tag(r, "ah")
+  r.tag:SetPoint("RIGHT", r.price, "LEFT", -8, 0)
+  r.name:SetPoint("RIGHT", r.tag, "LEFT", -6, 0)
+  r.sep = W.Line(r, true, "lineSoft")
+  r.sep:SetPoint("BOTTOMLEFT"); r.sep:SetPoint("BOTTOMRIGHT")
+  r:EnableMouse(true)
+  r:SetScript("OnEnter", function(self)
+    if self.itemID then
+      GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+      GameTooltip:SetItemByID(self.itemID)
+      GameTooltip:Show()
+    end
+  end)
+  r:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  CP.rows[i] = r
+  return r
+end
+
+local function Line(i, bold)
+  local l = CP.lines[i]
+  if not l then
+    l = CreateFrame("Frame", nil, CP.frame)
+    l:SetHeight(20)
+    l.left = W.Text(l, "", 12, "soft"); l.left:SetPoint("LEFT")
+    l.right = W.Text(l, "", 12, "text", "regular", "RIGHT"); l.right:SetPoint("RIGHT")
+    CP.lines[i] = l
+  end
+  l.left:SetFontObject(T.Font(bold and "bold" or "regular", 12))
+  l.right:SetFontObject(T.Font(bold and "bold" or "regular", 12))
+  T.SetColor(l.left, bold and "text" or "soft")
+  return l
+end
+
+---------------------------------------------------------------------------
+-- Refresh
+---------------------------------------------------------------------------
+local function Paint(card, bg, line, text)
+  local b, l = T.c[bg], T.c[line]
+  card:SetBackdropColor(b[1], b[2], b[3], 1)
+  card:SetBackdropBorderColor(l[1], l[2], l[3], 1)
+  T.SetColor(card.title, text)
+  T.SetColor(card.note, text)
+end
+
+-- how: "guaranteed" or "after 5% cut"
+local function SetCard(card, gain, approx, how, emptyText)
+  if gain == nil then
+    Paint(card, "raised2", "line", "muted")
+    card.value:SetFontObject(T.Font("regular", 12))
+    card.value:SetText(T.Hex("muted", emptyText))
+    card.note:SetText("")
+    return
+  end
+  card.value:SetFontObject(T.Font("bold", 18))
+  card.value:SetText(T.Signed(gain, approx))
+  if gain > 0.5 then
+    Paint(card, "gainBg", "gainLn", "gain")
+    card.note:SetText("Profit, " .. how)
+  elseif gain < -0.5 then
+    Paint(card, "lossBg", "lossLn", "loss")
+    card.note:SetText("Loss, " .. how)
+  else
+    Paint(card, "raised2", "line", "soft")
+    card.note:SetText("Break even")
+  end
+end
+
+function CP:Show(recipeID, anchor)
+  if not self.frame then self:Build(anchor) end
+  self.recipeID = recipeID
+  self:Refresh()
+end
+
+function CP:Hide()
+  if self.frame then self.frame:Hide() end
+end
+
+function CP:Refresh()
+  local f = self.frame
+  if not f then return end
+  local db = R.modules.economy.db
+  if not db.craftPanel or not self.recipeID then f:Hide(); return end
+
+  local rec = Rec.FromSchematic(self.recipeID)
+  if not rec then f:Hide(); return end
+  local info = C_TradeSkillUI.GetRecipeInfo(self.recipeID)
+  local e = Rec.Evaluate(rec)
+
+  self.name:SetText(info and info.name or (rec.o and P.Name(rec.o)) or "")
+  self.scan:SetText(P.HasAuc() and ("AH " .. P.ScanAgeText(true)) or "")
+
+  -- verdicts
+  if not rec.o then
+    SetCard(self.vCard, nil, false, "", "No item made")
+    SetCard(self.aCard, nil, false, "", "No item made")
+  else
+    SetCard(self.vCard, e.vendorGain, e.approx, "guaranteed", "No sell price")
+    SetCard(self.aCard, P.HasAuc() and e.ahGain or nil, e.approx,
+      "after " .. math.floor(P.Cut() * 100) .. "% cut", P.HasAuc() and "No AH data" or "No Auctioneer")
+  end
+  self.vCard.best:SetShown(e.best == "vendor" and (e.bestGain or 0) > 0 and e.ahGain ~= nil)
+  self.aCard.best:SetShown(e.best == "ah" and (e.bestGain or 0) > 0 and e.vendorGain ~= nil)
+
+  -- mats
+  local y = -140
+  for i, m in ipairs(e.mats) do
+    local r = Row(i)
+    r:ClearAllPoints()
+    r:SetPoint("TOPLEFT", PAD, y); r:SetPoint("TOPRIGHT", -PAD, y)
+    r.itemID = m.id
+    r.icon:SetTexture(P.Icon(m.id))
+    r.name:SetText(m.qty .. "\195\151 " .. P.Name(m.id))
+    r.tag:Set(SRC_TAG[m.src] or "none")
+    r.price:SetText((m.src == "vendorE" or m.src == "avg") and ("~" .. T.Money(m.each)) or T.Money(m.each))
+    r:Show()
+    y = y - 28
+  end
+  for i = #e.mats + 1, #self.rows do self.rows[i]:Hide() end
+
+  local n = 0
+  local function line(left, right, bold, gapBefore)
+    n = n + 1
+    if gapBefore then y = y - gapBefore end
+    local l = Line(n, bold)
+    l:ClearAllPoints()
+    l:SetPoint("TOPLEFT", PAD, y); l:SetPoint("TOPRIGHT", -PAD, y)
+    l.left:SetText(left); l.right:SetText(right)
+    l:Show()
+    y = y - 20
+  end
+
+  line("Mats cost", T.Money(e.matsCost) .. (e.missing and T.Hex("warn", " *") or ""), true, 4)
+
+  if rec.o then
+    local q = e.qty
+    local qtxt = q > 1 and (" " .. T.Hex("muted", "\195\151" .. (q == math.floor(q) and q or string.format("%.1f", q)))) or ""
+    if e.vendorEach then line("Vendor pays" .. qtxt, T.Money(e.vendorOut), false, 8) end
+    if e.ahEach then
+      local label = e.ahSrc == "ah" and "AH lowest" or "AH average"
+      if e.ahSrc == "ah" and e.ahCount then label = label .. T.Hex("muted", " (" .. e.ahCount .. " listed)") end
+      line(label, (e.ahSrc == "avg" and "~" or "") .. T.Money(e.ahEach) .. (q > 1 and T.Hex("muted", " ea") or ""), false, e.vendorEach and 0 or 8)
+      line("After " .. math.floor(P.Cut() * 100) .. "% cut", T.Money(e.ahOut))
+    end
+  end
+  for i = n + 1, #self.lines do self.lines[i]:Hide() end
+
+  -- own-mats section
+  y = y - 8
+  local own = self.own
+  own:ClearAllPoints()
+  own:SetPoint("TOPLEFT", PAD, y); own:SetPoint("TOPRIGHT", -PAD, y)
+  y = y - 28
+  if db.showOwn then
+    own.chev:SetRotation(-math.pi / 2)
+    local txt = "Mats valued at what a vendor pays for them: " .. T.Money(e.matsOwn) .. "."
+    if e.ownGain then txt = txt .. "\nSelling the crafted item to a vendor: " .. T.Signed(e.ownGain) .. "." end
+    own.detail:SetText(txt)
+    own.detail:ClearAllPoints()
+    own.detail:SetPoint("TOPLEFT", PAD + 2, y - 6); own.detail:SetPoint("TOPRIGHT", -PAD, y - 6)
+    own.detail:Show()
+    y = y - 6 - own.detail:GetStringHeight()
+  else
+    own.chev:SetRotation(0)
+    own.detail:Hide()
+  end
+
+  f:SetHeight(-y + PAD)
+  f:SetBackdropColor(T.c.bg[1], T.c.bg[2], T.c.bg[3], R.db.ui.alpha)
+  f:Show()
+  if e.pending then
+    if not self.retry then
+      self.retry = C_Timer.NewTimer(0.3, function() self.retry = nil; CP:Refresh() end)
+    end
+  end
+end
+
+---------------------------------------------------------------------------
+-- Hooks into the professions window
+---------------------------------------------------------------------------
+function CP:Hook()
+  local pf = ProfessionsFrame
+  if not pf or self.hooked then return end
+  self.hooked = true
+  local function current()
+    if not pf:IsShown() or not pf.CraftingPage or not pf.CraftingPage:IsShown() then CP:Hide(); return end
+    local form = pf.CraftingPage.SchematicForm
+    local info = form and form.GetRecipeInfo and form:GetRecipeInfo()
+    if info and info.recipeID then CP:Show(info.recipeID, pf) else CP:Hide() end
+  end
+  self.Update = function() C_Timer.After(0, current) end
+  local form = pf.CraftingPage and pf.CraftingPage.SchematicForm
+  if form and form.Init then hooksecurefunc(form, "Init", self.Update) end
+  if EventRegistry then
+    EventRegistry:RegisterCallback("ProfessionsRecipeListMixin.Event.OnRecipeSelected", self.Update, CP)
+  end
+  if pf.CraftingPage then
+    pf.CraftingPage:HookScript("OnShow", self.Update)
+    pf.CraftingPage:HookScript("OnHide", function() CP:Hide() end)
+  end
+  pf:HookScript("OnHide", function() CP:Hide() end)
+end

@@ -1,0 +1,44 @@
+## Interface: 16001, 16000
+## Title: |cffE0B25AROZZA|rui
+## Notes: One addon, many modules: economy prices and craft profit, info strip and a tidy dock. More modules to come.
+## Author: Myles Watkins
+## Version: 0.6.0
+## IconTexture: Interface\AddOns\ROZZAui\Media\Icons\economy
+## OptionalDeps: Auc-Advanced
+## SavedVariables: ROZZAuiDB
+## SavedVariablesPerCharacter: ROZZAuiCharDB
+
+Core\Init.lua
+Core\Theme.lua
+Core\Widgets.lua
+Core\Hub.lua
+Core\Dock.lua
+Core\Strip.lua
+Core\Settings.lua
+
+Modules\InfoStrip\InfoStrip.lua
+
+Modules\Economy\Prices.lua
+Modules\Economy\Tooltip.lua
+Modules\Economy\Recipes.lua
+Modules\Economy\Deals.lua
+Modules\Economy\CraftPanel.lua
+Modules\Economy\Page.lua
+Modules\Economy\Economy.lua
+
+Modules\Bags\Data.lua
+Modules\Bags\Stacker.lua
+Modules\Bags\Mail.lua
+Modules\Bags\Window.lua
+Modules\Bags\Bags.lua
+
+Modules\Farm\Values.lua
+Modules\Farm\Farm.lua
+
+Modules\Nodes\Nodes.lua
+
+Modules\Threat\Threat.lua
+
+Modules\Social\Social.lua
+
+Core\Boot.lua

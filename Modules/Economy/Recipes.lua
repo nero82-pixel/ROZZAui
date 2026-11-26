@@ -1,0 +1,149 @@
+-- Economy: learned recipe cache + the one profit calculation everything uses.
+local _, R = ...
+local P = R.Prices
+local Rec = {}
+R.Recipes = Rec
+
+-- Learned recipes, saved account-wide per character (grouped like bags), so
+-- the Farming module can see what any of your characters can craft.
+function Rec.All()
+  local db = R.modules.economy.db
+  db.recipesByChar = db.recipesByChar or {}
+  local g = R.BagData.GroupKey()
+  db.recipesByChar[g] = db.recipesByChar[g] or {}
+  return db.recipesByChar[g]
+end
+
+function Rec.Store(name)
+  local all = Rec.All()
+  name = name or R.BagData.Me()
+  all[name] = all[name] or {}
+  return all[name]
+end
+
+local function ProfessionName()
+  local f = C_TradeSkillUI
+  local base = f.GetBaseProfessionInfo and f.GetBaseProfessionInfo()
+  if base and base.professionName and base.professionName ~= "" then return base.professionName end
+  local child = f.GetChildProfessionInfo and f.GetChildProfessionInfo()
+  if child then return child.parentProfessionName or child.professionName end
+  return nil
+end
+
+-- Compact recipe: { n = name, o = outputItemID, a = qtyMin, b = qtyMax, m = { {id, qty}, ... } }
+function Rec.FromSchematic(recipeID)
+  local schem = C_TradeSkillUI.GetRecipeSchematic(recipeID, false)
+  if not schem then return nil end
+  local basic = Enum.CraftingReagentType and Enum.CraftingReagentType.Basic
+  local r = { m = {} }
+  for _, slot in ipairs(schem.reagentSlotSchematics or {}) do
+    local isBasic = (slot.reagentType == nil) or (basic == nil) or (slot.reagentType == basic)
+    local first = slot.reagents and slot.reagents[1]
+    if isBasic and first and first.itemID then
+      table.insert(r.m, { first.itemID, slot.quantityRequired or 1 })
+    end
+  end
+  r.o = schem.outputItemID
+  if not r.o and C_TradeSkillUI.GetRecipeOutputItemData then
+    local ok, out = pcall(C_TradeSkillUI.GetRecipeOutputItemData, recipeID)
+    if ok and out then r.o = out.itemID or (out.hyperlink and P.GetItemInfoInstant(out.hyperlink)) end
+  end
+  r.a = math.max(1, schem.quantityMin or 1)
+  r.b = math.max(r.a, schem.quantityMax or r.a)
+  return r
+end
+
+-- Store every learned recipe of the open profession (for the Craft profit page).
+function Rec:Capture()
+  local f = C_TradeSkillUI
+  if not f or not f.GetAllRecipeIDs then return end
+  if (f.IsTradeSkillLinked and f.IsTradeSkillLinked()) or (f.IsTradeSkillGuild and f.IsTradeSkillGuild()) then return end
+  local prof = ProfessionName()
+  if not prof then return end
+  local now = GetTime()
+  self.last = self.last or {}
+  if self.last[prof] and now - self.last[prof] < 20 then return end
+  self.last[prof] = now
+
+  local store, count = {}, 0
+  for _, id in ipairs(f.GetAllRecipeIDs() or {}) do
+    local info = f.GetRecipeInfo(id)
+    if info and info.learned then
+      local ok, r = pcall(Rec.FromSchematic, id)
+      if ok and r and r.o then
+        r.n = info.name
+        store[id] = r
+        count = count + 1
+      end
+    end
+  end
+  if count > 0 then
+    Rec.Store()[prof] = store
+    R:Fire("RECIPES_UPDATED", prof)
+  end
+end
+
+---------------------------------------------------------------------------
+-- Evaluate a recipe with current prices.
+-- Mats are priced at the cheapest place to BUY them: vendor buy price or the
+-- cheapest AH listing. Returns:
+--   mats[]      { id, qty, each, src }   src: vendor | vendorE | ah | avg | none
+--   matsCost    total to buy one craft's mats
+--   matsOwn     total vendor-sell value of the mats (if you already own them)
+--   qty         average items made
+--   vendorEach / vendorOut / vendorGain
+--   ahEach, ahSrc, ahCount, ahOut (after cut), ahGain
+--   best        "vendor" | "ah" | nil
+--   approx, missing, pending
+---------------------------------------------------------------------------
+function Rec.Evaluate(rec)
+  local db = R.modules.economy.db
+  local e = { mats = {}, matsCost = 0, matsOwn = 0 }
+  e.qty = ((rec.a or 1) + (rec.b or rec.a or 1)) / 2
+
+  for _, mat in ipairs(rec.m or {}) do
+    local id, qty = mat[1], mat[2]
+    local sell = P.Sell(id)
+    if sell == nil then e.pending = true end
+    local ah, ahSrc = P.AH(id)
+    local buy, est
+    if db.useBuy then buy, est = P.Buy(id) end
+    local each, src
+    if buy and (not ah or buy <= ah) then
+      each, src = buy, est and "vendorE" or "vendor"
+    elseif ah then
+      each, src = ah, ahSrc
+    else
+      each, src = sell or 0, "none"
+      e.missing = true
+    end
+    if src == "vendorE" or src == "avg" then e.approx = true end
+    e.matsCost = e.matsCost + each * qty
+    e.matsOwn = e.matsOwn + (sell or 0) * qty
+    table.insert(e.mats, { id = id, qty = qty, each = each, src = src, sell = sell })
+  end
+
+  if rec.o then
+    local sell = P.Sell(rec.o)
+    if sell == nil then e.pending = true end
+    if sell and sell > 0 then
+      e.vendorEach = sell
+      e.vendorOut = sell * e.qty
+      e.vendorGain = e.vendorOut - e.matsCost
+      e.ownGain = e.vendorOut - e.matsOwn
+    end
+    local ah, src, count = P.AH(rec.o)
+    if ah then
+      e.ahEach, e.ahSrc, e.ahCount = ah, src, count
+      e.ahOut = ah * e.qty * (1 - P.Cut())
+      e.ahGain = e.ahOut - e.matsCost
+      if src == "avg" then e.approx = true end
+    end
+  end
+
+  local v, a = e.vendorGain, e.ahGain
+  if v and (not a or v >= a) then e.best = "vendor"
+  elseif a then e.best = "ah" end
+  e.bestGain = (e.best == "vendor" and v) or (e.best == "ah" and a) or nil
+  return e
+end

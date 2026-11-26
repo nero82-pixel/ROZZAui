@@ -1,0 +1,338 @@
+-- Economy: hub page with Craft profit and Vendor prices tabs.
+local _, R = ...
+local T, W, P, Rec = R.T, R.W, R.Prices, R.Recipes
+local Page = {}
+R.EconPage = Page
+
+local PAD = 18
+local COLS = { mats = 76, vendor = 82, ah = 82, best = 64 } -- right-side column widths
+
+local function db() return R.modules.economy.db end
+
+---------------------------------------------------------------------------
+-- Craft profit tab
+---------------------------------------------------------------------------
+local function BuildCraft(tab)
+  -- filters
+  local chips = CreateFrame("Frame", nil, tab)
+  chips:SetPoint("TOPLEFT", PAD, -12); chips:SetPoint("TOPRIGHT", -PAD, -12); chips:SetHeight(24)
+  tab.chips = {}
+
+  local profitLabel = W.Text(chips, "Profit only", 11, "muted")
+  local profitToggle = W.Toggle(chips, function() return db().profitOnly end, function(v) db().profitOnly = v; tab:Fill() end)
+  profitToggle:SetPoint("RIGHT", 0, 0)
+  profitLabel:SetPoint("RIGHT", profitToggle, "LEFT", -8, 0)
+
+  -- header row
+  local head = CreateFrame("Frame", nil, tab)
+  head:SetPoint("TOPLEFT", PAD, -48); head:SetPoint("TOPRIGHT", -PAD, -48); head:SetHeight(22)
+  local hsep = W.Line(head, true, "lineSoft"); hsep:SetPoint("BOTTOMLEFT"); hsep:SetPoint("BOTTOMRIGHT")
+  local x = -6
+  local function hcol(label, w)
+    local t = W.Caps(head, label); t:SetJustifyH("RIGHT")
+    t:SetPoint("RIGHT", x - 8, 0); t:SetWidth(w)
+    x = x - 8 - w
+  end
+  hcol("Best", COLS.best); hcol("AH gain", COLS.ah); hcol("Vendor gain", COLS.vendor); hcol("Mats", COLS.mats)
+  local hl = W.Caps(head, "Recipe"); hl:SetPoint("LEFT", 8, 0)
+
+  -- list
+  local list = W.List(tab, 34, function(row)
+    row.icon = row:CreateTexture(nil, "ARTWORK")
+    row.icon:SetSize(22, 22); row.icon:SetPoint("LEFT", 8, 0)
+    row.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    local rx = 0
+    local function col(w)
+      local t = W.Text(row, "", 12, "text", "regular", "RIGHT")
+      t:SetPoint("RIGHT", rx - 8, 0); t:SetWidth(w)
+      rx = rx - 8 - w
+      return t
+    end
+    row.bestHolder = CreateFrame("Frame", nil, row)
+    row.bestHolder:SetSize(COLS.best, 20); row.bestHolder:SetPoint("RIGHT", -8, 0)
+    row.best = W.Tag(row.bestHolder, "ah"); row.best:SetPoint("RIGHT")
+    rx = -8 - COLS.best
+    row.ah = col(COLS.ah)
+    row.vendor = col(COLS.vendor)
+    row.mats = col(COLS.mats); T.SetColor(row.mats, "soft")
+    row.name = W.Text(row, "", 12, "text")
+    row.name:SetPoint("LEFT", row.icon, "RIGHT", 8, 0)
+    row.name:SetPoint("RIGHT", row.mats, "LEFT", -8, 0)
+    row:SetScript("OnEnter", function(self)
+      local it = self.item
+      if not it then return end
+      local lines = {}
+      for _, m in ipairs(it.e.mats) do
+        local tag = ({ vendor = "vendor", vendorE = "vendor ~est", ah = "AH", avg = "AH avg", none = "no price" })[m.src]
+        table.insert(lines, { m.qty .. "\195\151 " .. P.Name(m.id) .. T.Hex("muted", "  " .. tag), T.Money(m.each * m.qty) })
+      end
+      table.insert(lines, { "Mats cost", T.Money(it.e.matsCost) })
+      if it.e.vendorOut then table.insert(lines, { "Vendor pays", T.Money(it.e.vendorOut) }) end
+      if it.e.ahOut then table.insert(lines, { "AH after cut", T.Money(it.e.ahOut) }) end
+      W.Tip(self, it.name, lines, "ANCHOR_RIGHT")
+    end)
+    row:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  end, function(row, it)
+    row.icon:SetTexture(P.Icon(it.rec.o))
+    row.name:SetText(it.name)
+    row.mats:SetText(T.Money(it.e.matsCost))
+    row.vendor:SetText(T.Signed(it.e.vendorGain, it.e.approx))
+    row.ah:SetText(T.Signed(it.e.ahGain, it.e.approx))
+    local g = it.e.bestGain
+    if not g or g <= 0 then row.best:Set("skip")
+    else row.best:Set(it.e.best == "ah" and "ah" or "vendor") end
+  end)
+  list:SetPoint("TOPLEFT", head, "BOTTOMLEFT", 0, -2)
+  list:SetPoint("BOTTOMRIGHT", tab, "BOTTOMRIGHT", -PAD, 40)
+  tab.list = list
+
+  -- footer
+  local foot = W.Text(tab, "", 11, "muted")
+  foot:SetPoint("BOTTOMLEFT", PAD, 14); foot:SetPoint("BOTTOMRIGHT", -PAD, 14)
+  tab.foot = foot
+
+  local empty = W.Text(tab, "Open each of your professions once and its recipes will show up here.", 12, "muted", "regular", "CENTER")
+  empty:SetPoint("CENTER", 0, 0)
+  tab.empty = empty
+
+  function tab:Chips()
+    for _, c in ipairs(self.chips) do c:Hide() end
+    local profs = {}
+    for prof in pairs(Rec.Store()) do table.insert(profs, prof) end
+    table.sort(profs)
+    if not db().profession or not Rec.Store()[db().profession] then db().profession = profs[1] end
+    local cx = 0
+    for i, prof in ipairs(profs) do
+      local c = self.chips[i] or W.Chip(chips, prof)
+      self.chips[i] = c
+      c.label:SetText(prof)
+      c:SetWidth(c.label:GetStringWidth() + 22)
+      c:ClearAllPoints(); c:SetPoint("LEFT", cx, 0)
+      c:SetScript("OnClick", function() db().profession = prof; tab:Fill() end)
+      c:SetActive(prof == db().profession)
+      c:Show()
+      cx = cx + c:GetWidth() + 6
+    end
+  end
+
+  function tab:Fill()
+    self:Chips()
+    local recipes = Rec.Store()[db().profession] or {}
+    local items, pending = {}, false
+    for id, rec in pairs(recipes) do
+      local e = Rec.Evaluate(rec)
+      if e.pending then pending = true end
+      if not db().profitOnly or (e.bestGain and e.bestGain > 0) then
+        table.insert(items, { id = id, rec = rec, e = e, name = rec.n or P.Name(rec.o) })
+      end
+    end
+    table.sort(items, function(a, b)
+      local ga, gb = a.e.bestGain or -1e9, b.e.bestGain or -1e9
+      if ga ~= gb then return ga > gb end
+      return a.name < b.name
+    end)
+    self.list:SetItems(items)
+    self.empty:SetShown(next(recipes) == nil)
+    self.foot:SetText(T.Hex("vendor", "Vendor gain") .. " = buy mats, sell the crafted item to a vendor (guaranteed).   "
+      .. T.Hex("gain", "AH gain") .. " = cheapest listing, after " .. math.floor(P.Cut() * 100) .. "% cut.")
+    if pending and not self.retry then
+      self.retry = C_Timer.NewTimer(0.5, function() self.retry = nil; if self:IsVisible() then self:Fill() end end)
+    end
+  end
+end
+
+---------------------------------------------------------------------------
+-- Vendor prices tab: everything learned from merchants
+---------------------------------------------------------------------------
+local function BuildVendor(tab)
+  local intro = W.Text(tab, "Buy prices learned from merchants you've opened. Items marked ~est use 4\195\151 their sell price until you visit a vendor that sells them.", 11, "muted")
+  intro:SetPoint("TOPLEFT", PAD, -14); intro:SetPoint("TOPRIGHT", -PAD, -14)
+  intro:SetWordWrap(true)
+
+  local head = CreateFrame("Frame", nil, tab)
+  head:SetPoint("TOPLEFT", PAD, -48); head:SetPoint("TOPRIGHT", -PAD, -48); head:SetHeight(22)
+  local hsep = W.Line(head, true, "lineSoft"); hsep:SetPoint("BOTTOMLEFT"); hsep:SetPoint("BOTTOMRIGHT")
+  local c1 = W.Caps(head, "AH lowest"); c1:SetJustifyH("RIGHT"); c1:SetWidth(90); c1:SetPoint("RIGHT", -14, 0)
+  local c2 = W.Caps(head, "Vendor sell"); c2:SetJustifyH("RIGHT"); c2:SetWidth(90); c2:SetPoint("RIGHT", c1, "LEFT", -8, 0)
+  local c3 = W.Caps(head, "Vendor buy"); c3:SetJustifyH("RIGHT"); c3:SetWidth(90); c3:SetPoint("RIGHT", c2, "LEFT", -8, 0)
+  local c4 = W.Caps(head, "Item"); c4:SetPoint("LEFT", 8, 0)
+
+  local list = W.List(tab, 30, function(row)
+    row.icon = row:CreateTexture(nil, "ARTWORK")
+    row.icon:SetSize(20, 20); row.icon:SetPoint("LEFT", 8, 0)
+    row.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    row.ah = W.Text(row, "", 12, "text", "regular", "RIGHT"); row.ah:SetWidth(90); row.ah:SetPoint("RIGHT", -8, 0)
+    row.sell = W.Text(row, "", 12, "soft", "regular", "RIGHT"); row.sell:SetWidth(90); row.sell:SetPoint("RIGHT", row.ah, "LEFT", -8, 0)
+    row.buy = W.Text(row, "", 12, "text", "regular", "RIGHT"); row.buy:SetWidth(90); row.buy:SetPoint("RIGHT", row.sell, "LEFT", -8, 0)
+    row.name = W.Text(row, "", 12, "text")
+    row.name:SetPoint("LEFT", row.icon, "RIGHT", 8, 0); row.name:SetPoint("RIGHT", row.buy, "LEFT", -8, 0)
+    row:SetScript("OnEnter", function(self)
+      if self.item then GameTooltip:SetOwner(self, "ANCHOR_RIGHT"); GameTooltip:SetItemByID(self.item.id); GameTooltip:Show() end
+    end)
+    row:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  end, function(row, it)
+    row.icon:SetTexture(P.Icon(it.id))
+    row.name:SetText(it.name)
+    row.buy:SetText(T.Money(it.buy))
+    row.sell:SetText(it.sell and T.Money(it.sell) or T.Hex("dim", "—"))
+    local ah = P.AHMin(it.id)
+    row.ah:SetText(ah and T.Money(ah) or T.Hex("dim", "—"))
+  end)
+  list:SetPoint("TOPLEFT", head, "BOTTOMLEFT", 0, -2)
+  list:SetPoint("BOTTOMRIGHT", tab, "BOTTOMRIGHT", -PAD, 14)
+
+  function tab:Fill()
+    local items = {}
+    for id, buy in pairs(db().buy) do
+      table.insert(items, { id = id, buy = buy, sell = P.Sell(id), name = P.Name(id) })
+    end
+    table.sort(items, function(a, b) return a.name < b.name end)
+    list:SetItems(items)
+  end
+end
+
+---------------------------------------------------------------------------
+-- Deals tab: everything in Auctioneer's last scan that gets a buy flag
+---------------------------------------------------------------------------
+local function BuildDeals(tab)
+  local intro = W.Text(tab, "", 11, "muted")
+  intro:SetPoint("TOPLEFT", PAD, -16); intro:SetPoint("RIGHT", tab, "RIGHT", -150, 0)
+  intro:SetWordWrap(true)
+  local scan = W.Button(tab, "Find deals", "primary", function() tab:Scan() end, 110)
+  scan:SetPoint("TOPRIGHT", -PAD, -12)
+
+  local head = CreateFrame("Frame", nil, tab)
+  head:SetPoint("TOPLEFT", PAD, -48); head:SetPoint("TOPRIGHT", -PAD, -48); head:SetHeight(22)
+  local hs = W.Line(head, true, "lineSoft"); hs:SetPoint("BOTTOMLEFT"); hs:SetPoint("BOTTOMRIGHT")
+  local C = { total = 80, each = 70, listed = 50, buy = 70, how = 170 }
+  local hx = -6
+  local function hcol(label, w)
+    local t = W.Caps(head, label); t:SetJustifyH("RIGHT"); t:SetWidth(w); t:SetPoint("RIGHT", hx - 8, 0); hx = hx - 8 - w
+  end
+  hcol("Total", C.total); hcol("Each", C.each); hcol("Listed", C.listed); hcol("Buy at", C.buy)
+  local hh = W.Caps(head, "How"); hh:SetWidth(C.how); hh:SetPoint("RIGHT", hx - 8, 0); hx = hx - 8 - C.how
+  W.Caps(head, "Item"):SetPoint("LEFT", 8, 0)
+
+  local list = W.List(tab, 30, function(row)
+    row.icon = row:CreateTexture(nil, "ARTWORK")
+    row.icon:SetSize(20, 20); row.icon:SetPoint("LEFT", 8, 0)
+    row.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    local rx = 0
+    local function col(w, color, kind, justify)
+      local t = W.Text(row, "", 12, color or "text", kind or "regular", justify or "RIGHT"); t:SetWidth(w)
+      t:SetPoint("RIGHT", rx - 8, 0); rx = rx - 8 - w
+      return t
+    end
+    row.total = col(C.total, "text", "bold"); row.each = col(C.each); row.listed = col(C.listed, "soft")
+    row.buy = col(C.buy, "soft"); row.how = col(C.how, "soft", "regular", "LEFT")
+    row.name = W.Text(row, "", 12, "text")
+    row.name:SetPoint("LEFT", row.icon, "RIGHT", 8, 0); row.name:SetPoint("RIGHT", row.how, "LEFT", -8, 0)
+    row:SetScript("OnEnter", function(self)
+      if self.item then GameTooltip:SetOwner(self, "ANCHOR_RIGHT"); GameTooltip:SetItemByID(self.item.id); GameTooltip:Show() end
+    end)
+    row:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  end, function(row, d)
+    row.icon:SetTexture(P.Icon(d.id))
+    row.name:SetText(P.Name(d.id))
+    if d.route == "craft" and d.via then
+      row.how:SetText(T.Hex("vendor", "Craft ") .. d.via.name .. T.Hex("muted", ", " .. (d.via.char:match("^(%S+)") or d.via.char)))
+    else
+      row.how:SetText(T.Hex("vendor", "Vendor it"))
+    end
+    row.buy:SetText(T.Money(d.buy))
+    row.listed:SetText(d.count)
+    row.each:SetText(T.Signed(d.profit))
+    row.total:SetText(T.Signed(d.total))
+  end)
+  list:SetPoint("TOPLEFT", head, "BOTTOMLEFT", 0, -2)
+  list:SetPoint("BOTTOMRIGHT", tab, "BOTTOMRIGHT", -PAD, 14)
+
+  local empty = W.Text(tab, "", 12, "muted", "regular", "CENTER")
+  empty:SetPoint("TOP", head, "BOTTOM", 0, -40); empty:SetWidth(460); empty:SetWordWrap(true)
+
+  function tab:Scan()
+    local items, err = R.Deals.ScanAll()
+    list:SetItems(items or {})
+    empty:SetShown(not items or #items == 0)
+    empty:SetText(err or "Nothing in the last scan makes at least " .. T.Money(db().flagMin) .. " an item. Do a fresh Auctioneer scan, or lower the minimum in Options.")
+    self.scanned = true
+  end
+  function tab:Fill()
+    intro:SetText("Items you can buy on the AH and vendor, or craft on one of your characters and vendor, for at least "
+      .. T.Money(db().flagMin) .. " profit each. Uses Auctioneer's last scan (" .. P.ScanAgeText() .. ").")
+    if not self.scanned then
+      empty:SetShown(true)
+      empty:SetText("Click Find deals to check Auctioneer's last scan.")
+    end
+  end
+end
+
+---------------------------------------------------------------------------
+-- Options tab
+---------------------------------------------------------------------------
+local function BuildOptions(tab)
+  local y = -18
+  local function opt(label, desc, get, set)
+    local row = W.Frame(tab, 10, 52, "raised", "lineSoft")
+    row:SetPoint("TOPLEFT", PAD, y); row:SetPoint("TOPRIGHT", -PAD, y)
+    local t = W.Text(row, label, 12, "text", "bold"); t:SetPoint("TOPLEFT", 12, -10)
+    local d = W.Text(row, desc, 11, "muted"); d:SetPoint("TOPLEFT", 12, -28); d:SetPoint("RIGHT", -60, 0)
+    local tg = W.Toggle(row, get, function(v) set(v); R:Fire("PRICES_CHANGED") end)
+    tg:SetPoint("RIGHT", -12, 0)
+    y = y - 60
+    return tg
+  end
+  opt("Prices on item tooltips", "Vendor sell, vendor buy and AH lowest, each and for the stack.",
+    function() return db().tooltip end, function(v) db().tooltip = v end)
+  opt("Craft panel", "Shows beside the professions window: profit both ways and what to pay for mats.",
+    function() return db().craftPanel end, function(v) db().craftPanel = v end)
+  opt("Use vendor buy prices for mats", "Mats a vendor sells are priced at the vendor's price when that's cheaper than the AH.",
+    function() return db().useBuy end, function(v) db().useBuy = v end)
+  opt("Buy flags on tooltips", "Flags items you can buy on the AH and vendor, or craft and vendor, for a profit.",
+    function() return db().flagTooltip end, function(v) db().flagTooltip = v end)
+
+  -- minimum profit for a buy flag
+  local STEPS = { 1, 5, 10, 25, 50, 100, 200, 500, 1000, 2500, 5000, 10000 }
+  local row = W.Frame(tab, 10, 52, "raised", "lineSoft")
+  row:SetPoint("TOPLEFT", PAD, y); row:SetPoint("TOPRIGHT", -PAD, y)
+  W.Text(row, "Buy flag minimum profit", 12, "text", "bold"):SetPoint("TOPLEFT", 12, -10)
+  W.Text(row, "Profit per item before an item is flagged.", 11, "muted"):SetPoint("TOPLEFT", 12, -28)
+  local function idx()
+    for i, v in ipairs(STEPS) do if v >= (db().flagMin or 10) then return i end end
+    return #STEPS
+  end
+  local st = W.Stepper(row, idx, function(i) db().flagMin = STEPS[i] end, 1, 1, #STEPS, function(i) return T.Money(STEPS[i]) end)
+  st:SetWidth(130); st:SetPoint("RIGHT", -12, 0)
+  y = y - 60
+
+  opt("Neutral auction house (15% cut)", "Off: your faction's AH, 5% cut. On: neutral AH, 15% cut.",
+    function() return db().ahCut == 15 end, function(v) db().ahCut = v and 15 or 5 end)
+end
+
+---------------------------------------------------------------------------
+-- Page
+---------------------------------------------------------------------------
+function Page:Build(page)
+  local tabs = {}
+  local bar = W.Tabs(page, { "Craft profit", "Deals", "Vendor prices", "Options" }, function(i)
+    for j, t in ipairs(tabs) do t:SetShown(i == j) end
+    if tabs[i] and tabs[i].Fill then tabs[i]:Fill() end
+  end)
+  bar:SetPoint("TOPLEFT"); bar:SetPoint("TOPRIGHT")
+  for i, build in ipairs({ BuildCraft, BuildDeals, BuildVendor, BuildOptions }) do
+    local t = CreateFrame("Frame", nil, page)
+    t:SetPoint("TOPLEFT", bar, "BOTTOMLEFT"); t:SetPoint("BOTTOMRIGHT")
+    build(t)
+    tabs[i] = t
+  end
+  page.tabs, page.bar = tabs, bar
+  bar:Select(1)
+
+  page.OnShow = function()
+    R.Hub:SetFooter("Prices: " .. (P.HasAuc() and ("Auctioneer\n" .. P.ScanAgeText()) or "vendor only\nAuctioneer not loaded"))
+    local t = tabs[bar.selected or 1]
+    if t and t.Fill then t:Fill() end
+  end
+  R:Listen("RECIPES_UPDATED", function() if page:IsVisible() then page.OnShow() end end)
+  R:Listen("PRICES_CHANGED", function() if page:IsVisible() then page.OnShow() end end)
+end

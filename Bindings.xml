@@ -1,0 +1,5 @@
+<Bindings>
+	<Binding name="ROZZAUI_EMOTEWHEEL" runOnUp="true" header="ROZZAUI" category="ADDONS">
+		ROZZAui_EmoteWheel(keystate)
+	</Binding>
+</Bindings>
