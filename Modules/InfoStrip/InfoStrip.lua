@@ -74,9 +74,9 @@ function M:OnEnable()
   R.Strip:AddSlot("bags", {
     order = 20,
     text = function()
-      local free, total = BagSpace()
+      local free = BagSpace()
       local col = free <= 3 and "loss" or (free <= 10 and "warn" or "text")
-      return T.Hex("muted", "Bags ") .. T.Hex(col, (total - free) .. "/" .. total)
+      return T.Hex("muted", "Bags ") .. T.Hex(col, free .. " free")
     end,
     onClick = function()
       if R.Bags and R:IsEnabled("bags") then R.Bags:Toggle() elseif ToggleAllBags then ToggleAllBags() end

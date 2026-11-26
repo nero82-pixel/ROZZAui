@@ -562,8 +562,7 @@ function Win:Refresh()
   -- footer
   local money = (char == me) and GetMoney() or rec.money
   self.money:SetText(money and T.Money(money) or "")
-  local used = total and freeCount and (total - freeCount)
-  local slotTxt = used and (used .. "/" .. total .. " used") or ""
+  local slotTxt = freeCount and (freeCount .. " free") or ""
   if not live then
     local when = (view == "bank" and rec.bankUpdated) or (view == "mail" and rec.mailUpdated) or (view == "bags" and rec.updated)
     if when then

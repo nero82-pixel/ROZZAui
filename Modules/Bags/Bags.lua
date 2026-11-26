@@ -17,6 +17,7 @@ local M = R:NewModule("bags", {
     showBagSlots = false,
     showBankSlots = true,
     tooltipCounts = true,
+    sellJunk = true,
     columns = 10,
     bankColumns = 12,
     pos = {},
@@ -130,6 +131,46 @@ local function AddCounts(tooltip, data)
 end
 
 ---------------------------------------------------------------------------
+-- Sell junk (grey items) when a vendor opens, one item at a time
+---------------------------------------------------------------------------
+local selling
+local function SellJunk()
+  if not M.db.sellJunk or selling then return end
+  local queue, total, n = {}, 0, 0
+  for _, bag in ipairs(D.BAGS) do
+    for slot = 1, (C_Container.GetContainerNumSlots(bag) or 0) do
+      local info = C_Container.GetContainerItemInfo(bag, slot)
+      if info and info.itemID and info.quality == 0 and not info.hasNoValue and not info.isLocked then
+        local price = select(11, ((C_Item and C_Item.GetItemInfo) or GetItemInfo)(info.itemID)) or 0
+        if price > 0 then
+          table.insert(queue, { bag, slot, info.itemID })
+          total = total + price * (info.stackCount or 1)
+          n = n + (info.stackCount or 1)
+        end
+      end
+    end
+  end
+  if #queue == 0 then return end
+  selling = true
+  local i = 0
+  local ticker
+  ticker = C_Timer.NewTicker(0.15, function()
+    i = i + 1
+    local q = queue[i]
+    if not q or not (MerchantFrame and MerchantFrame:IsShown()) then
+      ticker:Cancel()
+      selling = false
+      if not q and i > 1 then R:Print("sold " .. n .. " junk item" .. (n == 1 and "" or "s") .. " for " .. T.Money(total) .. ".") end
+      return
+    end
+    local info = C_Container.GetContainerItemInfo(q[1], q[2])
+    if info and info.itemID == q[3] and info.quality == 0 then
+      pcall(C_Container.UseContainerItem, q[1], q[2])
+    end
+  end)
+end
+
+---------------------------------------------------------------------------
 -- Hub page: options and saved characters
 ---------------------------------------------------------------------------
 function M:BuildPage(page)
@@ -152,6 +193,8 @@ function M:BuildPage(page)
     function() return M.db.replace end, function(v) M.db.replace = v; R.needsReload = true; R:Fire("RELOAD_NEEDED") end)
   opt("Use ROZZAui bank window", "Shows your bank in the same style as your bags. Off gives you Blizzard's bank window.",
     function() return M.db.replaceBank end, function(v) M.db.replaceBank = v end)
+  opt("Sell junk at vendors", "Grey items are sold automatically when you open a vendor.",
+    function() return M.db.sellJunk end, function(v) M.db.sellJunk = v end)
   opt("Item counts on tooltips", "How many of an item you have in bags, bank and mail, on this character and your alts.",
     function() return M.db.tooltipCounts end, function(v) M.db.tooltipCounts = v end)
 
@@ -263,6 +306,7 @@ function M:OnEnable(db)
   end)
 
   for _, ev in ipairs({ "MERCHANT_SHOW", "MAIL_SHOW", "TRADE_SHOW", "AUCTION_HOUSE_SHOW" }) do R:On(ev, AutoOpen) end
+  R:On("MERCHANT_SHOW", function() C_Timer.After(0.3, SellJunk) end)
   for _, ev in ipairs({ "MERCHANT_CLOSED", "MAIL_CLOSED", "TRADE_CLOSED", "AUCTION_HOUSE_CLOSED" }) do R:On(ev, AutoClose) end
 
   -- buttons for your own bags exist from login (they can't be made in combat)

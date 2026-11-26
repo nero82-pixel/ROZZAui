@@ -8,9 +8,9 @@ local M = R:NewModule("threat", {
   name = "Threat",
   icon = "threat",
   order = 30,
-  desc = "Small threat meter in combat: who has how much threat on your target.",
+  desc = "Threat meter in combat for your target, plus a tiny DPS meter for you and your party.",
   replaces = "ForeverThreat",
-  defaults = { showSolo = false, rows = 6, width = 230, pos = {} },
+  defaults = { showSolo = false, rows = 6, width = 230, pos = {}, dps = true, dpsPos = {} },
 })
 
 local ROW_H, HEAD_H = 18, 24
@@ -248,6 +248,149 @@ function M:Test()
 end
 
 ---------------------------------------------------------------------------
+-- DPS meter: reads the game's own damage meter (C_DamageMeter). In combat
+-- Forever hands addons those numbers as protected values: they can be shown
+-- but not added up or compared, so the game's own order and totals are used.
+---------------------------------------------------------------------------
+local DPS_W, DPS_ROW, DPS_MAX = 170, 16, 5
+
+local function DMAvailable()
+  if not C_DamageMeter or not C_DamageMeter.GetCombatSessionFromType then return false end
+  if C_DamageMeter.IsDamageMeterAvailable then
+    local ok, v = pcall(C_DamageMeter.IsDamageMeterAvailable)
+    if ok and Safe(v) and not v then return false end
+  end
+  return true
+end
+
+local function Session()
+  local ST = Enum and Enum.DamageMeterSessionType or {}
+  local MT = Enum and Enum.DamageMeterType or {}
+  local current = ST.Current or 1
+  local kind = MT.Dps or MT.DamageDone or 0
+  local ok, s = pcall(C_DamageMeter.GetCombatSessionFromType, current, kind)
+  if ok and type(s) == "table" then return s end
+end
+
+-- a number for display: works for plain and protected values
+local function ShowNumber(fs, v)
+  if v == nil then fs:SetText(T.Hex("dim", "—")); return end
+  if Safe(v) then
+    if v >= 1000000 then fs:SetText(string.format("%.1fm", v / 1000000))
+    elseif v >= 10000 then fs:SetText(string.format("%.1fk", v / 1000))
+    else fs:SetText(tostring(math.floor(v + 0.5))) end
+    return
+  end
+  if AbbreviateNumbers then
+    local ok, txt = pcall(AbbreviateNumbers, v)
+    if ok and pcall(fs.SetText, fs, txt) then return end
+  end
+  if not pcall(fs.SetText, fs, v) then fs:SetText(T.Hex("muted", "protected")) end
+end
+
+function M:BuildDps()
+  if self.dpsFrame then return end
+  local db = self.db
+  local f = CreateFrame("Frame", "ROZZAuiDps", UIParent, "BackdropTemplate")
+  self.dpsFrame = f
+  W.Skin(f, "bg", "line", 0.8)
+  f:SetWidth(DPS_W)
+  f:SetFrameStrata("MEDIUM")
+  f:SetClampedToScreen(true)
+  f:SetMovable(true)
+  f:EnableMouse(true)
+  f:RegisterForDrag("LeftButton")
+  f:SetScript("OnDragStart", function(s) s:StartMoving() end)
+  f:SetScript("OnDragStop", function(s)
+    s:StopMovingOrSizing()
+    local p, _, rp, x, y = s:GetPoint()
+    db.dpsPos.point, db.dpsPos.relPoint, db.dpsPos.x, db.dpsPos.y = p, rp, x, y
+  end)
+  if db.dpsPos.point then f:SetPoint(db.dpsPos.point, UIParent, db.dpsPos.relPoint, db.dpsPos.x, db.dpsPos.y)
+  else f:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 12, -12) end
+  f:SetScale(R.db.ui.scale)
+  f.title = W.Caps(f, "DPS"); T.SetColor(f.title, "gold")
+  f.title:SetPoint("TOPLEFT", 6, -5)
+  f.rows = {}
+  for i = 1, DPS_MAX do
+    local r = CreateFrame("StatusBar", nil, f)
+    r:SetHeight(DPS_ROW)
+    r:SetPoint("TOPLEFT", 3, -18 - (i - 1) * (DPS_ROW + 1))
+    r:SetPoint("TOPRIGHT", -3, -18 - (i - 1) * (DPS_ROW + 1))
+    r:SetStatusBarTexture("Interface\\Buttons\\WHITE8x8")
+    r:SetMinMaxValues(0, 1)
+    r.bg = r:CreateTexture(nil, "BACKGROUND"); r.bg:SetAllPoints(); T.SetColor(r.bg, "raised2")
+    r.name = W.Text(r, "", 10, "text"); r.name:SetPoint("LEFT", 4, 0)
+    r.val = W.Text(r, "", 10, "text", "bold", "RIGHT"); r.val:SetPoint("RIGHT", -4, 0)
+    r.name:SetPoint("RIGHT", r.val, "LEFT", -4, 0)
+    r:Hide()
+    f.rows[i] = r
+  end
+  f.empty = W.Text(f, "", 10, "muted"); f.empty:SetPoint("TOPLEFT", 6, -20)
+  f:Hide()
+end
+
+function M:UpdateDps()
+  local f = self.dpsFrame
+  if not f then return end
+  if not self.db.dps or self.dpsTesting then if not self.dpsTesting then f:Hide() end return end
+  if not DMAvailable() then f:Hide(); return end
+  local s = Session()
+  local sources = s and (s.combatSources or s.sources) or {}
+  local n = 0
+  local maxV = s and (s.maxAmount or s.maxAmountPerSecond)
+  for i = 1, math.min(#sources, DPS_MAX) do
+    local src = sources[i]
+    local r = f.rows[i]
+    local v = src.amountPerSecond or src.totalAmount
+    local name = src.name
+    local class = src.classFilename or src.classFileName
+    local cc = Safe(class) and class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[class]
+    if Safe(name) and name then
+      local short = name:match("^(%S+)") or name -- first name only, it's a tiny meter
+      r.name:SetText(short)
+    elseif not pcall(r.name.SetText, r.name, name) then
+      r.name:SetText("?")
+    end
+    if cc then r:SetStatusBarColor(cc.r, cc.g, cc.b, 0.55) else
+      local c = T.c.vendor; r:SetStatusBarColor(c[1], c[2], c[3], 0.45)
+    end
+    local top = maxV or (sources[1] and (sources[1].amountPerSecond or sources[1].totalAmount))
+    if not pcall(r.SetMinMaxValues, r, 0, top or 1) then r:SetMinMaxValues(0, 1) end
+    if not pcall(r.SetValue, r, v or 0) then r:SetValue(0) end
+    ShowNumber(r.val, v)
+    r:Show()
+    n = i
+  end
+  for i = n + 1, DPS_MAX do f.rows[i]:Hide() end
+  f.empty:SetShown(n == 0)
+  f.empty:SetText("No damage yet")
+  f:SetHeight(20 + math.max(1, n) * (DPS_ROW + 1) + 2)
+  f:Show()
+end
+
+function M:TestDps()
+  self:BuildDps()
+  local f = self.dpsFrame
+  self.dpsTesting = true
+  local me = UnitName("player") or "You"
+  local _, myClass = UnitClass("player")
+  local demo = { { me, myClass, 412 }, { "Tankard", "WARRIOR", 305 }, { "Shadowfang", "ROGUE", 288 }, { "Leafy", "DRUID", 97 } }
+  for i, d in ipairs(demo) do
+    local r = f.rows[i]
+    local cc = RAID_CLASS_COLORS and RAID_CLASS_COLORS[d[2]]
+    if cc then r:SetStatusBarColor(cc.r, cc.g, cc.b, 0.55) end
+    r:SetMinMaxValues(0, demo[1][3]); r:SetValue(d[3])
+    r.name:SetText(d[1]); ShowNumber(r.val, d[3]); r:Show()
+  end
+  for i = #demo + 1, DPS_MAX do f.rows[i]:Hide() end
+  f.empty:Hide()
+  f:SetHeight(20 + #demo * (DPS_ROW + 1) + 2)
+  f:Show()
+  C_Timer.After(20, function() M.dpsTesting = false; M:UpdateDps() end)
+end
+
+---------------------------------------------------------------------------
 -- Hub page
 ---------------------------------------------------------------------------
 function M:BuildPage(page)
@@ -273,8 +416,13 @@ function M:BuildPage(page)
   local st = W.Stepper(r2, function() return M.db.rows end, function(v) M.db.rows = v end, 1, 3, 15, function(v) return tostring(v) end)
   st:SetPoint("RIGHT", -12, 0)
 
-  local r3 = card("Position it", "Shows test bars for 20 seconds so you can drag the meter where you want it.")
-  W.Button(r3, "Show test bars", "primary", function() M:Test() end):SetPoint("RIGHT", -12, 0)
+  local r3 = card("Position it", "Shows test bars for 20 seconds so you can drag the meters where you want them.")
+  local tb = W.Button(r3, "Threat test", "primary", function() M:Test() end)
+  tb:SetPoint("RIGHT", -12, 0)
+  W.Button(r3, "DPS test", "secondary", function() M:TestDps() end):SetPoint("RIGHT", tb, "LEFT", -6, 0)
+
+  local r4 = card("DPS meter", "Tiny meter for you and your party, top left by default. Each fight starts fresh; the last one stays up after combat.")
+  W.Toggle(r4, function() return M.db.dps end, function(v) M.db.dps = v; M:UpdateDps() end):SetPoint("RIGHT", -12, 0)
 
   local info = W.Text(page, "Bars: green is safe, orange is getting close, red means you have or are about to pull aggro. "
     .. "\"protected\" means Forever is hiding that unit's threat from addons right now.", 11, "muted")
@@ -291,7 +439,18 @@ function M:OnEnable()
   R:On("PLAYER_REGEN_ENABLED", function() M:Stop() end)
   R:On("PLAYER_TARGET_CHANGED", function() if M.ticker then M:Update() end end)
   R:On("UNIT_THREAT_LIST_UPDATE", function() if M.ticker then M:Update() end end)
-  R:Listen("APPEARANCE_CHANGED", function() if M.frame then M.frame:SetScale(R.db.ui.scale) end end)
+  R:Listen("APPEARANCE_CHANGED", function()
+    if M.frame then M.frame:SetScale(R.db.ui.scale) end
+    if M.dpsFrame then M.dpsFrame:SetScale(R.db.ui.scale) end
+  end)
+
+  self:BuildDps()
+  for _, ev in ipairs({ "DAMAGE_METER_CURRENT_SESSION_UPDATED", "DAMAGE_METER_COMBAT_SESSION_UPDATED", "DAMAGE_METER_RESET" }) do
+    R:On(ev, function() M:UpdateDps() end)
+  end
+  R:On("GROUP_ROSTER_UPDATE", function() M:UpdateDps() end)
+  C_Timer.NewTicker(0.5, function() if InCombatLockdown() then M:UpdateDps() end end)
+  self:UpdateDps()
 
   local isLoaded = (C_AddOns and C_AddOns.IsAddOnLoaded) or IsAddOnLoaded
   if isLoaded and isLoaded("ForeverThreat") then

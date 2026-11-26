@@ -67,6 +67,9 @@ function Deals.ScanAll()
     local d = Deals.Check(id, m.each, m.n)
     if d then d.id = id; d.name = P.Name(id); table.insert(list, d) end
   end
-  table.sort(list, function(a, b) return a.total > b.total end)
+  table.sort(list, function(a, b)
+    if a.profit ~= b.profit then return a.profit > b.profit end
+    return a.count > b.count
+  end)
   return list
 end

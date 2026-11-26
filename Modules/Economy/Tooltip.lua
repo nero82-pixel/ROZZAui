@@ -91,7 +91,7 @@ local function Add(tooltip, data)
       tooltip:AddDoubleLine(T.Hex("gold", "BUY FLAG"), T.Signed(d.profit) .. T.Hex("muted", " each"))
       tooltip:AddLine(T.Hex("soft", "Buy at ") .. T.Money(d.buy) .. T.Hex("soft", ", " .. how), 1, 1, 1, true)
       if d.count > 1 then
-        tooltip:AddLine(T.Hex("muted", d.count .. " listed at that price: ") .. T.Hex("gain", "+") .. T.Money(d.total) .. T.Hex("muted", " total"))
+        tooltip:AddLine(T.Hex("muted", d.count .. " listed at that price"))
       end
     end
   end

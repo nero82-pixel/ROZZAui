@@ -31,6 +31,7 @@ local function Plain(v) return v ~= nil and not IsSecret(v) end
 
 local function Emote(token, target)
   if C_ChatInfo and C_ChatInfo.PerformEmote then
+    if target == nil then return pcall(C_ChatInfo.PerformEmote, token) end
     return pcall(C_ChatInfo.PerformEmote, token, target)
   elseif DoEmote then
     return pcall(DoEmote, token, target)
@@ -192,8 +193,8 @@ function M:CloseWheel(perform)
   local i = self.sel
   self.sel = nil
   if perform and i then
-    local target = UnitExists("target") and "target" or nil
-    Emote(f.slots[i].entry.token, target)
+    -- no target given: the game uses your current target (players, NPCs and pets)
+    Emote(f.slots[i].entry.token)
   end
 end
 

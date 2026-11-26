@@ -59,6 +59,16 @@ function P.Buy(itemID)
   return nil
 end
 
+-- Weapons and armour aren't crafting mats: their vendor prices aren't kept
+function P.IsGear(itemID)
+  local _, _, _, equipLoc, _, classID = P.GetItemInfoInstant(itemID)
+  local IC = Enum and Enum.ItemClass or {}
+  if classID == (IC.Weapon or 2) or classID == (IC.Armor or 4) then
+    return equipLoc ~= nil and equipLoc ~= "" and equipLoc ~= "INVTYPE_NON_EQUIP_IGNORE"
+  end
+  return false
+end
+
 function P.ScanMerchant()
   local buy = db().buy
   local n = GetMerchantNumItems and GetMerchantNumItems() or 0
@@ -74,7 +84,7 @@ function P.ScanMerchant()
     end
     local link = GetMerchantItemLink(i)
     local id = link and P.GetItemInfoInstant(link)
-    if id and price and not IsSecret(price) and price > 0 and not extCost then
+    if id and price and not IsSecret(price) and price > 0 and not extCost and not P.IsGear(id) then
       local each = price / math.max(qty or 1, 1)
       if not buy[id] or each < buy[id] then buy[id] = each; changed = true end
     end

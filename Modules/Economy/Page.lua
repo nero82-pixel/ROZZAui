@@ -98,7 +98,11 @@ local function BuildCraft(tab)
   function tab:Chips()
     for _, c in ipairs(self.chips) do c:Hide() end
     local profs = {}
-    for prof in pairs(Rec.Store()) do table.insert(profs, prof) end
+    local store = Rec.Store()
+    store[""] = nil -- saved under an empty name by 0.6.1; reopening that profession saves it properly
+    for prof, list in pairs(store) do
+      if next(list) then table.insert(profs, prof) end
+    end
     table.sort(profs)
     if not db().profession or not Rec.Store()[db().profession] then db().profession = profs[1] end
     local cx = 0
@@ -132,7 +136,13 @@ local function BuildCraft(tab)
       return a.name < b.name
     end)
     self.list:SetItems(items)
-    self.empty:SetShown(next(recipes) == nil)
+    local none = next(recipes) == nil
+    self.empty:SetShown(none or #items == 0)
+    if none then
+      self.empty:SetText("Open each of your professions once and its recipes will show up here.")
+    elseif #items == 0 then
+      self.empty:SetText("Nothing in " .. (db().profession or "this profession") .. " makes a profit right now. Turn off Profit only to see every recipe.")
+    end
     self.foot:SetText(T.Hex("vendor", "Vendor gain") .. " = buy mats, sell the crafted item to a vendor (guaranteed).   "
       .. T.Hex("gain", "AH gain") .. " = cheapest listing, after " .. math.floor(P.Cut() * 100) .. "% cut.")
     if pending and not self.retry then
@@ -172,9 +182,10 @@ local function BuildVendor(tab)
     row:SetScript("OnLeave", function() GameTooltip:Hide() end)
   end, function(row, it)
     row.icon:SetTexture(P.Icon(it.id))
-    row.name:SetText(it.name)
+    row.name:SetText(P.Name(it.id))
     row.buy:SetText(T.Money(it.buy))
-    row.sell:SetText(it.sell and T.Money(it.sell) or T.Hex("dim", "—"))
+    local sell = P.Sell(it.id)
+    row.sell:SetText(sell and (sell > 0 and T.Money(sell) or T.Hex("dim", "can't sell")) or T.Hex("dim", "loading"))
     local ah = P.AHMin(it.id)
     row.ah:SetText(ah and T.Money(ah) or T.Hex("dim", "—"))
   end)
@@ -182,12 +193,26 @@ local function BuildVendor(tab)
   list:SetPoint("BOTTOMRIGHT", tab, "BOTTOMRIGHT", -PAD, 14)
 
   function tab:Fill()
-    local items = {}
+    local items, pending = {}, false
     for id, buy in pairs(db().buy) do
-      table.insert(items, { id = id, buy = buy, sell = P.Sell(id), name = P.Name(id) })
+      if P.IsGear(id) then
+        db().buy[id] = nil -- gear saved by older versions
+      else
+        local sell = P.Sell(id) -- also asks the game to load the item
+        local loaded = sell ~= nil
+        if not loaded then pending = true end
+        table.insert(items, { id = id, buy = buy, sell = sell, name = P.Name(id), loaded = loaded })
+      end
     end
-    table.sort(items, function(a, b) return a.name < b.name end)
+    table.sort(items, function(a, b)
+      if a.loaded ~= b.loaded then return a.loaded end
+      return a.name < b.name
+    end)
     list:SetItems(items)
+    -- names and sell prices arrive a moment later: draw again once they do
+    if pending and not self.retry then
+      self.retry = C_Timer.NewTimer(0.5, function() self.retry = nil; if self:IsVisible() then self:Fill() end end)
+    end
   end
 end
 
@@ -204,12 +229,12 @@ local function BuildDeals(tab)
   local head = CreateFrame("Frame", nil, tab)
   head:SetPoint("TOPLEFT", PAD, -48); head:SetPoint("TOPRIGHT", -PAD, -48); head:SetHeight(22)
   local hs = W.Line(head, true, "lineSoft"); hs:SetPoint("BOTTOMLEFT"); hs:SetPoint("BOTTOMRIGHT")
-  local C = { total = 80, each = 70, listed = 50, buy = 70, how = 170 }
+  local C = { each = 80, listed = 60, buy = 80, how = 210 }
   local hx = -6
   local function hcol(label, w)
     local t = W.Caps(head, label); t:SetJustifyH("RIGHT"); t:SetWidth(w); t:SetPoint("RIGHT", hx - 8, 0); hx = hx - 8 - w
   end
-  hcol("Total", C.total); hcol("Each", C.each); hcol("Listed", C.listed); hcol("Buy at", C.buy)
+  hcol("Profit each", C.each); hcol("Listed", C.listed); hcol("Buy at", C.buy)
   local hh = W.Caps(head, "How"); hh:SetWidth(C.how); hh:SetPoint("RIGHT", hx - 8, 0); hx = hx - 8 - C.how
   W.Caps(head, "Item"):SetPoint("LEFT", 8, 0)
 
@@ -223,7 +248,7 @@ local function BuildDeals(tab)
       t:SetPoint("RIGHT", rx - 8, 0); rx = rx - 8 - w
       return t
     end
-    row.total = col(C.total, "text", "bold"); row.each = col(C.each); row.listed = col(C.listed, "soft")
+    row.each = col(C.each, "text", "bold"); row.listed = col(C.listed, "soft")
     row.buy = col(C.buy, "soft"); row.how = col(C.how, "soft", "regular", "LEFT")
     row.name = W.Text(row, "", 12, "text")
     row.name:SetPoint("LEFT", row.icon, "RIGHT", 8, 0); row.name:SetPoint("RIGHT", row.how, "LEFT", -8, 0)
@@ -242,7 +267,6 @@ local function BuildDeals(tab)
     row.buy:SetText(T.Money(d.buy))
     row.listed:SetText(d.count)
     row.each:SetText(T.Signed(d.profit))
-    row.total:SetText(T.Signed(d.total))
   end)
   list:SetPoint("TOPLEFT", head, "BOTTOMLEFT", 0, -2)
   list:SetPoint("BOTTOMRIGHT", tab, "BOTTOMRIGHT", -PAD, 14)
@@ -253,6 +277,16 @@ local function BuildDeals(tab)
   function tab:Scan()
     local items, err = R.Deals.ScanAll()
     list:SetItems(items or {})
+    -- item names load a moment later: redraw until they're all in
+    local function names(tries)
+      local missing = false
+      for _, d in ipairs(items or {}) do
+        if not ((C_Item and C_Item.GetItemInfo) or GetItemInfo)(d.id) then missing = true end
+      end
+      if self:IsVisible() then list:Refresh() end
+      if missing and tries > 0 then C_Timer.After(0.5, function() names(tries - 1) end) end
+    end
+    names(10)
     empty:SetShown(not items or #items == 0)
     empty:SetText(err or "Nothing in the last scan makes at least " .. T.Money(db().flagMin) .. " an item. Do a fresh Auctioneer scan, or lower the minimum in Options.")
     self.scanned = true

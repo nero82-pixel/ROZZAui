@@ -21,13 +21,21 @@ function Rec.Store(name)
   return all[name]
 end
 
+-- The open profession's name. Forever can answer with an empty name from
+-- some of these, so take the first real one.
 local function ProfessionName()
   local f = C_TradeSkillUI
+  local function real(v) return type(v) == "string" and v ~= "" and not R.IsSecret(v) and v or nil end
   local base = f.GetBaseProfessionInfo and f.GetBaseProfessionInfo()
-  if base and base.professionName and base.professionName ~= "" then return base.professionName end
   local child = f.GetChildProfessionInfo and f.GetChildProfessionInfo()
-  if child then return child.parentProfessionName or child.professionName end
-  return nil
+  local name = (base and real(base.professionName))
+    or (child and (real(child.parentProfessionName) or real(child.professionName)))
+  if not name and GetTradeSkillLine then name = real((GetTradeSkillLine())) end
+  if not name and ProfessionsFrame and ProfessionsFrame.GetProfessionInfo then
+    local ok, info = pcall(ProfessionsFrame.GetProfessionInfo, ProfessionsFrame)
+    if ok and info then name = real(info.parentProfessionName) or real(info.professionName) end
+  end
+  return name
 end
 
 -- Compact recipe: { n = name, o = outputItemID, a = qtyMin, b = qtyMax, m = { {id, qty}, ... } }
