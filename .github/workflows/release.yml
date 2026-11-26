@@ -1,0 +1,31 @@
+name: Package addon
+
+# Builds ROZZAui.zip with the correct top-level "ROZZAui" folder so it can be
+# unzipped straight into Interface/AddOns. Publishes it as the "latest" release.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build zip
+        run: |
+          mkdir -p dist/ROZZAui
+          cp -r Bindings.xml Core Media Modules ROZZAui.toc dist/ROZZAui/
+          (cd dist && zip -r ../ROZZAui.zip ROZZAui)
+      - name: Publish "latest" release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VER=$(grep -m1 '^## Version:' ROZZAui.toc | sed 's/.*: *//' | tr -d '\r')
+          gh release delete latest --cleanup-tag --yes || true
+          gh release create latest ROZZAui.zip --target "$GITHUB_SHA" \
+            --title "ROZZAui $VER" \
+            --notes "Download ROZZAui.zip and extract it into World of Warcraft/_forever_/Interface/AddOns/"
