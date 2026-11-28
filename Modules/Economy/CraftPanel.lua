@@ -182,7 +182,7 @@ function CP:Refresh()
   local e = Rec.Evaluate(rec)
 
   self.name:SetText(info and info.name or (rec.o and P.Name(rec.o)) or "")
-  self.scan:SetText(P.HasAuc() and ("AH " .. P.ScanAgeText(true)) or "")
+  self.scan:SetText(P.HasAuc() and (P.SourceName() .. " " .. P.ScanAgeText(true)) or "")
 
   -- verdicts
   if not rec.o then
@@ -191,7 +191,7 @@ function CP:Refresh()
   else
     SetCard(self.vCard, e.vendorGain, e.approx, "guaranteed", "No sell price")
     SetCard(self.aCard, P.HasAuc() and e.ahGain or nil, e.approx,
-      "after " .. math.floor(P.Cut() * 100) .. "% cut", P.HasAuc() and "No AH data" or "No Auctioneer")
+      "after " .. math.floor(P.Cut() * 100) .. "% cut", P.HasAuc() and "No AH data" or "No AH addon")
   end
   self.vCard.best:SetShown(e.best == "vendor" and (e.bestGain or 0) > 0 and e.ahGain ~= nil)
   self.aCard.best:SetShown(e.best == "ah" and (e.bestGain or 0) > 0 and e.vendorGain ~= nil)

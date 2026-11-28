@@ -217,7 +217,7 @@ local function BuildVendor(tab)
 end
 
 ---------------------------------------------------------------------------
--- Deals tab: everything in Auctioneer's last scan that gets a buy flag
+-- Deals tab: everything in the price source's data that gets a buy flag
 ---------------------------------------------------------------------------
 local function BuildDeals(tab)
   local intro = W.Text(tab, "", 11, "muted")
@@ -288,15 +288,15 @@ local function BuildDeals(tab)
     end
     names(10)
     empty:SetShown(not items or #items == 0)
-    empty:SetText(err or "Nothing in the last scan makes at least " .. T.Money(db().flagMin) .. " an item. Do a fresh Auctioneer scan, or lower the minimum in Options.")
+    empty:SetText(err or "Nothing in the last scan makes at least " .. T.Money(db().flagMin) .. " an item. Get fresher AH data, or lower the minimum in Options.")
     self.scanned = true
   end
   function tab:Fill()
     intro:SetText("Items you can buy on the AH and vendor, or craft on one of your characters and vendor, for at least "
-      .. T.Money(db().flagMin) .. " profit each. Uses Auctioneer's last scan (" .. P.ScanAgeText() .. ").")
+      .. T.Money(db().flagMin) .. " profit each. Uses " .. (P.SourceName() or "AH") .. " (" .. P.ScanAgeText() .. ").")
     if not self.scanned then
       empty:SetShown(true)
-      empty:SetText("Click Find deals to check Auctioneer's last scan.")
+      empty:SetText("Click Find deals to check " .. (P.SourceName() or "the AH data") .. ".")
     end
   end
 end
@@ -316,6 +316,46 @@ local function BuildOptions(tab)
     y = y - 60
     return tg
   end
+  -- AH price source: Auctioneer or Goldwright
+  do
+    local row = W.Frame(tab, 10, 52, "raised", "lineSoft")
+    row:SetPoint("TOPLEFT", PAD, y); row:SetPoint("TOPRIGHT", -PAD, y)
+    W.Text(row, "AH price source", 12, "text", "bold"):SetPoint("TOPLEFT", 12, -10)
+    local d = W.Text(row, "", 11, "muted"); d:SetPoint("TOPLEFT", 12, -28); d:SetPoint("RIGHT", -200, 0)
+    local chips = {}
+    local function paint()
+      for id, c in pairs(chips) do
+        c:SetActive((db().priceSource or "auctioneer") == id)
+        c.label:SetAlpha(P.HasSource(id) and 1 or 0.45)
+      end
+      local want = db().priceSource or "auctioneer"
+      local using = P.Source()
+      if not using then
+        d:SetText("Neither Auctioneer nor Goldwright is loaded: vendor prices only.")
+      elseif using ~= want then
+        d:SetText(P.SOURCES[want] .. " isn't loaded, so " .. P.SOURCES[using] .. " is used for now.")
+      elseif using == "goldwright" then
+        d:SetText("Daily prices for every item, no scan needed. Adds disenchant estimates to tooltips.")
+      else
+        d:SetText("Your own Auctioneer scans: exact listings, including how many are at the cheapest price.")
+      end
+    end
+    local prev
+    for _, id in ipairs({ "goldwright", "auctioneer" }) do
+      local c = W.Chip(row, P.SOURCES[id], function()
+        db().priceSource = id
+        paint(); R:Fire("PRICES_CHANGED")
+      end)
+      c:SetWidth(96)
+      if prev then c:SetPoint("RIGHT", prev, "LEFT", -4, 0) else c:SetPoint("RIGHT", -12, 0) end
+      chips[id], prev = c, c
+    end
+    row:SetScript("OnShow", paint)
+    tab.paintSource = paint
+    paint()
+    y = y - 60
+  end
+
   opt("Prices on item tooltips", "Vendor sell, vendor buy and AH lowest, each and for the stack.",
     function() return db().tooltip end, function(v) db().tooltip = v end)
   opt("Craft panel", "Shows beside the professions window: profit both ways and what to pay for mats.",
@@ -341,6 +381,9 @@ local function BuildOptions(tab)
 
   opt("Neutral auction house (15% cut)", "Off: your faction's AH, 5% cut. On: neutral AH, 15% cut.",
     function() return db().ahCut == 15 end, function(v) db().ahCut = v and 15 or 5 end)
+  opt("Disenchant estimates on tooltips", "With Goldwright as the source: possible mats, chances and their value on gear tooltips.",
+    function() return db().disenchant end, function(v) db().disenchant = v end)
+  function tab:Fill() if self.paintSource then self.paintSource() end end
 end
 
 ---------------------------------------------------------------------------
@@ -363,7 +406,7 @@ function Page:Build(page)
   bar:Select(1)
 
   page.OnShow = function()
-    R.Hub:SetFooter("Prices: " .. (P.HasAuc() and ("Auctioneer\n" .. P.ScanAgeText()) or "vendor only\nAuctioneer not loaded"))
+    R.Hub:SetFooter("Prices: " .. (P.HasAuc() and (P.SourceName() .. "\n" .. P.ScanAgeText()) or "vendor only\nno AH addon loaded"))
     local t = tabs[bar.selected or 1]
     if t and t.Fill then t:Fill() end
   end

@@ -19,6 +19,8 @@ local M = R:NewModule("economy", {
     showOwn = false,
     flagTooltip = true,
     flagMin = 10,       -- copper profit per item before an item gets a buy flag
+    priceSource = "auctioneer", -- "auctioneer" | "goldwright"
+    disenchant = true,  -- disenchant estimates on tooltips (Goldwright source)
     buy = {},
   },
 })
@@ -28,7 +30,7 @@ function M:BuildPage(page)
 end
 
 function M:DockTooltip(lines)
-  if P.HasAuc() then table.insert(lines, "AH prices " .. P.ScanAgeText()) end
+  if P.HasAuc() then table.insert(lines, P.SourceName() .. " prices " .. P.ScanAgeText()) end
 end
 
 local function ImportVendorValue(db)
@@ -91,10 +93,10 @@ function M:OnEnable(db)
   -- info strip slot
   R.Strip:AddSlot("ahscan", {
     order = 40,
-    text = function() return T.Hex("muted", "AH scan ") .. P.ScanAgeText(true) end,
+    text = function() return T.Hex("muted", (P.Source() == "goldwright" and "AH data " or "AH scan ")) .. P.ScanAgeText(true) end,
     onClick = function() R.Hub:Open("economy") end,
     tooltip = function(lines)
-      table.insert(lines, "Auctioneer data " .. P.ScanAgeText())
+      table.insert(lines, (P.SourceName() or "No AH addon") .. (P.HasAH() and (" data " .. P.ScanAgeText()) or ""))
       table.insert(lines, "Click to open Craft profit")
       return "Auction prices"
     end,

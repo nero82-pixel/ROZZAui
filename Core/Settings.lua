@@ -5,7 +5,7 @@ local T, W = R.T, R.W
 local Settings = { id = "settings", name = "Settings", icon = "settings", order = 1000 }
 R.Settings = Settings
 
-local KEEP = { "Auctioneer (prices)", "Bartender4 (action bars)", "VuhDo (raid frames)", "Clique (click casting)", "Spoken (voice-over)" }
+local KEEP = { "Auctioneer or Goldwright (prices)", "Bartender4 (action bars)", "VuhDo (raid frames)", "Clique (click casting)", "Spoken (voice-over)" }
 
 local function Card(parent, w, h)
   local c = W.Frame(parent, w, h, "raised", "lineSoft")

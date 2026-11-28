@@ -1,4 +1,4 @@
--- Economy: price sources (vendor sell, vendor buy, Auctioneer).
+-- Economy: price sources (vendor sell, vendor buy, Auctioneer or Goldwright).
 local _, R = ...
 local P = {}
 R.Prices = P
@@ -93,18 +93,69 @@ function P.ScanMerchant()
 end
 
 ---------------------------------------------------------------------------
--- Auctioneer
+-- Auction house price sources: Auctioneer or Goldwright, picked in Economy
+-- options. Everything that wants an AH price goes through P.AH / P.AHMin,
+-- so tooltips, the craft panel, deals and farming all follow the switch.
 ---------------------------------------------------------------------------
-local function Auc() return AucAdvanced and AucAdvanced.API end
+P.SOURCES = { auctioneer = "Auctioneer", goldwright = "Goldwright" }
 
-function P.HasAuc()
+local function Auc() return AucAdvanced and AucAdvanced.API end
+local function GW()
+  local g = _G.Goldwright
+  if type(g) == "table" and type(g.ItemData) == "function" and type(g.House) == "function" then return g end
+end
+
+function P.HasSource(id)
+  if id == "goldwright" then return GW() ~= nil end
   local api = Auc()
   return api and (api.QueryImage or api.GetMarketValue) and true or false
 end
 
--- Cheapest per-unit buyout in Auctioneer's last scan (not your own auctions).
+-- The source in use: the one picked, or the other one if the picked one isn't loaded.
+function P.Source()
+  local want = db().priceSource or "auctioneer"
+  if P.HasSource(want) then return want end
+  local other = want == "goldwright" and "auctioneer" or "goldwright"
+  if P.HasSource(other) then return other end
+  return nil
+end
+
+function P.SourceName()
+  local s = P.Source()
+  return s and P.SOURCES[s] or nil
+end
+
+function P.HasAH() return P.Source() ~= nil end
+P.HasAuc = P.HasAH -- older name
+
+-- Goldwright's numbers for this item on your auction house (its own house pick).
+local function GWSide(itemID)
+  local g = GW()
+  if not g or not itemID then return nil end
+  local ok, side = pcall(function()
+    local house = g.House()
+    local data = g.ItemData(itemID)
+    return house and data and data[house.side]
+  end)
+  if not ok or type(side) ~= "table" then return nil end
+  if IsSecret(side.mv) or IsSecret(side.min) then return nil end
+  return side
+end
+P.GWSide = GWSide
+
+local function positive(v) return type(v) == "number" and v > 0 and v < math.huge and v or nil end
+
+-- Cheapest per-unit buyout (not your own auctions).
 -- Returns each, countAtThatPrice, totalListed
+-- (Goldwright doesn't say how many sit at the cheapest price: count is nil, total is its units.)
 function P.AHMin(itemID)
+  local src = P.Source()
+  if src == "goldwright" then
+    local d = GWSide(itemID)
+    local min = d and positive(d.min)
+    if not min then return nil end
+    return min, nil, d.units or 0
+  end
   local api = Auc()
   if not (api and api.QueryImage) then return nil end
   local C = AucAdvanced.Const or {}
@@ -125,7 +176,12 @@ function P.AHMin(itemID)
   return best, atBest, listed
 end
 
+-- Market value: Goldwright's market value, or Auctioneer's market price.
 function P.AHAvg(itemID)
+  if P.Source() == "goldwright" then
+    local d = GWSide(itemID)
+    return d and (positive(d.mv) or positive(d.avg7))
+  end
   local api = Auc()
   if not (api and api.GetMarketValue) then return nil end
   local link = P.Link(itemID)
@@ -144,29 +200,82 @@ function P.AH(itemID)
   return nil
 end
 
--- Minutes since Auctioneer's scan data last changed, or nil
+-- Minutes since the price data was last updated, or nil
 function P.ScanAgeMinutes()
+  local t
+  if P.Source() == "goldwright" then
+    local g = GW()
+    t = g and g.pack and g.pack.snapshotAt
+    local ok, scans = pcall(function() return g and g.HouseScans and g.HouseScans() end)
+    local side = ok and g and g.house and g.house.side
+    local sc = side and type(scans) == "table" and scans[side]
+    if sc and type(sc.at) == "number" and (not t or sc.at > t) then t = sc.at end
+    if type(t) == "number" and t > 0 then
+      local now = (GetServerTime and GetServerTime()) or time()
+      return math.max(0, math.floor((now - t) / 60))
+    end
+    return nil
+  end
   local api = Auc()
   if not (api and api.GetScanStats) then return nil end
   local ok, stats = pcall(api.GetScanStats)
-  local t = ok and type(stats) == "table" and (stats.ImageUpdated or stats.LastScan)
+  t = ok and type(stats) == "table" and (stats.ImageUpdated or stats.LastScan)
   if type(t) ~= "number" or t <= 0 then return nil end
   return math.max(0, math.floor((time() - t) / 60))
 end
 
 function P.ScanAgeText(short)
-  if not P.HasAuc() then return short and "no Auctioneer" or "Auctioneer not loaded" end
+  if not P.HasAH() then return short and "no AH addon" or "no AH addon loaded" end
   local m = P.ScanAgeMinutes()
-  if not m then return short and "no scan" or "no scan yet" end
+  if not m then return short and "no data" or "no data yet" end
   local s
   if m < 1 then s = "now"
   elseif m < 60 then s = m .. "m"
   elseif m < 1440 then s = math.floor(m / 60) .. "h"
   else s = math.floor(m / 1440) .. "d" end
   if short then return s end
-  return (m < 1) and "scanned just now" or ("scanned " .. s .. " ago")
+  local word = P.Source() == "goldwright" and "updated" or "scanned"
+  return (m < 1) and (word .. " just now") or (word .. " " .. s .. " ago")
 end
 
 function P.Cut()
   return (db().ahCut or 5) / 100
+end
+
+-- Every item the source has a cheapest price for: { [itemID] = { each, n } }
+-- (n = count at that price for Auctioneer, units listed for Goldwright)
+function P.AllMins()
+  local src = P.Source()
+  if not src then return nil, "No auction house addon is loaded." end
+  local mins = {}
+  if src == "goldwright" then
+    local g = GW()
+    local items = g.pack and g.pack.items
+    if type(items) ~= "table" then return nil, "Goldwright has no price data yet." end
+    for key in pairs(items) do
+      if type(key) == "number" then
+        local d = GWSide(key)
+        local min = d and positive(d.min)
+        if min then mins[key] = { each = min, n = d.units or 0 } end
+      end
+    end
+    return mins
+  end
+  local api = Auc()
+  if not (api and api.QueryImage) then return nil, "Auctioneer isn't loaded." end
+  local C = AucAdvanced.Const or {}
+  local iBuy, iCount, iSeller, iID = C.BUYOUT or 17, C.COUNT or 11, C.SELLER or 20, C.ITEMID or 23
+  local ok, rows = pcall(api.QueryImage, {})
+  if not ok or type(rows) ~= "table" then return nil, "Couldn't read Auctioneer's scan." end
+  local me = UnitName("player")
+  for _, d in ipairs(rows) do
+    local id, buy, count = d[iID], d[iBuy], d[iCount] or 1
+    if id and type(buy) == "number" and buy > 0 and d[iSeller] ~= me then
+      local each = buy / math.max(count, 1)
+      local m = mins[id]
+      if not m or each < m.each - 0.001 then mins[id] = { each = each, n = count }
+      elseif math.abs(each - m.each) <= 0.001 then m.n = m.n + count end
+    end
+  end
+  return mins
 end

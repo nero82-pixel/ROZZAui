@@ -32,6 +32,70 @@ local function cols(each, count, full, prefix)
   return s
 end
 
+
+-- Disenchant block (Goldwright source): possible mats, chance, value range, and the
+-- chance-weighted average compared with selling the item to a vendor.
+local GetItemInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo
+local function addOnLoaded(name)
+  local f = (C_AddOns and C_AddOns.IsAddOnLoaded) or IsAddOnLoaded
+  return f and f(name) and true or false
+end
+
+local function MatLabel(id)
+  local name, _, quality, _, _, _, _, _, _, icon = GetItemInfo(id)
+  if R.IsSecret(name) or R.IsSecret(quality) or R.IsSecret(icon) then return nil end
+  if not name then
+    if C_Item and C_Item.RequestLoadItemDataByID then C_Item.RequestLoadItemDataByID(id) end
+    name = "Item " .. id
+  end
+  icon = icon or (C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(id)) or 134400
+  local c = ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[quality]
+  return "|T" .. icon .. ":14:14:0:0|t " .. ((c and c.hex) and (c.hex .. name .. "|r") or name)
+end
+
+local function AddDisenchant(tooltip, itemID, ref, sell)
+  local db = R.modules.economy.db
+  if not db.disenchant or P.Source() ~= "goldwright" or not R.Disenchant then return end
+  if addOnLoaded("BlazeDisenchant") then return end -- it already shows this
+  local _, _, quality, level, _, _, _, _, _, _, _, classID = GetItemInfo(ref or itemID)
+  if R.IsSecret(quality) or R.IsSecret(level) or R.IsSecret(classID) then return end
+  if not (quality and level and classID) then return end
+  local results, unverified = R.Disenchant.Results(itemID, quality, level, classID)
+  if not results then return end
+
+  local rows, total, complete = {}, 0, true
+  for i, r in ipairs(results) do
+    local label = MatLabel(r.itemID)
+    if not label then return end
+    local d = P.GWSide(r.itemID)
+    local price = d and type(d.mv) == "number" and d.mv > 0 and d.mv or nil
+    local amount = r.minQuantity == r.maxQuantity and tostring(r.minQuantity) or (r.minQuantity .. "\226\128\147" .. r.maxQuantity)
+    local right = T.Hex("muted", amount .. " \195\151 " .. r.chance .. "%")
+    if price then
+      local v = T.Money(r.minQuantity * price)
+      if r.maxQuantity ~= r.minQuantity then v = v .. T.Hex("dim", " \226\128\147 ") .. T.Money(r.maxQuantity * price) end
+      right = right .. "   " .. v
+      total = total + r.chance / 100 * (r.minQuantity + r.maxQuantity) / 2 * price
+    else
+      complete = false
+    end
+    rows[i] = { label, right }
+  end
+
+  tooltip:AddLine(" ")
+  tooltip:AddDoubleLine(T.Hex("vendor", "Disenchant"),
+    unverified and T.Hex("warn", "unverified estimate") or T.Hex("muted", "approximate"))
+  for _, r in ipairs(rows) do tooltip:AddDoubleLine(r[1], r[2], 0.85, 0.85, 0.85, 1, 1, 1) end
+  if complete and total > 0 then
+    tooltip:AddDoubleLine("Average value", T.Money(total), 0.42, 0.71, 1, 1, 1, 1)
+    if sell and sell > 0 then
+      local net = total * (1 - P.Cut())
+      tooltip:AddDoubleLine(T.Hex("muted", "vs vendor, after " .. math.floor(P.Cut() * 100) .. "% cut"),
+        T.Signed(net - sell), 0.6, 0.6, 0.6, 1, 1, 1)
+    end
+  end
+end
+
 local function Add(tooltip, data)
   local db = R.modules.economy.db
   if not db.tooltip then return end
@@ -49,7 +113,10 @@ local function Add(tooltip, data)
   local full = (IsShiftKeyDown() and maxStack > 1 and maxStack ~= count) and maxStack or nil
   local buy, est = P.Buy(itemID)
   local ah, ahSrc, atBest = P.AH(itemID)
-  if sell == 0 and not buy and not ah then return end
+  if sell == 0 and not buy and not ah then
+    AddDisenchant(tooltip, itemID, nil, sell)
+    return
+  end
 
   -- header: ROZZAui   each / stack ×3 / full ×20
   local head = "each"
@@ -71,10 +138,26 @@ local function Add(tooltip, data)
   if ah then
     local label = ahSrc == "ah" and "AH lowest" or "AH average"
     if ahSrc == "ah" and atBest and atBest > 0 then label = label .. T.Hex("muted", " (" .. atBest .. " listed)") end
+    if ahSrc == "ah" and not atBest and P.Source() == "goldwright" then
+      local d = P.GWSide(itemID)
+      if d and (d.units or 0) > 0 then label = label .. T.Hex("muted", " (" .. d.units .. " listed)") end
+    end
     if ahSrc == "ah" then
       tooltip:AddDoubleLine(label, cols(ah, count, full), 0.37, 0.83, 0.6, 1, 1, 1)
     else
       tooltip:AddDoubleLine(label, cols(ah, count, full, "~"), 0.95, 0.8, 0.5, 1, 1, 1)
+    end
+  end
+  if ah and P.Source() == "goldwright" then
+    local d = P.GWSide(itemID)
+    local mv = d and type(d.mv) == "number" and d.mv > 0 and d.mv
+    if mv and ahSrc == "ah" and math.abs(mv - ah) >= 1 then
+      tooltip:AddDoubleLine("AH market value", cols(mv, count, full), 0.6, 0.75, 0.7, 1, 1, 1)
+    end
+    local rate = d and ((d.boughtPerDay and d.boughtPerDay > 0 and d.boughtPerDay) or d.soldPerDay)
+    if rate and rate > 0 then
+      local n = rate >= 10 and tostring(math.floor(rate + 0.5)) or string.format("%.1f", rate)
+      tooltip:AddLine(T.Hex("muted", "~" .. n .. " sold per day"))
     end
   end
   if buy and ah then
@@ -91,10 +174,11 @@ local function Add(tooltip, data)
       tooltip:AddDoubleLine(T.Hex("gold", "BUY FLAG"), T.Signed(d.profit) .. T.Hex("muted", " each"))
       tooltip:AddLine(T.Hex("soft", "Buy at ") .. T.Money(d.buy) .. T.Hex("soft", ", " .. how), 1, 1, 1, true)
       if d.count > 1 then
-        tooltip:AddLine(T.Hex("muted", d.count .. " listed at that price"))
+        tooltip:AddLine(T.Hex("muted", d.count .. (d.countIsTotal and " listed" or " listed at that price")))
       end
     end
   end
+  AddDisenchant(tooltip, itemID, data and not R.IsSecret(data.hyperlink) and data.hyperlink or nil, sell)
   if not full and maxStack > 1 and count ~= maxStack then
     tooltip:AddLine(T.Hex("dim", "Hold Shift for a full stack"))
   end

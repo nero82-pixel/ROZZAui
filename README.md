@@ -14,7 +14,7 @@ If you do use the source ZIP, rename the folder from `ROZZAui-main` to `ROZZAui`
 
 | Module | What it does | Replaces |
 |---|---|---|
-| Economy | Vendor sell/buy and AH lowest prices on tooltips, craft profit panel beside the professions window, Craft profit and Deals tabs, buy flags | VendorValue, Craft Flip Forever |
+| Economy | Vendor sell/buy and AH prices on tooltips (Auctioneer or Goldwright, your choice), craft profit panel beside the professions window, Craft profit and Deals tabs, buy flags, disenchant estimates with Goldwright | VendorValue, Craft Flip Forever, BlazeDisenchant |
 | Bags | One bag sorted by type, matching bank window, bag slots, alts' bags/bank/mail, Stack and Fill bank buttons, item counts on tooltips | BagSmith, BankStack |
 | Farming | Farm sessions valued as vendor, AH, or crafted by one of your characters; history | Playfulls (farm sessions) |
 | Map nodes | Herb and ore spots you gather, pinned on the world map | Playfulls Nodes |
@@ -22,7 +22,7 @@ If you do use the source ZIP, rename the folder from `ROZZAui-main` to `ROZZAui`
 | Social | Thanks people who buff you (once per 30s), emote wheel on the ` key | TFTB, EmoteForever |
 | Info strip | Gold (all characters), session gain, bags, durability, AH scan age | minimap buttons |
 
-Auctioneer is used for AH prices (optional). Each module can be turned off in Settings.
+AH prices come from Auctioneer or Goldwright (both optional; pick one in Economy > Options). Disenchant estimates are adapted from [BlazeDisenchant](https://github.com/Blazeflack/BlazeDisenchant) (MIT, see `Modules/Economy/Disenchant-LICENSE.txt`). Each module can be turned off in Settings.
 
 ## Layout
 
