@@ -98,3 +98,47 @@ function ns.Results(id, quality, level, classID)
         if row then return {outcome(row[3],100,row[4],row[5])} end
     end
 end
+
+---------------------------------------------------------------------------
+-- Value: what disenchanting one of this item is worth, averaged over the
+-- possible results. Mats are priced by the AH source in use (Goldwright's
+-- market value, or Auctioneer's cheapest listing), before the AH cut.
+---------------------------------------------------------------------------
+local GetItemInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo
+
+function ns.MatPrice(id)
+  local P = R.Prices
+  if P.Source() == "goldwright" then
+    local d = P.GWSide(id)
+    if d and type(d.mv) == "number" and d.mv > 0 then return d.mv end
+  end
+  local v = P.AH(id)
+  return v
+end
+
+-- Returns avg (copper, before cut) or nil, plus a details table:
+-- { results, prices, complete, unverified, pending }
+function ns.Value(itemID, ref)
+  if not itemID or R.IsSecret(itemID) then return nil end
+  local _, _, quality, level, _, _, _, _, _, _, _, classID = GetItemInfo(ref or itemID)
+  if R.IsSecret(quality) or R.IsSecret(level) or R.IsSecret(classID) then return nil end
+  if not (quality and level and classID) then
+    if C_Item and C_Item.RequestLoadItemDataByID then C_Item.RequestLoadItemDataByID(itemID) end
+    return nil, { pending = true }
+  end
+  local results, unverified = ns.Results(itemID, quality, level, classID)
+  if not results then return nil end
+  local prices, total, complete = {}, 0, true
+  for i, r in ipairs(results) do
+    local price = ns.MatPrice(r.itemID)
+    prices[i] = price
+    if price then
+      total = total + r.chance / 100 * (r.minQuantity + r.maxQuantity) / 2 * price
+    else
+      complete = false
+    end
+  end
+  local info = { results = results, prices = prices, complete = complete, unverified = unverified }
+  if not complete or total <= 0 then return nil, info end
+  return total, info
+end

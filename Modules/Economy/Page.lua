@@ -5,7 +5,7 @@ local Page = {}
 R.EconPage = Page
 
 local PAD = 18
-local COLS = { mats = 76, vendor = 82, ah = 82, best = 64 } -- right-side column widths
+local COLS = { mats = 76, vendor = 82, ah = 82, de = 82, best = 64 } -- right-side column widths
 
 local function db() return R.modules.economy.db end
 
@@ -33,7 +33,7 @@ local function BuildCraft(tab)
     t:SetPoint("RIGHT", x - 8, 0); t:SetWidth(w)
     x = x - 8 - w
   end
-  hcol("Best", COLS.best); hcol("AH gain", COLS.ah); hcol("Vendor gain", COLS.vendor); hcol("Mats", COLS.mats)
+  hcol("Best", COLS.best); hcol("DE gain", COLS.de); hcol("AH gain", COLS.ah); hcol("Vendor gain", COLS.vendor); hcol("Mats", COLS.mats)
   local hl = W.Caps(head, "Recipe"); hl:SetPoint("LEFT", 8, 0)
 
   -- list
@@ -52,6 +52,7 @@ local function BuildCraft(tab)
     row.bestHolder:SetSize(COLS.best, 20); row.bestHolder:SetPoint("RIGHT", -8, 0)
     row.best = W.Tag(row.bestHolder, "ah"); row.best:SetPoint("RIGHT")
     rx = -8 - COLS.best
+    row.de = col(COLS.de)
     row.ah = col(COLS.ah)
     row.vendor = col(COLS.vendor)
     row.mats = col(COLS.mats); T.SetColor(row.mats, "soft")
@@ -69,6 +70,9 @@ local function BuildCraft(tab)
       table.insert(lines, { "Mats cost", T.Money(it.e.matsCost) })
       if it.e.vendorOut then table.insert(lines, { "Vendor pays", T.Money(it.e.vendorOut) }) end
       if it.e.ahOut then table.insert(lines, { "AH after cut", T.Money(it.e.ahOut) }) end
+      if it.e.deOut then
+        table.insert(lines, { "Disenchant, mats after cut" .. (it.e.deUnverified and T.Hex("warn", " (unverified)") or ""), "~" .. T.Money(it.e.deOut) })
+      end
       W.Tip(self, it.name, lines, "ANCHOR_RIGHT")
     end)
     row:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -78,17 +82,19 @@ local function BuildCraft(tab)
     row.mats:SetText(T.Money(it.e.matsCost))
     row.vendor:SetText(T.Signed(it.e.vendorGain, it.e.approx))
     row.ah:SetText(T.Signed(it.e.ahGain, it.e.approx))
+    row.de:SetText(it.e.deGain and T.Signed(it.e.deGain, true) or T.Hex("dim", "\226\128\148"))
     local g = it.e.bestGain
     if not g or g <= 0 then row.best:Set("skip")
-    else row.best:Set(it.e.best == "ah" and "ah" or "vendor") end
+    else row.best:Set(it.e.best) end
   end)
   list:SetPoint("TOPLEFT", head, "BOTTOMLEFT", 0, -2)
-  list:SetPoint("BOTTOMRIGHT", tab, "BOTTOMRIGHT", -PAD, 40)
+  list:SetPoint("BOTTOMRIGHT", tab, "BOTTOMRIGHT", -PAD, 52)
   tab.list = list
 
   -- footer
   local foot = W.Text(tab, "", 11, "muted")
-  foot:SetPoint("BOTTOMLEFT", PAD, 14); foot:SetPoint("BOTTOMRIGHT", -PAD, 14)
+  foot:SetPoint("BOTTOMLEFT", PAD, 12); foot:SetPoint("BOTTOMRIGHT", -PAD, 12)
+  foot:SetWordWrap(true)
   tab.foot = foot
 
   local empty = W.Text(tab, "Open each of your professions once and its recipes will show up here.", 12, "muted", "regular", "CENTER")
@@ -144,7 +150,8 @@ local function BuildCraft(tab)
       self.empty:SetText("Nothing in " .. (db().profession or "this profession") .. " makes a profit right now. Turn off Profit only to see every recipe.")
     end
     self.foot:SetText(T.Hex("vendor", "Vendor gain") .. " = buy mats, sell the crafted item to a vendor (guaranteed).   "
-      .. T.Hex("gain", "AH gain") .. " = cheapest listing, after " .. math.floor(P.Cut() * 100) .. "% cut.")
+      .. T.Hex("gain", "AH gain") .. " = cheapest listing, after " .. math.floor(P.Cut() * 100) .. "% cut.   "
+      .. T.Hex("de", "DE gain") .. " = disenchant it, sell the mats (estimate).")
     if pending and not self.retry then
       self.retry = C_Timer.NewTimer(0.5, function() self.retry = nil; if self:IsVisible() then self:Fill() end end)
     end
@@ -381,7 +388,7 @@ local function BuildOptions(tab)
 
   opt("Neutral auction house (15% cut)", "Off: your faction's AH, 5% cut. On: neutral AH, 15% cut.",
     function() return db().ahCut == 15 end, function(v) db().ahCut = v and 15 or 5 end)
-  opt("Disenchant estimates on tooltips", "With Goldwright as the source: possible mats, chances and their value on gear tooltips.",
+  opt("Disenchant estimates", "Craft-and-disenchant profit in crafting, and (with Goldwright) possible mats and value on gear tooltips.",
     function() return db().disenchant end, function(v) db().disenchant = v end)
   function tab:Fill() if self.paintSource then self.paintSource() end end
 end

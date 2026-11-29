@@ -101,7 +101,8 @@ end
 --   qty         average items made
 --   vendorEach / vendorOut / vendorGain
 --   ahEach, ahSrc, ahCount, ahOut (after cut), ahGain
---   best        "vendor" | "ah" | nil
+--   deEach (avg value, before cut) / deOut (after cut) / deGain, deUnverified
+--   best        "vendor" | "ah" | "de" | nil
 --   approx, missing, pending
 ---------------------------------------------------------------------------
 function Rec.Evaluate(rec)
@@ -147,11 +148,24 @@ function Rec.Evaluate(rec)
       e.ahGain = e.ahOut - e.matsCost
       if src == "avg" then e.approx = true end
     end
+
+    -- craft it, disenchant it, sell the mats on the AH
+    if db.disenchant ~= false and R.Disenchant and P.HasAH() then
+      local de, info = R.Disenchant.Value(rec.o)
+      if info and info.pending then e.pending = true end
+      if de then
+        e.deEach, e.deUnverified = de, info.unverified
+        e.deOut = de * e.qty * (1 - P.Cut())
+        e.deGain = e.deOut - e.matsCost
+        e.deInfo = info
+      end
+    end
   end
 
-  local v, a = e.vendorGain, e.ahGain
-  if v and (not a or v >= a) then e.best = "vendor"
-  elseif a then e.best = "ah" end
-  e.bestGain = (e.best == "vendor" and v) or (e.best == "ah" and a) or nil
+  -- best route: vendor wins ties (it's guaranteed), then AH, then disenchant (an estimate)
+  local routes = { { "vendor", e.vendorGain }, { "ah", e.ahGain }, { "de", e.deGain } }
+  for _, r in ipairs(routes) do
+    if r[2] and (not e.bestGain or r[2] > e.bestGain) then e.best, e.bestGain = r[1], r[2] end
+  end
   return e
 end

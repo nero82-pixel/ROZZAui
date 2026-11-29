@@ -54,6 +54,11 @@ function CP:Build(anchor)
   self.aCard = VerdictCard(f, "Sell on AH")
   self.aCard:SetWidth(cw); self.aCard:SetPoint("TOPLEFT", self.vCard, "TOPRIGHT", 8, 0)
 
+  -- disenchant: full width under the two cards, only for items that can be disenchanted
+  self.dCard = VerdictCard(f, "Craft and disenchant")
+  self.dCard:SetPoint("TOPLEFT", PAD, -118); self.dCard:SetPoint("TOPRIGHT", -PAD, -118)
+  self.dCard:Hide()
+
   self.buyHead = W.Caps(f, "Buy mats at or below")
   self.buyHead:SetPoint("TOPLEFT", PAD, -122)
 
@@ -193,11 +198,25 @@ function CP:Refresh()
     SetCard(self.aCard, P.HasAuc() and e.ahGain or nil, e.approx,
       "after " .. math.floor(P.Cut() * 100) .. "% cut", P.HasAuc() and "No AH data" or "No AH addon")
   end
-  self.vCard.best:SetShown(e.best == "vendor" and (e.bestGain or 0) > 0 and e.ahGain ~= nil)
-  self.aCard.best:SetShown(e.best == "ah" and (e.bestGain or 0) > 0 and e.vendorGain ~= nil)
+  local routes = (e.vendorGain and 1 or 0) + (e.ahGain and 1 or 0) + (e.deGain and 1 or 0)
+  local good = (e.bestGain or 0) > 0 and routes > 1
+  self.vCard.best:SetShown(good and e.best == "vendor")
+  self.aCard.best:SetShown(good and e.best == "ah")
+
+  local top = -122
+  if rec.o and e.deEach then
+    SetCard(self.dCard, e.deGain, true,
+      (e.deUnverified and "unverified estimate" or "estimate") .. ", mats sold after " .. math.floor(P.Cut() * 100) .. "% cut", "")
+    self.dCard.best:SetShown(good and e.best == "de")
+    self.dCard:Show()
+    top = top - 70
+  else
+    self.dCard:Hide()
+  end
+  self.buyHead:ClearAllPoints(); self.buyHead:SetPoint("TOPLEFT", PAD, top)
 
   -- mats
-  local y = -140
+  local y = top - 18
   for i, m in ipairs(e.mats) do
     local r = Row(i)
     r:ClearAllPoints()
@@ -235,6 +254,10 @@ function CP:Refresh()
       if e.ahSrc == "ah" and e.ahCount then label = label .. T.Hex("muted", " (" .. e.ahCount .. " listed)") end
       line(label, (e.ahSrc == "avg" and "~" or "") .. T.Money(e.ahEach) .. (q > 1 and T.Hex("muted", " ea") or ""), false, e.vendorEach and 0 or 8)
       line("After " .. math.floor(P.Cut() * 100) .. "% cut", T.Money(e.ahOut))
+    end
+    if e.deEach then
+      line(T.Hex("de", "Disenchant") .. T.Hex("muted", " avg mats value"), "~" .. T.Money(e.deEach) .. (q > 1 and T.Hex("muted", " ea") or ""), false, 8)
+      line("After " .. math.floor(P.Cut() * 100) .. "% cut", "~" .. T.Money(e.deOut))
     end
   end
   for i = n + 1, #self.lines do self.lines[i]:Hide() end

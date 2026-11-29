@@ -57,37 +57,30 @@ local function AddDisenchant(tooltip, itemID, ref, sell)
   local db = R.modules.economy.db
   if not db.disenchant or P.Source() ~= "goldwright" or not R.Disenchant then return end
   if addOnLoaded("BlazeDisenchant") then return end -- it already shows this
-  local _, _, quality, level, _, _, _, _, _, _, _, classID = GetItemInfo(ref or itemID)
-  if R.IsSecret(quality) or R.IsSecret(level) or R.IsSecret(classID) then return end
-  if not (quality and level and classID) then return end
-  local results, unverified = R.Disenchant.Results(itemID, quality, level, classID)
-  if not results then return end
-
-  local rows, total, complete = {}, 0, true
-  for i, r in ipairs(results) do
+  local total, info = R.Disenchant.Value(itemID, ref)
+  if not info or not info.results then return end
+  local unverified, complete = info.unverified, total ~= nil
+  local rows = {}
+  for i, r in ipairs(info.results) do
     local label = MatLabel(r.itemID)
     if not label then return end
-    local d = P.GWSide(r.itemID)
-    local price = d and type(d.mv) == "number" and d.mv > 0 and d.mv or nil
+    local price = info.prices[i]
     local amount = r.minQuantity == r.maxQuantity and tostring(r.minQuantity) or (r.minQuantity .. "\226\128\147" .. r.maxQuantity)
     local right = T.Hex("muted", amount .. " \195\151 " .. r.chance .. "%")
     if price then
       local v = T.Money(r.minQuantity * price)
       if r.maxQuantity ~= r.minQuantity then v = v .. T.Hex("dim", " \226\128\147 ") .. T.Money(r.maxQuantity * price) end
       right = right .. "   " .. v
-      total = total + r.chance / 100 * (r.minQuantity + r.maxQuantity) / 2 * price
-    else
-      complete = false
     end
     rows[i] = { label, right }
   end
 
   tooltip:AddLine(" ")
-  tooltip:AddDoubleLine(T.Hex("vendor", "Disenchant"),
+  tooltip:AddDoubleLine(T.Hex("de", "Disenchant"),
     unverified and T.Hex("warn", "unverified estimate") or T.Hex("muted", "approximate"))
   for _, r in ipairs(rows) do tooltip:AddDoubleLine(r[1], r[2], 0.85, 0.85, 0.85, 1, 1, 1) end
   if complete and total > 0 then
-    tooltip:AddDoubleLine("Average value", T.Money(total), 0.42, 0.71, 1, 1, 1, 1)
+    tooltip:AddDoubleLine("Average value", T.Money(total), 0.72, 0.58, 1, 1, 1, 1)
     if sell and sell > 0 then
       local net = total * (1 - P.Cut())
       tooltip:AddDoubleLine(T.Hex("muted", "vs vendor, after " .. math.floor(P.Cut() * 100) .. "% cut"),
