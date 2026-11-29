@@ -99,22 +99,10 @@ local function ReadOwned()
     local a = AH.GetOwnedAuctionInfo(i)
     if a and a.status == SOLD and not R.IsSecret(a.buyoutAmount) and not R.IsSecret(a.bidAmount) then
       local qty = a.quantity or 1
-      local gross
-      if a.buyoutAmount then
-        local commodity
-        local info = a.itemKey and AH.GetItemKeyInfo and AH.GetItemKeyInfo(a.itemKey)
-        if info and info.isCommodity ~= nil then
-          commodity = info.isCommodity
-        else
-          local id = a.itemKey and a.itemKey.itemID
-          local _, _, _, _, _, _, _, maxStack = (C_Item and C_Item.GetItemInfo or GetItemInfo)(id or 0)
-          commodity = (maxStack or 1) > 1
-        end
-        -- buyoutAmount is per unit for commodities, per auction for other items
-        gross = commodity and a.buyoutAmount * qty or a.buyoutAmount
-      else
-        gross = a.bidAmount
-      end
+      -- For a sold auction the game gives the whole sale (the AH's "Incoming Amount"),
+      -- not a per-unit price: Lesser Mystic Essence x3 at 14s 46c each shows 43s 38c.
+      -- The cut comes off when the mail is sent.
+      local gross = a.buyoutAmount or a.bidAmount
       if gross and gross > 0 then
         local name = a.itemLink and a.itemLink:match("%[(.-)%]")
         if (not name or name == "") and a.itemKey then
