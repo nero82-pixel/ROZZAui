@@ -10,7 +10,6 @@ local M = R:NewModule("infostrip", {
   replaces = "minimap buttons, SlideBar",
 })
 
-local sessionStart
 
 local function BagSpace()
   local free, total = 0, 0
@@ -36,37 +35,92 @@ local function Durability()
   return any and lowest or nil
 end
 
+local function CharName(c)
+  local cc = c.rec.class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[c.rec.class]
+  return cc and ("|c" .. cc.colorStr .. c.name .. "|r") or c.name
+end
+
 function M:OnEnable()
-  sessionStart = GetMoney()
+  local GL = R.GoldLedger
+  GL:Enable()
 
   R.Strip:AddSlot("gold", {
     order = 10,
     text = function()
       local money = GetMoney()
-      local diff = money - sessionStart
+      local diff = money - GL.Session().start
       local s = T.Hex("goldText", "") .. T.Money(money)
       if math.abs(diff) >= 1 then s = s .. "   " .. T.Hex("muted", "Session ") .. T.Signed(diff) end
+      local due = GL.Incoming().total
+      if due > 0 then s = s .. "   " .. T.Hex("muted", "AH due ") .. T.Hex("gain", "+") .. T.Money(due) end
       return s
     end,
+    onClick = function()
+      if IsShiftKeyDown() then GL.Reset(); R:Print("gold session reset.") end
+    end,
     tooltip = function(lines)
-      table.insert(lines, { "This session", T.Signed(GetMoney() - sessionStart) })
+      local ses = GL.Session()
+      local function sub(label, v, signed)
+        if v and v >= 1 then
+          table.insert(lines, { T.Hex("muted", "   " .. label), signed and T.Signed(v) or (T.Hex("loss", "\226\136\146") .. T.Money(v)) })
+        end
+      end
+
+      -- this session
+      table.insert(lines, { T.Hex("gold", "This session"), T.Signed(GetMoney() - ses.start) })
+      local spent, earned = GL.SpentTotal(), GL.EarnedTotal()
+      table.insert(lines, { "Spent", spent >= 1 and (T.Hex("loss", "\226\136\146") .. T.Money(spent)) or T.Hex("dim", "nothing") })
+      for _, k in ipairs({ "ah", "vendor", "mail", "other" }) do sub(GL.LABELS[k], ses.spent[k]) end
+      table.insert(lines, { "Earned", earned >= 1 and T.Signed(earned) or T.Hex("dim", "nothing") })
+      local elabels = { ah = "Auction sales collected", vendor = "Sold to vendors", mail = "Mail", other = "Loot and other" }
+      for _, k in ipairs({ "ah", "vendor", "mail", "other" }) do sub(elabels[k], ses.earned[k], true) end
+
+      -- auction house: spent vs waiting on
+      local inc = GL.Incoming()
+      local ahSpent = ses.spent.ah or 0
+      if ahSpent >= 1 or inc.total > 0 or inc.pending > 0 then
+        table.insert(lines, " ")
+        table.insert(lines, T.Hex("gold", "Auction house"))
+        table.insert(lines, { "Spent this session", ahSpent >= 1 and (T.Hex("loss", "\226\136\146") .. T.Money(ahSpent)) or T.Hex("dim", "nothing") })
+        if inc.soldN > 0 then
+          table.insert(lines, { "Sold, waiting for mail" .. T.Hex("muted", " (" .. inc.soldN .. ")"), T.Signed(inc.sold) })
+        end
+        if inc.mailN > 0 then
+          table.insert(lines, { "In your mailbox" .. T.Hex("muted", " (" .. inc.mailN .. ")"), T.Signed(inc.mail) })
+        end
+        if inc.pending > 0 then
+          table.insert(lines, { T.Hex("muted", inc.pending .. " more sold since your last AH visit"), T.Hex("dim", "amount at next visit") })
+        end
+        if inc.total > 0 then
+          table.insert(lines, { "Waiting on", T.Hex("gain", "+") .. T.Money(inc.total) })
+          local net = inc.total - ahSpent
+          table.insert(lines, { net >= 0 and "Incoming profit" or "Short by", T.Signed(net) })
+        end
+        local seen = GL.Ago(inc.soldAt)
+        if seen then table.insert(lines, { T.Hex("dim", "Your auctions read " .. seen .. ", after the " .. math.floor((R.Prices and R.Prices.Cut and R.modules.economy and R.Prices.Cut() or 0.05) * 100) .. "% cut") }) end
+      end
+
+      -- characters
       local D = R.BagData
       local chars = D and R:IsEnabled("bags") and D.Characters() or {}
       if #chars > 1 then
         table.insert(lines, " ")
-        local total = 0
+        local total, dueAll = 0, 0
         for _, c in ipairs(chars) do
           local isMe = c.name == D.Me()
           local money = isMe and GetMoney() or (c.rec.money or 0)
           total = total + money
-          local cc = c.rec.class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[c.rec.class]
-          local name = cc and ("|c" .. cc.colorStr .. c.name .. "|r") or c.name
-          table.insert(lines, { name, T.Money(money) })
+          local due = GL.Incoming(c.name).total
+          dueAll = dueAll + due
+          table.insert(lines, { CharName(c), T.Money(money) .. (due > 0 and ("  " .. T.Hex("muted", "+") .. T.Money(due) .. T.Hex("muted", " due")) or "") })
         end
         table.insert(lines, { T.Hex("gold", "All characters"), T.Hex("goldText", "") .. T.Money(total) })
+        if dueAll > 0 then table.insert(lines, { T.Hex("muted", "   AH money due, all characters"), T.Hex("gain", "+") .. T.Money(dueAll) }) end
       else
+        table.insert(lines, " ")
         table.insert(lines, { "Now", T.Money(GetMoney()) })
       end
+      table.insert(lines, T.Hex("dim", "Shift-click to start a new session"))
       return "Gold"
     end,
   })
