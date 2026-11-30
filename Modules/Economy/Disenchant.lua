@@ -106,14 +106,16 @@ end
 ---------------------------------------------------------------------------
 local GetItemInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo
 
+-- Mat prices follow Economy > Options > "Disenchant mats priced at":
+--   market  the source's market value (Goldwright's market value, Auctioneer's
+--           market price), falling back to the lowest listing
+--   lowest  the lowest current listing, falling back to market value
 function ns.MatPrice(id)
   local P = R.Prices
-  if P.Source() == "goldwright" then
-    local d = P.GWSide(id)
-    if d and type(d.mv) == "number" and d.mv > 0 then return d.mv end
-  end
-  local v = P.AH(id)
-  return v
+  local lowest = P.AHMin(id)
+  local market = P.AHAvg(id)
+  if R.modules.economy.db.deMatPrice == "lowest" then return lowest or market end
+  return market or lowest
 end
 
 -- Returns avg (copper, before cut) or nil, plus a details table:

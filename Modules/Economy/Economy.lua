@@ -20,7 +20,8 @@ local M = R:NewModule("economy", {
     flagTooltip = true,
     flagMin = 10,       -- copper profit per item before an item gets a buy flag
     priceSource = "auctioneer", -- "auctioneer" | "goldwright"
-    disenchant = true,  -- disenchant estimates on tooltips (Goldwright source)
+    disenchant = true,  -- disenchant estimates on tooltips and in crafting
+    deMatPrice = "market", -- "market" | "lowest": how disenchant mats are valued
     buy = {},
   },
 })

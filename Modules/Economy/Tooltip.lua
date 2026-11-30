@@ -80,7 +80,7 @@ local function AddDisenchant(tooltip, itemID, ref, sell)
     unverified and T.Hex("warn", "unverified estimate") or T.Hex("muted", "approximate"))
   for _, r in ipairs(rows) do tooltip:AddDoubleLine(r[1], r[2], 0.85, 0.85, 0.85, 1, 1, 1) end
   if complete and total > 0 then
-    tooltip:AddDoubleLine("Average value", T.Money(total), 0.72, 0.58, 1, 1, 1, 1)
+    tooltip:AddDoubleLine("Average value" .. T.Hex("muted", R.modules.economy.db.deMatPrice == "lowest" and " (lowest)" or " (market)"), T.Money(total), 0.72, 0.58, 1, 1, 1, 1)
     if sell and sell > 0 then
       local net = total * (1 - P.Cut())
       tooltip:AddDoubleLine(T.Hex("muted", "vs vendor, after " .. math.floor(P.Cut() * 100) .. "% cut"),

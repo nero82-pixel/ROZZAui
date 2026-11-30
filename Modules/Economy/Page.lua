@@ -390,6 +390,29 @@ local function BuildOptions(tab)
     function() return db().ahCut == 15 end, function(v) db().ahCut = v and 15 or 5 end)
   opt("Disenchant estimates", "Craft-and-disenchant profit in crafting, and (with Goldwright) possible mats and value on gear tooltips.",
     function() return db().disenchant end, function(v) db().disenchant = v end)
+  do
+    local row = W.Frame(tab, 10, 52, "raised", "lineSoft")
+    row:SetPoint("TOPLEFT", PAD, y); row:SetPoint("TOPRIGHT", -PAD, y)
+    W.Text(row, "Disenchant mats priced at", 12, "text", "bold"):SetPoint("TOPLEFT", 12, -10)
+    local d = W.Text(row, "", 11, "muted"); d:SetPoint("TOPLEFT", 12, -28); d:SetPoint("RIGHT", -230, 0)
+    local chips = {}
+    local function paint()
+      local cur = db().deMatPrice or "market"
+      for id, c in pairs(chips) do c:SetActive(cur == id) end
+      d:SetText(cur == "lowest" and "The lowest listing right now: cautious, but one cheap listing drags it down."
+        or "The market value: what the mats typically sell for, ignoring one-off undercuts.")
+    end
+    local prev
+    for _, def in ipairs({ { "lowest", "Lowest" }, { "market", "Market value" } }) do
+      local c = W.Chip(row, def[2], function() db().deMatPrice = def[1]; paint(); R:Fire("PRICES_CHANGED") end)
+      c:SetWidth(def[1] == "market" and 110 or 76)
+      if prev then c:SetPoint("RIGHT", prev, "LEFT", -4, 0) else c:SetPoint("RIGHT", -12, 0) end
+      chips[def[1]], prev = c, c
+    end
+    row:SetScript("OnShow", paint)
+    paint()
+    y = y - 60
+  end
   function tab:Fill() if self.paintSource then self.paintSource() end end
 end
 
