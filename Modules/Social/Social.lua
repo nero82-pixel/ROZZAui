@@ -9,7 +9,7 @@ local M = R:NewModule("social", {
   order = 40,
   desc = "Thanks people who buff you (rate-limited) and an emote wheel on the ` key.",
   replaces = "TFTB, EmoteForever",
-  defaults = { thank = true, skipGroup = false, cooldown = 30, perPerson = 600, minDuration = 60, wheelKey = "`", bindWheel = true },
+  defaults = { thank = true, skipGroup = false, cooldown = 30, perPerson = 600, minDuration = 60, thankEveryone = false, gap = 5, perMinute = 6, wheelKey = "`", bindWheel = true },
 })
 
 -- The wheel, clockwise from the top
@@ -96,6 +96,60 @@ function M:CanThank(guid, now)
   return true
 end
 
+-- "Thank everyone" mode: each person once (per-person limit), spaced out by a
+-- short gap and capped per minute. People who buff you during the gap wait in a
+-- small queue; anyone still waiting after 20 seconds is let go.
+local QUEUE_MAX, QUEUE_TTL = 5, 20
+M.queue = {}
+
+local function RecentCount(now)
+  local list = R.char.thankTimes or {}
+  local keep = {}
+  for _, t in ipairs(list) do if now - t < 60 then table.insert(keep, t) end end
+  R.char.thankTimes = keep
+  return #keep
+end
+
+local function Record(guid, now)
+  R.char.lastThank = now
+  R.char.thankTimes = R.char.thankTimes or {}
+  table.insert(R.char.thankTimes, now)
+  if guid then
+    local list = Thanked()
+    list[guid] = now
+    for g, t in pairs(list) do if now - t > 86400 then list[g] = nil end end
+  end
+end
+
+function M:Drain()
+  if self.drainTimer then return end
+  local db = self.db
+  while #self.queue > 0 do
+    local now = time()
+    local q = self.queue[1]
+    local t = Thanked()[q.guid]
+    if now - q.at > QUEUE_TTL or (q.guid and t and now - t < (db.perPerson or 600)) then
+      table.remove(self.queue, 1) -- too old, or thanked meanwhile
+    else
+      local wait = 0
+      if R.char.lastThank then wait = math.max(wait, (db.gap or 5) - (now - R.char.lastThank)) end
+      if RecentCount(now) >= (db.perMinute or 6) then
+        wait = math.max(wait, 60 - (now - R.char.thankTimes[1]))
+      end
+      if InCombatLockdown() or Busy() then wait = math.max(wait, 2) end
+      if wait > 0 then
+        self.drainTimer = C_Timer.NewTimer(wait + 0.1, function() M.drainTimer = nil; M:Drain() end)
+        return
+      end
+      table.remove(self.queue, 1)
+      local target = q.name
+      if q.unit and UnitGUID(q.unit) == q.guid then target = q.unit end
+      Record(q.guid, now)
+      Emote("THANK", target or q.unit)
+    end
+  end
+end
+
 function M:OnAura(unit, info)
   if unit ~= "player" or not self.db.thank then return end
   if InCombatLockdown() or AurasSecret() then return end
@@ -103,26 +157,32 @@ function M:OnAura(unit, info)
   local added = info.addedAuras
   if not added or not Plain(added) then return end
   local now = time()
-  if R.char.lastThank and now - R.char.lastThank < (self.db.cooldown or 30) then return end
+  local everyone = self.db.thankEveryone
+  if not everyone and R.char.lastThank and now - R.char.lastThank < (self.db.cooldown or 30) then return end
   local minDur = self.db.minDuration or 60
   for _, aura in ipairs(added) do
     local dur = aura.duration
     if Plain(aura.isHelpful) and aura.isHelpful and Plain(dur) and type(dur) == "number" and dur >= minDur then
       local u, name, guid = Caster(aura)
-      if (name or u) and self:CanThank(guid, now) then
-        if self.db.skipGroup and u and (UnitInParty(u) or UnitInRaid(u)) then return end
-        if Busy() then return end
-        R.char.lastThank = now
-        if guid then
-          local list = Thanked()
-          list[guid] = now
-          for g, t in pairs(list) do if now - t > 86400 then list[g] = nil end end
+      local skip = self.db.skipGroup and u and (UnitInParty(u) or UnitInRaid(u))
+      if (name or u) and not skip then
+        if everyone then
+          local t = guid and Thanked()[guid]
+          local queued = false
+          for _, q in ipairs(self.queue) do if q.guid == guid then queued = true end end
+          if not queued and not (t and now - t < (self.db.perPerson or 600)) and #self.queue < QUEUE_MAX then
+            table.insert(self.queue, { unit = u, name = name, guid = guid, at = now })
+          end
+        elseif self:CanThank(guid, now) then
+          if Busy() then return end
+          Record(guid, now)
+          Emote("THANK", u or name)
+          return
         end
-        Emote("THANK", u or name)
-        return
       end
     end
   end
+  if everyone and #self.queue > 0 then self:Drain() end
 end
 
 ---------------------------------------------------------------------------
@@ -258,7 +318,7 @@ function M:BuildPage(page)
   end
   card("Thank people who buff you", "A /thank emote at whoever buffed you. Never in combat or mid-cast, and only for buffs of a minute or more.",
     function() return M.db.thank end, function(v) M.db.thank = v end)
-  local function stepper(label, desc, key, steps)
+  local function stepper(label, desc, key, steps, unit)
     local row = W.Frame(page, 10, 52, "raised", "lineSoft")
     row:SetPoint("TOPLEFT", PAD, y); row:SetPoint("TOPRIGHT", -PAD, y)
     W.Text(row, label, 12, "text", "bold"):SetPoint("TOPLEFT", 12, -10)
@@ -269,13 +329,17 @@ function M:BuildPage(page)
     end
     local function fmt(i)
       local v = steps[i]
-      return v < 60 and (v .. " sec") or (v % 60 == 0 and (v / 60 .. " min") or (string.format("%.1f min", v / 60)))
+      if unit then return v .. " " .. unit end
+      return v < 60 and (v .. " sec") or (v % 60 == 0 and (math.floor(v / 60) .. " min") or (string.format("%.1f min", v / 60)))
     end
     local st = W.Stepper(row, idx, function(i) M.db[key] = steps[i] end, 1, 1, #steps, fmt)
     st:SetWidth(120); st:SetPoint("RIGHT", -12, 0)
     y = y - 60
   end
-  stepper("At most one thank every", "However many people buff you.", "cooldown", { 30, 60, 120, 300, 600 })
+  card("Thank everyone", "On: each person who buffs you gets their own thank, a few seconds apart, never more than the limit below. Off: one thank at a time.",
+    function() return M.db.thankEveryone end, function(v) M.db.thankEveryone = v end)
+  stepper("When thanking everyone, at most", "Thanks in any one minute. They're always at least 5 seconds apart.", "perMinute", { 2, 3, 4, 6, 8, 10 }, "a minute")
+  stepper("Otherwise, one thank every", "With Thank everyone off, however many people buff you.", "cooldown", { 30, 60, 120, 300, 600 })
   stepper("Same person again after", "Someone who keeps buffing you is thanked once, not every time.", "perPerson", { 300, 600, 1800, 3600 })
   card("Skip your group", "Don't thank party or raid members for their buffs.",
     function() return M.db.skipGroup end, function(v) M.db.skipGroup = v end)
