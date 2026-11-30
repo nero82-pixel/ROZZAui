@@ -7,9 +7,9 @@ local M = R:NewModule("social", {
   name = "Social",
   icon = "social",
   order = 40,
-  desc = "Thanks people who buff you (once every 30 seconds) and an emote wheel on the ` key.",
+  desc = "Thanks people who buff you (rate-limited) and an emote wheel on the ` key.",
   replaces = "TFTB, EmoteForever",
-  defaults = { thank = true, skipGroup = false, cooldown = 30, wheelKey = "`", bindWheel = true },
+  defaults = { thank = true, skipGroup = false, cooldown = 30, perPerson = 600, minDuration = 60, wheelKey = "`", bindWheel = true },
 })
 
 -- The wheel, clockwise from the top
@@ -77,21 +77,47 @@ local function Caster(aura)
   return unit, name, guid
 end
 
+-- Rate limits, saved so a /reload doesn't reset them (wall-clock seconds):
+--   cooldown   one thank at most every N seconds, whoever it's for
+--   perPerson  the same player is thanked at most once per N seconds
+--   minDuration buffs shorter than this aren't thanked. Paladin auras, totems and
+--              other buffs with no duration re-apply every time you step back in
+--              range, so without this they'd look like a fresh buff each time.
+local function Thanked()
+  R.char.thanked = R.char.thanked or {}
+  return R.char.thanked
+end
+
+function M:CanThank(guid, now)
+  local db = self.db
+  if R.char.lastThank and now - R.char.lastThank < (db.cooldown or 30) then return false end
+  local t = guid and Thanked()[guid]
+  if t and now - t < (db.perPerson or 600) then return false end
+  return true
+end
+
 function M:OnAura(unit, info)
   if unit ~= "player" or not self.db.thank then return end
   if InCombatLockdown() or AurasSecret() then return end
   if not info or not Plain(info.isFullUpdate) or info.isFullUpdate then return end
   local added = info.addedAuras
   if not added or not Plain(added) then return end
-  local now = GetTime()
-  if self.lastThank and now - self.lastThank < (self.db.cooldown or 30) then return end
+  local now = time()
+  if R.char.lastThank and now - R.char.lastThank < (self.db.cooldown or 30) then return end
+  local minDur = self.db.minDuration or 60
   for _, aura in ipairs(added) do
-    if Plain(aura.isHelpful) and aura.isHelpful then
-      local u, name = Caster(aura)
-      if name or u then
+    local dur = aura.duration
+    if Plain(aura.isHelpful) and aura.isHelpful and Plain(dur) and type(dur) == "number" and dur >= minDur then
+      local u, name, guid = Caster(aura)
+      if (name or u) and self:CanThank(guid, now) then
         if self.db.skipGroup and u and (UnitInParty(u) or UnitInRaid(u)) then return end
         if Busy() then return end
-        self.lastThank = now
+        R.char.lastThank = now
+        if guid then
+          local list = Thanked()
+          list[guid] = now
+          for g, t in pairs(list) do if now - t > 86400 then list[g] = nil end end
+        end
         Emote("THANK", u or name)
         return
       end
@@ -230,8 +256,27 @@ function M:BuildPage(page)
     W.Toggle(row, get, set):SetPoint("RIGHT", -12, 0)
     y = y - 60
   end
-  card("Thank people who buff you", "A /thank emote at whoever buffed you, at most once every 30 seconds. Never in combat or mid-cast.",
+  card("Thank people who buff you", "A /thank emote at whoever buffed you. Never in combat or mid-cast, and only for buffs of a minute or more.",
     function() return M.db.thank end, function(v) M.db.thank = v end)
+  local function stepper(label, desc, key, steps)
+    local row = W.Frame(page, 10, 52, "raised", "lineSoft")
+    row:SetPoint("TOPLEFT", PAD, y); row:SetPoint("TOPRIGHT", -PAD, y)
+    W.Text(row, label, 12, "text", "bold"):SetPoint("TOPLEFT", 12, -10)
+    W.Text(row, desc, 11, "muted"):SetPoint("TOPLEFT", 12, -28)
+    local function idx()
+      for i, v in ipairs(steps) do if v >= (M.db[key] or steps[1]) then return i end end
+      return #steps
+    end
+    local function fmt(i)
+      local v = steps[i]
+      return v < 60 and (v .. " sec") or (v % 60 == 0 and (v / 60 .. " min") or (string.format("%.1f min", v / 60)))
+    end
+    local st = W.Stepper(row, idx, function(i) M.db[key] = steps[i] end, 1, 1, #steps, fmt)
+    st:SetWidth(120); st:SetPoint("RIGHT", -12, 0)
+    y = y - 60
+  end
+  stepper("At most one thank every", "However many people buff you.", "cooldown", { 30, 60, 120, 300, 600 })
+  stepper("Same person again after", "Someone who keeps buffing you is thanked once, not every time.", "perPerson", { 300, 600, 1800, 3600 })
   card("Skip your group", "Don't thank party or raid members for their buffs.",
     function() return M.db.skipGroup end, function(v) M.db.skipGroup = v end)
   card("Emote wheel on the ` key", "Hold ` , point at an emote and let go. It plays at your target if you have one.",
