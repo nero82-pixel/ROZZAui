@@ -105,6 +105,18 @@ end
 --   best        "vendor" | "ah" | "de" | nil
 --   approx, missing, pending
 ---------------------------------------------------------------------------
+-- What one unit of a mat costs to buy: the vendor's price or the cheapest AH
+-- listing, whichever is lower. Returns each, src (vendor | vendorE | ah | avg) or nil.
+function Rec.MatPrice(id)
+  local db = R.modules.economy.db
+  local ah, ahSrc = P.AH(id)
+  local buy, est
+  if db.useBuy then buy, est = P.Buy(id) end
+  if buy and (not ah or buy <= ah) then return buy, est and "vendorE" or "vendor" end
+  if ah then return ah, ahSrc end
+  return nil
+end
+
 function Rec.Evaluate(rec)
   local db = R.modules.economy.db
   local e = { mats = {}, matsCost = 0, matsOwn = 0 }
@@ -114,15 +126,8 @@ function Rec.Evaluate(rec)
     local id, qty = mat[1], mat[2]
     local sell = P.Sell(id)
     if sell == nil then e.pending = true end
-    local ah, ahSrc = P.AH(id)
-    local buy, est
-    if db.useBuy then buy, est = P.Buy(id) end
-    local each, src
-    if buy and (not ah or buy <= ah) then
-      each, src = buy, est and "vendorE" or "vendor"
-    elseif ah then
-      each, src = ah, ahSrc
-    else
+    local each, src = Rec.MatPrice(id)
+    if not each then
       each, src = sell or 0, "none"
       e.missing = true
     end

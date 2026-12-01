@@ -172,6 +172,14 @@ local function Add(tooltip, data)
     end
   end
   AddDisenchant(tooltip, itemID, data and not R.IsSecret(data.hyperlink) and data.hyperlink or nil, sell)
+  if db.disenchant ~= false and R.Shopping and R.Shopping.IsRaw(itemID) then
+    local s = R.Shopping.For(itemID)
+    if s then
+      local good = ah and ahSrc == "ah" and ah <= s.max
+      tooltip:AddDoubleLine(T.Hex("de", "Disenchant buy-under"), (good and T.Hex("gain", "") or "") .. T.Money(s.max) .. T.Hex("muted", " each"))
+      tooltip:AddLine(T.Hex("muted", "craft " .. s.via.name .. ", disenchant it"), 1, 1, 1, true)
+    end
+  end
   if not full and maxStack > 1 and count ~= maxStack then
     tooltip:AddLine(T.Hex("dim", "Hold Shift for a full stack"))
   end
