@@ -253,7 +253,7 @@ function M:Update()
     if cur.item and cur.count and cur.count <= 3 then state = state .. T.Hex("warn", ", " .. cur.count .. " left") end
     b.sub:SetText(state)
     b:SetAlpha(1); b:EnableMouse(true)
-    if self.db.wheel then
+    if self.db.wheel and not cur.item then -- consumables: click (or key) only, never the wheel
       SetOverrideBindingClick(self.wheelOwner, true, "MOUSEWHEELUP", "ROZZAuiBuffButton", "LeftButton")
       SetOverrideBindingClick(self.wheelOwner, true, "MOUSEWHEELDOWN", "ROZZAuiBuffButton", "LeftButton")
     end
@@ -424,7 +424,7 @@ function M:BuildPage(outer)
   local function ri() for i, v in ipairs(REF) do if v >= (M.db.refreshMin or 3) then return i end end return #REF end
   local st = W.Stepper(r, ri, function(i) M.db.refreshMin = REF[i]; M:Update() end, 1, 1, #REF, function(i) return REF[i] .. " min" end)
   st:SetWidth(110); st:SetPoint("RIGHT", -12, 0)
-  toggle(card("Buff with the mouse wheel", "While a buff is due, rolling the wheel casts it. Back to zooming once you're buffed, and always in combat."), "wheel")
+  toggle(card("Buff with the mouse wheel", "While a class buff is due, rolling the wheel casts it. Consumables are click only. Back to zooming once you're buffed, and always in combat."), "wheel")
   toggle(card("Pause while mounted", "Also on flight paths."), "pauseMounted")
   toggle(card("Pause in cities and inns", "No reminders while resting."), "pauseResting")
 
