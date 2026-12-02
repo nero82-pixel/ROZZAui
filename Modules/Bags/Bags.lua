@@ -271,6 +271,17 @@ function M:OnEnable(db)
   R:On("BAG_CONTAINER_UPDATE", queue)
   R:On("PLAYER_MONEY", function() D.CharRecord().money = GetMoney(); queue() end)
   R:On("PLAYERBANKSLOTS_CHANGED", function() if B.atBank then D.SaveBank(); queue() end end)
+  -- bought a bank tab or bag slot: pick it up, and hide Blizzard's bank again
+  local function Bought()
+    if not B.atBank then return end
+    C_Timer.After(0.3, function()
+      if InCombatLockdown() then B.needButtons = true else BK:EnsureButtons(D.BANK) end
+      D.SaveBank()
+      if M.db.replaceBank and not BK.concealed then BK:ConcealBlizzard() end
+      if BK:IsShown() then BK:Refresh() end
+    end)
+  end
+  for _, ev in ipairs({ "BANK_TABS_CHANGED", "PLAYERBANKBAGSLOTS_CHANGED", "BANK_TAB_SETTINGS_UPDATED" }) do R:On(ev, Bought) end
   R:On("BANKFRAME_OPENED", function()
     B.atBank = true
     BK:Build()

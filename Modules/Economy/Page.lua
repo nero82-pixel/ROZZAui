@@ -405,7 +405,10 @@ end
 ---------------------------------------------------------------------------
 -- Options tab
 ---------------------------------------------------------------------------
-local function BuildOptions(tab)
+local function BuildOptions(host)
+  local scroll, tab = W.Scroll(host)
+  scroll:SetAllPoints()
+  tab:SetWidth((host:GetWidth() and host:GetWidth() > 0) and host:GetWidth() or 690)
   local y = -18
   local function opt(label, desc, get, set)
     local row = W.Frame(tab, 10, 52, "raised", "lineSoft")
@@ -521,7 +524,8 @@ local function BuildOptions(tab)
     st:SetWidth(110); st:SetPoint("RIGHT", -12, 0)
     y = y - 60
   end
-  function tab:Fill() if self.paintSource then self.paintSource() end end
+  scroll:SetContentHeight(-y + 10)
+  function host:Fill() if tab.paintSource then tab.paintSource() end end
 end
 
 ---------------------------------------------------------------------------

@@ -9,7 +9,7 @@ local M = R:NewModule("social", {
   order = 40,
   desc = "Thanks people who buff you (rate-limited) and an emote wheel on the ` key.",
   replaces = "TFTB, EmoteForever",
-  defaults = { thank = true, skipGroup = false, cooldown = 30, perPerson = 600, minDuration = 60, thankEveryone = false, gap = 5, perMinute = 6, wheelKey = "`", bindWheel = true },
+  defaults = { thank = true, skipGroup = false, cooldown = 30, perPerson = 600, minDuration = 60, thankEveryone = false, gap = 5, perMinute = 6, thankEmotes = { THANK = true, SALUTE = true, CHEER = true, APPLAUD = true }, wheelKey = "`", bindWheel = true },
 })
 
 -- The wheel, clockwise from the top
@@ -83,6 +83,15 @@ end
 --   minDuration buffs shorter than this aren't thanked. Paladin auras, totems and
 --              other buffs with no duration re-apply every time you step back in
 --              range, so without this they'd look like a fresh buff each time.
+-- A random one of the emotes picked on the Social page (Thank if none are).
+M.THANK_EMOTES = { { "THANK", "Thank" }, { "SALUTE", "Salute" }, { "CHEER", "Cheer" }, { "APPLAUD", "Applaud" }, { "BOW", "Bow" }, { "WAVE", "Wave" } }
+local function ThankEmote()
+  local pool = {}
+  for _, e in ipairs(M.THANK_EMOTES) do if M.db.thankEmotes and M.db.thankEmotes[e[1]] then table.insert(pool, e[1]) end end
+  if #pool == 0 then return "THANK" end
+  return pool[math.random(#pool)]
+end
+
 local function Thanked()
   R.char.thanked = R.char.thanked or {}
   return R.char.thanked
@@ -145,7 +154,7 @@ function M:Drain()
       local target = q.name
       if q.unit and UnitGUID(q.unit) == q.guid then target = q.unit end
       Record(q.guid, now)
-      Emote("THANK", target or q.unit)
+      Emote(ThankEmote(), target or q.unit)
     end
   end
 end
@@ -176,7 +185,7 @@ function M:OnAura(unit, info)
         elseif self:CanThank(guid, now) then
           if Busy() then return end
           Record(guid, now)
-          Emote("THANK", u or name)
+          Emote(ThankEmote(), u or name)
           return
         end
       end
@@ -304,7 +313,10 @@ end
 ---------------------------------------------------------------------------
 -- Hub page
 ---------------------------------------------------------------------------
-function M:BuildPage(page)
+function M:BuildPage(outer)
+  local scroll, page = W.Scroll(outer)
+  scroll:SetAllPoints()
+  page:SetWidth((outer:GetWidth() and outer:GetWidth() > 0) and outer:GetWidth() or (860 - 168 - 2))
   local PAD, y = 22, -20
   W.Text(page, "Social", 16, "text", "bold"):SetPoint("TOPLEFT", PAD, y)
   y = y - 40
@@ -336,6 +348,26 @@ function M:BuildPage(page)
     st:SetWidth(120); st:SetPoint("RIGHT", -12, 0)
     y = y - 60
   end
+  do
+    local row = W.Frame(page, 10, 52, "raised", "lineSoft")
+    row:SetPoint("TOPLEFT", PAD, y); row:SetPoint("TOPRIGHT", -PAD, y)
+    W.Text(row, "Thank with", 12, "text", "bold"):SetPoint("TOPLEFT", 12, -10)
+    W.Text(row, "A random one of these each time.", 11, "muted"):SetPoint("TOPLEFT", 12, -28)
+    local prev
+    for i = #M.THANK_EMOTES, 1, -1 do
+      local id, label = M.THANK_EMOTES[i][1], M.THANK_EMOTES[i][2]
+      local c
+      c = W.Chip(row, label, function()
+        M.db.thankEmotes = M.db.thankEmotes or {}
+        M.db.thankEmotes[id] = not M.db.thankEmotes[id] or nil
+        c:SetActive(M.db.thankEmotes[id] and true or false)
+      end)
+      c:SetActive(M.db.thankEmotes and M.db.thankEmotes[id] and true or false)
+      if prev then c:SetPoint("RIGHT", prev, "LEFT", -4, 0) else c:SetPoint("RIGHT", -12, 0) end
+      prev = c
+    end
+    y = y - 60
+  end
   card("Thank everyone", "On: each person who buffs you gets their own thank, a few seconds apart, never more than the limit below. Off: one thank at a time.",
     function() return M.db.thankEveryone end, function(v) M.db.thankEveryone = v end)
   stepper("When thanking everyone, at most", "Thanks in any one minute. They're always at least 5 seconds apart.", "perMinute", { 2, 3, 4, 6, 8, 10 }, "a minute")
@@ -357,6 +389,7 @@ function M:BuildPage(page)
   end
   local note = W.Text(page, "You can also bind it to another key in Options > Key Bindings > AddOns > ROZZAui.", 11, "muted")
   note:SetPoint("TOPLEFT", PAD, y - 30 - (row + 1) * 28 - 8)
+  scroll:SetContentHeight(-(y - 30 - (row + 1) * 28 - 8) + 40)
 end
 
 ---------------------------------------------------------------------------

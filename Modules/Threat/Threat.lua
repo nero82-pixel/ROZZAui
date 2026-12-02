@@ -10,7 +10,7 @@ local M = R:NewModule("threat", {
   order = 30,
   desc = "Threat meter in combat for your target, plus a tiny DPS meter for you and your party.",
   replaces = "ForeverThreat",
-  defaults = { showSolo = false, rows = 6, width = 230, pos = {}, dps = true, dpsPos = {} },
+  defaults = { showSolo = false, rows = 6, width = 230, pos = {}, dps = true, dpsPos = {}, wandVolume = 100 },
 })
 
 local ROW_H, HEAD_H = 18, 24
@@ -169,7 +169,6 @@ function M:Render(list, targetName)
     local cc = e.class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[e.class]
     local name = e.name
     if cc and not e.isPet then name = "|c" .. cc.colorStr .. name .. "|r" end
-    if e.tanking then name = name .. T.Hex("muted", "  tank") end
     r.name:SetText(name)
     r.name:SetFontObject(T.Font(e.isMe and "bold" or "regular", 11))
     if e.protected and e.pct == nil then
@@ -427,6 +426,13 @@ function M:BuildPage(page)
   local r4 = card("DPS meter", "Tiny meter for you and your party, top left by default. Each fight starts fresh; the last one stays up after combat.")
   W.Toggle(r4, function() return M.db.dps end, function(v) M.db.dps = v; M:UpdateDps() end):SetPoint("RIGHT", -12, 0)
 
+  local VOL = { 0, 10, 25, 50, 75, 100 }
+  local r5 = card("Wand sound", "Turns sound effects down while you're shooting a wand, back up when you stop.")
+  local function vi() for i, v in ipairs(VOL) do if v >= (M.db.wandVolume or 100) then return i end end return #VOL end
+  local vs = W.Stepper(r5, vi, function(i) M.db.wandVolume = VOL[i] end, 1, 1, #VOL,
+    function(i) return VOL[i] == 0 and "Muted" or VOL[i] == 100 and "Normal" or (VOL[i] .. "%") end)
+  vs:SetWidth(110); vs:SetPoint("RIGHT", -12, 0)
+
   local info = W.Text(page, "Bars: green is safe, orange is getting close, red means you have or are about to pull aggro. "
     .. "\"protected\" means Forever is hiding that unit's threat from addons right now.", 11, "muted")
   info:SetPoint("TOPLEFT", PAD, y - 6); info:SetPoint("RIGHT", page, "RIGHT", -PAD, 0)
@@ -434,9 +440,46 @@ function M:BuildPage(page)
 end
 
 ---------------------------------------------------------------------------
+-- Wand volume: the game can't turn one sound down, so while you're shooting
+-- a wand the sound-effects volume is lowered, and put back when you stop.
+-- The volume to put back is saved, so a crash or /reload mid-shot restores it.
+---------------------------------------------------------------------------
+local function WandEquipped()
+  for _, slot in ipairs({ 18, 16 }) do
+    local id = GetInventoryItemID("player", slot)
+    if id and not R.IsSecret(id) then
+      local _, _, _, _, _, classID, subclassID = (C_Item and C_Item.GetItemInfoInstant or GetItemInfoInstant)(id)
+      if classID == 2 and subclassID == 19 then return true end
+    end
+  end
+  return false
+end
+
+function M:WandStart()
+  local pct = self.db.wandVolume or 100
+  if pct >= 100 or not WandEquipped() or R.db.wandRestore then return end
+  local cur = tonumber(GetCVar("Sound_SFXVolume"))
+  if not cur then return end
+  R.db.wandRestore = cur
+  SetCVar("Sound_SFXVolume", tostring(cur * pct / 100))
+end
+
+function M:WandStop()
+  local v = R.db.wandRestore
+  if v then
+    SetCVar("Sound_SFXVolume", tostring(v))
+    R.db.wandRestore = nil
+  end
+end
+
+---------------------------------------------------------------------------
 -- Enable
 ---------------------------------------------------------------------------
 function M:OnEnable()
+  self:WandStop() -- left lowered by a crash or reload mid-shot
+  R:On("START_AUTOREPEAT_SPELL", function() M:WandStart() end)
+  R:On("STOP_AUTOREPEAT_SPELL", function() M:WandStop() end)
+  R:On("PLAYER_LOGOUT", function() M:WandStop() end)
   self:Build()
   R:On("PLAYER_REGEN_DISABLED", function() M:Start() end)
   R:On("PLAYER_REGEN_ENABLED", function() M:Stop() end)

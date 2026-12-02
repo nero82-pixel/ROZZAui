@@ -343,6 +343,27 @@ function Win:Build()
       W.Tip(s, "Fill bank stacks", { "Tops up partial stacks in your bank with the same items from your bags." })
     end)
     self.fillBtn:HookScript("OnLeave", function() GameTooltip:Hide() end)
+
+    -- Buy the next bank tab (or bank bag slot) with Blizzard's own prompt:
+    -- buying is Blizzard's to do, so its bank frame comes back on screen.
+    self.buyBtn = W.Button(bar, "Buy tab", "secondary", function()
+      if self.concealed then
+        self:RevealBlizzard()
+        R:Print("Blizzard's bank is showing: use its purchase button, then click Buy tab again (or buy) to hide it.")
+      else
+        self:ConcealBlizzard()
+      end
+    end)
+    self.buyBtn:SetHeight(24)
+    self.buyBtn:SetPoint("RIGHT", self.fillBtn, "LEFT", -6, 0)
+    self.buyBtn:HookScript("OnEnter", function(s)
+      local cost = Win.NextBankCost()
+      W.Tip(s, "Buy a bank tab", {
+        cost and { "Next one costs", T.Money(cost) } or "Your next bank tab or bag slot.",
+        "Shows Blizzard's bank so you can buy it there. Click again to hide it.",
+      })
+    end)
+    self.buyBtn:HookScript("OnLeave", function() GameTooltip:Hide() end)
   end
 
   -- search
@@ -459,10 +480,13 @@ function Win:Refresh()
   -- right side: close, stack, bag slots (+ Fill bank on the bank window), always reserved
   local rightW = 6 + 26 + 2 + 26 + 2 + 26 + 14
   if self.fillBtn then rightW = rightW + 6 + math.max(60, self.fillBtn:GetWidth()) end
+  local canBuy = live and self.buyBtn and Win.CanBuyBank()
+  if canBuy then rightW = rightW + 6 + math.max(60, self.buyBtn:GetWidth()) end
   -- never narrower than the title bar needs, whatever the column count or resolution
   width = math.max(width, math.ceil(headW + rightW))
   f:SetWidth(width)
   if self.fillBtn then self.fillBtn:SetShown(live) end
+  if self.buyBtn then self.buyBtn:SetShown(canBuy and true or false) end
   self.stackBtn:SetShown(live)
   self.slotsBtn:SetShown(live)
 
@@ -728,6 +752,32 @@ function Win:RevealBlizzard()
     end
   end)
   self.concealed = false
+end
+
+-- Can another bank tab (or, on the old bank, bag slot) be bought?
+function Win.CanBuyBank()
+  if C_Bank and C_Bank.CanPurchaseBankTab and Enum and Enum.BankType then
+    local ok, can = pcall(C_Bank.CanPurchaseBankTab, Enum.BankType.Character)
+    return ok and can == true
+  end
+  if GetNumBankSlots then
+    local _, full = GetNumBankSlots()
+    return full == false
+  end
+  return false
+end
+
+function Win.NextBankCost()
+  if C_Bank and C_Bank.FetchNextPurchasableBankTabData and Enum and Enum.BankType then
+    local ok, d = pcall(C_Bank.FetchNextPurchasableBankTabData, Enum.BankType.Character)
+    if ok and type(d) == "table" and type(d.tabCost) == "number" then return d.tabCost end
+  end
+  if GetNumBankSlots and GetBankSlotCost then
+    local n = GetNumBankSlots()
+    local ok, c = pcall(GetBankSlotCost, n)
+    if ok and type(c) == "number" then return c end
+  end
+  return nil
 end
 
 function Win:ToggleBlizzard()
