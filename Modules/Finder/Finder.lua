@@ -23,6 +23,20 @@ local M = R:NewModule("finder", {
 -- skull first, then cross, square, moon, triangle, diamond, circle, star
 local ORDER = { 8, 7, 6, 5, 4, 3, 2, 1 }
 local MAXBTN = 8
+-- Secure buttons get a press and a release; the game acts on the one that
+-- matches the "cast on key down" setting.
+local function Acted(down)
+  local onDown = GetCVarBool and GetCVarBool("ActionButtonUseKeyDown")
+  return (down and true or false) == (onDown and true or false)
+end
+
+-- A unit, as stable as possible: its GUID, or its unit token if that is hidden
+local function Key(u)
+  local g = UnitGUID(u)
+  if g and not IsSecret(g) then return g end
+  return u
+end
+
 local function MarkIcon(i) return "Interface\\TargetingFrame\\UI-RaidTargetingIcon_" .. i end
 
 _G["BINDING_NAME_CLICK ROZZAuiFindButton:LeftButton"] = "Find target"
@@ -94,6 +108,7 @@ function M:Build()
   box:SetScript("OnTextChanged", function(s) s.hint:SetShown(s:GetText() == "") end)
   local function commit(s)
     s:ClearFocus()
+    if s:GetText() ~= M.db.names then M:ResetMarks() end
     M.db.names = s:GetText()
     M:Apply()
   end
@@ -110,7 +125,18 @@ function M:Build()
   W.Skin(find, "raised", "gold")
   local ft = W.Text(find, "Find", 12, "gold", "bold", "CENTER"); ft:SetPoint("CENTER")
   find:SetAttribute("type", "macro")
-  find:HookScript("PostClick", function() C_Timer.After(0.3, function() M:Scan() end) end)
+  find:HookScript("PostClick", function(_, _, down)
+    if not Acted(down) then return end
+    local n = M.findNext or {}
+    if n.key == "byname" then
+      M.nameMarked = true
+      local key = UnitExists("target") and Key("target") or nil
+      M.byNameKey = key
+      M:Clicked(key, n.mark)
+    else
+      M:Clicked(n.key, n.mark)
+    end
+  end)
   find:SetScript("OnEnter", function(s)
     W.Tip(s, "Find", { "Marks every match in view, then targets the nearest one.", T.Hex("muted", "Key binding: Key Bindings > AddOns > ROZZAui > Find target.") })
   end)
@@ -127,6 +153,10 @@ function M:Build()
     W.Skin(b, "raised", "lineSoft")
     b.icon = b:CreateTexture(nil, "ARTWORK"); b.icon:SetPoint("TOPLEFT", 4, -4); b.icon:SetPoint("BOTTOMRIGHT", -4, 4)
     b:SetAttribute("type", "macro")
+    b:HookScript("PostClick", function(self, _, down)
+      if not Acted(down) then return end
+      M:Clicked(self.key, self.planMark)
+    end)
     b:SetPoint("TOPLEFT", 8 + (i - 1) * 34, -40)
     b:SetScript("OnEnter", function(s)
       if not s.unit then return end
@@ -168,30 +198,31 @@ end
 
 ---------------------------------------------------------------------------
 -- Marking and scanning nameplates
+--
+-- Forever hides which marker a unit has, and lets only one marker be placed
+-- per click, so the finder keeps its own record of the markers it has given
+-- out (by unit) and each click places at most one.
 ---------------------------------------------------------------------------
-function M:FreeMark(taken)
-  for _, i in ipairs(ORDER) do
-    if not taken[i] then return i end
-  end
+M.assigned = {} -- key -> marker index
+
+
+
+function M:FreeMark()
+  local used = {}
+  for _, i in pairs(self.assigned) do used[i] = true end
+  for _, i in ipairs(ORDER) do if not used[i] then return i end end
+  return nil
 end
 
-local function TakenMarks()
-  local taken = {}
-  for i = 1, 40 do
-    local u = "nameplate" .. i
-    if UnitExists(u) then
-      local m = GetRaidTargetIndex(u)
-      if m and not IsSecret(m) then taken[m] = true end
-    end
-  end
-  if UnitExists("target") then
-    local m = GetRaidTargetIndex("target")
-    if m and not IsSecret(m) then taken[m] = true end
-  end
-  return taken
+function M:ResetMarks() self.assigned = {}; self.nameMarked = false end
+
+-- A click just happened: record the marker it placed.
+function M:Clicked(key, mark)
+  if key and mark then self.assigned[key] = mark end
+  if not InCombatLockdown() then self:Scan() end
 end
 
--- Find every match with a nameplate, mark it, and point a button at it.
+-- Find every match with a nameplate and set up the buttons.
 function M:Scan()
   if not self.bar then return end
   local found = {}
@@ -203,83 +234,88 @@ function M:Scan()
       end
     end
   end
-  -- markers each one will get when clicked (kept if it already has one)
-  local plan = {}
-  if self.db.mark and CanMark() then
-    local taken, n = TakenMarks(), 0
-    for _, u in ipairs(found) do
-      local m = GetRaidTargetIndex(u)
-      if not m or IsSecret(m) then
-        n = n + 1
-        local free = n <= (self.db.maxMarks or 8) and self:FreeMark(taken)
-        if free then plan[u] = free; taken[free] = true end
-      end
-    end
-  end
+  -- markers on mobs that have gone (dead, out of range) are free again
+  local here = {}
+  for _, u in ipairs(found) do here[Key(u)] = true end
+  for k in pairs(self.assigned) do if not here[k] and k ~= self.byNameKey then self.assigned[k] = nil end end
 
   -- alert on new matches
   local guids = {}
   for _, u in ipairs(found) do
-    local g = UnitGUID(u)
-    if g and not IsSecret(g) then
-      guids[g] = true
-      if self.db.alert and self.seen and not self.seen[g] then
-        PlaySound(SOUNDKIT and SOUNDKIT.RAID_WARNING or 8959, "Master")
-        if self.bar and UIFrameFlash then UIFrameFlash(self.bar, 0.2, 0.4, 1.2, true, 0, 0.2) end
-      end
+    local g = Key(u)
+    guids[g] = true
+    if self.db.alert and self.seen and not self.seen[g] then
+      PlaySound(SOUNDKIT and SOUNDKIT.RAID_WARNING or 8959, "Master")
+      if self.bar and UIFrameFlash then UIFrameFlash(self.bar, 0.2, 0.4, 1.2, true, 0, 0.2) end
     end
   end
   self.seen = guids
 
-  -- buttons (secure: only out of combat)
   if InCombatLockdown() then
     self.dirty = true
     self.bar.status:SetText(#found .. " in view (list updates after combat)")
     return
   end
+
+  local marking = self.db.mark and CanMark()
+  -- planned markers for unmarked ones, in order
+  local plan, used = {}, {}
+  for _, i in pairs(self.assigned) do used[i] = true end
+  for _, u in ipairs(found) do
+    if marking and not self.assigned[Key(u)] then
+      for _, i in ipairs(ORDER) do
+        if not used[i] then plan[u] = i; used[i] = true; break end
+      end
+    end
+  end
+
   for i, b in ipairs(self.btns) do
     local u = found[i]
     if u then
-      b.unit, b.name, b.planMark = u, NameOf(u), plan[u]
+      local key = Key(u)
+      local have = self.assigned[key]
+      b.unit, b.name, b.planMark, b.key = u, NameOf(u), plan[u], key
       b:SetAttribute("macrotext", "/target " .. u .. (plan[u] and ("\n/tm " .. plan[u]) or ""))
-      local m = GetRaidTargetIndex(u)
-      if m and not IsSecret(m) then m = m else m = plan[u] end
+      local m = have or plan[u]
       if m then
         b.icon:SetTexture(MarkIcon(m)); b.icon:SetTexCoord(0, 1, 0, 1)
-        b.icon:SetAlpha(plan[u] and 0.45 or 1) -- faded: the marker it gets when clicked
+        b.icon:SetAlpha(have and 1 or 0.45) -- faded: the marker it gets when clicked
       else
         SetPortraitTexture(b.icon, u); b.icon:SetTexCoord(0.15, 0.85, 0.15, 0.85); b.icon:SetAlpha(1)
       end
       b:Show()
     else
-      b.unit, b.planMark = nil, nil
+      b.unit, b.planMark, b.key = nil, nil, nil
       b:SetAttribute("macrotext", nil)
       b:Hide()
     end
   end
 
-  -- Find: mark every match in view, then target the nearest by name. With none
-  -- in view, mark whatever it targets. Macros are capped at 255 characters.
-  local lines = { }
-  for _, u in ipairs(found) do
-    if plan[u] then
-      local add = { "/target " .. u, "/tm " .. plan[u] }
-      local len = #table.concat(lines, "\n") + #table.concat(add, "\n") + 60
-      if len < 200 then for _, l in ipairs(add) do table.insert(lines, l) end end
+  -- Find: the next unmarked match in view gets targeted and marked. Once all
+  -- in view are marked, it steps through them. With none in view, it targets
+  -- by name (marking that one once).
+  local text, nextKey, nextMark = "", nil, nil
+  if #self:Names() > 0 then
+    local first
+    for _, u in ipairs(found) do if plan[u] then first = u break end end
+    if first then
+      text = "/target " .. first .. "\n/tm " .. plan[first]
+      nextKey, nextMark = Key(first), plan[first]
+    elseif #found > 0 then
+      self.cycle = ((self.cycle or 0) % #found) + 1
+      text = "/target " .. found[self.cycle]
+    else
+      local lines = { "/cleartarget" }
+      for _, l in ipairs(self:TargetLines()) do table.insert(lines, l) end
+      local free = marking and not self.nameMarked and self:FreeMark()
+      if free then table.insert(lines, "/tm [exists] " .. free); nextKey, nextMark = "byname", free end
+      text = table.concat(lines, "\n")
+      while #text > 255 and #lines > 2 do table.remove(lines, #lines - (free and 1 or 0)); text = table.concat(lines, "\n") end
     end
   end
-  table.insert(lines, "/cleartarget")
-  for _, l in ipairs(self:TargetLines()) do table.insert(lines, l) end
-  if self.db.mark and CanMark() and not next(plan) and #found == 0 then
-    local free = self:FreeMark(TakenMarks())
-    if free then table.insert(lines, "/tm [exists] " .. free) end
-  end
-  local text = #self:Names() > 0 and table.concat(lines, "\n") or ""
-  while #text > 255 do -- drop target-by-name fallbacks from the end until it fits
-    lines[#lines] = nil
-    text = table.concat(lines, "\n")
-  end
   self.find:SetAttribute("macrotext", text)
+  self.findNext = { key = nextKey, mark = nextMark }
+
   local names = self:Names()
   if #names == 0 then
     self.bar.status:SetText(T.Hex("dim", "Type a name, then Enter."))
@@ -340,6 +376,7 @@ function M:OnEnable()
   SlashCmdList.ROZZAUIFIND = function(msg)
     msg = msg and msg:gsub("^%s+", ""):gsub("%s+$", "") or ""
     if msg ~= "" then
+      if msg ~= M.db.names then M:ResetMarks() end
       M.db.names = msg
       if M.box then M.box:SetText(msg) end
     end
