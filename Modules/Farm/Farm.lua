@@ -254,6 +254,9 @@ local function Card(parent, title, note)
   c.title = W.Caps(c, title); c.title:SetPoint("TOPLEFT", 10, -9)
   c.value = W.Text(c, "", 16, "text", "bold"); c.value:SetPoint("TOPLEFT", 10, -24)
   c.note = W.Text(c, note or "", 10, "muted"); c.note:SetPoint("TOPLEFT", 10, -47)
+  c.note:SetPoint("RIGHT", c, "RIGHT", -8, 0) -- stay inside the card, whatever the font
+  c.note:SetWordWrap(false)
+  for _, fs in ipairs({ c.title, c.value }) do fs:SetPoint("RIGHT", c, "RIGHT", -8, 0); fs:SetWordWrap(false) end
   return c
 end
 
@@ -273,7 +276,7 @@ function M:BuildSession(tab)
   local cards = {}
   local defs = {
     { "Vendor", "Raw items to a vendor" },
-    { "Best guaranteed", "Vendor, or crafted then vendored" },
+    { "Best guaranteed", "Vendor, or craft then vendor" },
     { "Best with AH", "Best of every route" },
     { "Gold looted", "Included in all totals" },
   }
