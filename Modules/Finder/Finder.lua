@@ -15,7 +15,7 @@ local M = R:NewModule("finder", {
   name = "Target finder",
   icon = "search",
   order = 45,
-  desc = "Type a mob's name: one button targets and marks it, and every one in view gets its own marker and target button.",
+  desc = "Type a name (mob, NPC or player): one button targets and marks it, and every one in view gets its own marker and target button.",
   defaults = { names = "", mark = true, alert = true, shown = false, pos = {}, maxMarks = 8 },
 })
 
@@ -44,7 +44,10 @@ end
 function M:Matches(name)
   if not name then return false end
   local lname = name:lower()
-  for _, n in ipairs(self:Names()) do if n:lower() == lname then return true end end
+  -- whole name or part of it: "murloc" finds every Murloc
+  for _, n in ipairs(self:Names()) do
+    if lname:find(n:lower(), 1, true) then return true end
+  end
   return false
 end
 
@@ -84,7 +87,7 @@ function M:Build()
   box:SetFontObject(T.Font("regular", 12))
   box:SetTextInsets(26, 8, 0, 0)
   W.Icon(box, "search", 12, "muted"):SetPoint("LEFT", 9, 0)
-  box.hint = W.Text(box, "Mob name, or several: Name, Name", 12, "dim"); box.hint:SetPoint("LEFT", 26, 0)
+  box.hint = W.Text(box, "Mob, NPC or player (part of a name works)", 12, "dim"); box.hint:SetPoint("LEFT", 26, 0)
   box:SetText(self.db.names or "")
   box.hint:SetShown(box:GetText() == "")
   box:SetScript("OnTextChanged", function(s) s.hint:SetShown(s:GetText() == "") end)
@@ -150,9 +153,11 @@ function M:Apply()
   if InCombatLockdown() then self.dirty = true return end
   local names = self:Names()
   local lines = { "/cleartarget" }
+  -- exact name first, then any partial match (friendly NPCs and players too)
   for i, n in ipairs(names) do
     table.insert(lines, (i == 1 and "/targetexact " or "/targetexact [noexists] ") .. n)
   end
+  for _, n in ipairs(names) do table.insert(lines, "/target [noexists] " .. n) end
   self.find:SetAttribute("macrotext", #names > 0 and table.concat(lines, "\n") or "")
   self.marked = {}
   self:Scan()
@@ -284,7 +289,7 @@ function M:BuildPage(page)
   W.Toggle(r2, function() return M.db.mark end, function(v) M.db.mark = v end):SetPoint("RIGHT", -12, 0)
   local r3 = card("Alert when one comes into view", "A chime and a flash of the bar.")
   W.Toggle(r3, function() return M.db.alert end, function(v) M.db.alert = v end):SetPoint("RIGHT", -12, 0)
-  local note = W.Text(page, "Matches in an area need nameplates on (V for enemies, Shift-V for friendly). Find works without them. Also: /rfind Name", 11, "muted")
+  local note = W.Text(page, "Matches in an area need nameplates on: V for enemies, Shift-V for friendly NPCs and players. Find works without them. Part of a name works: \"murloc\" finds every Murloc. Also: /rfind Name", 11, "muted")
   note:SetPoint("TOPLEFT", PAD, y - 6); note:SetPoint("RIGHT", page, "RIGHT", -PAD, 0); note:SetWordWrap(true)
 end
 

@@ -11,7 +11,11 @@ function Dock:Build()
   if self.frame then return end
   local f = CreateFrame("Frame", "ROZZAuiDock", UIParent, "BackdropTemplate")
   self.frame = f
-  f:SetFrameStrata("MEDIUM")
+  -- above action bars and the info strip, so nothing invisible sits over the
+  -- icons and takes their clicks
+  f:SetFrameStrata("HIGH")
+  f:SetFrameLevel(20)
+  f:SetToplevel(true)
   f:SetClampedToScreen(true)
   W.Skin(f, "bg", "line", 0.82)
   f:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", 1, R.db.ui.dockY)
@@ -28,6 +32,7 @@ function Dock:Build()
   for _, m in ipairs(entries) do
     local b = CreateFrame("Button", nil, f)
     b:SetSize(BTN, BTN)
+    b:SetFrameLevel(f:GetFrameLevel() + 2)
     b:SetPoint("TOP", 0, y)
     b.bg = b:CreateTexture(nil, "BACKGROUND")
     b.bg:SetAllPoints()
@@ -80,7 +85,7 @@ function Dock:Build()
   local tab = CreateFrame("Button", nil, UIParent)
   self.tab = tab
   tab:SetSize(8, 64)
-  tab:SetFrameStrata("MEDIUM")
+  tab:SetFrameStrata("HIGH")
   tab:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", 0, R.db.ui.dockY - 20)
   local tt = tab:CreateTexture(nil, "ARTWORK")
   tt:SetPoint("TOPRIGHT"); tt:SetPoint("BOTTOMRIGHT")
