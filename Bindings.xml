@@ -4,6 +4,4 @@
 	</Binding>
 	<Binding name="CLICK ROZZAuiBuffButton:LeftButton" category="ADDONS">
 	</Binding>
-	<Binding name="CLICK ROZZAuiFindButton:LeftButton" category="ADDONS">
-	</Binding>
 </Bindings>

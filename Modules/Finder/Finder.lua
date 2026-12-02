@@ -1,4 +1,9 @@
 -- Target finder: type a mob's name (or several, separated by commas).
+--
+-- On Forever, addon buttons can't target by name, but your own macros can. So
+-- the finder keeps a character macro, ROZZAfind, up to date: put it on an
+-- action bar (the Find button hands it to you) and press that. Each press marks
+-- the match you're on with the next marker, then moves to the next match.
 --   Find    a secure macro button: targets the nearest match (works past
 --           nameplate range) and puts a raid marker on it.
 --   Matches every match with a nameplate in view gets its own marker and its
@@ -37,7 +42,6 @@ end
 
 local function MarkIcon(i) return "Interface\\TargetingFrame\\UI-RaidTargetingIcon_" .. i end
 
-_G["BINDING_NAME_CLICK ROZZAuiFindButton:LeftButton"] = "Find target"
 
 function M:Names()
   local out = {}
@@ -115,35 +119,20 @@ function M:Build()
   box:SetScript("OnEscapePressed", function(s) s:SetText(M.db.names or ""); s:ClearFocus() end)
   self.box = box
 
-  -- Find: secure macro
-  local find = CreateFrame("Button", "ROZZAuiFindButton", f, "SecureActionButtonTemplate, BackdropTemplate")
+  -- Find: hands you the ROZZAfind macro to put on an action bar
+  local find = CreateFrame("Button", nil, f, "BackdropTemplate")
   find:SetSize(76, 26)
   find:SetPoint("LEFT", box, "RIGHT", 6, 0)
-  find:RegisterForClicks(ClickPhase())
   W.Skin(find, "raised", "gold")
   local ft = W.Text(find, "Find", 12, "gold", "bold", "CENTER"); ft:SetPoint("CENTER")
-  find:SetAttribute("type", "macro")
-  find:HookScript("PostClick", function(self, button, down)
-    if R.db.debug then
-      R:Print("finder click (" .. tostring(button) .. (down and " down" or " up") .. "): "
-        .. ((M.findText or ""):gsub("\n", " | ")) .. (self:GetAttribute("macro") and " [via macro ROZZAfind]" or " [direct]"))
-      C_Timer.After(0.2, function()
-        local t = UnitExists("target") and UnitName("target") or nil
-        R:Print("  target after click:", t == nil and "none" or (IsSecret(t) and "HIDDEN name" or tostring(t)))
-      end)
-    end
-    local n = M.findNext or {}
-    if n.key == "byname" then
-      M.nameMarked = true
-      local key = UnitExists("target") and Key("target") or nil
-      M.byNameKey = key
-      M:Clicked(key, n.mark)
-    else
-      M:Clicked(n.key, n.mark)
-    end
-  end)
+  find:SetScript("OnClick", function() M:HandOver() end)
   find:SetScript("OnEnter", function(s)
-    W.Tip(s, "Find", { "Marks every match in view, then targets the nearest one.", T.Hex("muted", "Key binding: Key Bindings > AddOns > ROZZAui > Find target.") })
+    local slot = M:MacroSlot()
+    W.Tip(s, "Find", {
+      "Press the ROZZAfind macro on your action bar: each press marks the match you're on and moves to the next.",
+      slot and T.Hex("gain", "It's on your bars (slot " .. slot .. ").") or T.Hex("warn", "Click here to pick it up, then drop it on an action bar."),
+      T.Hex("muted", "Give that bar slot a key in Key Bindings for one-key finding."),
+    })
   end)
   find:SetScript("OnLeave", function() GameTooltip:Hide() end)
   self.find = find
@@ -157,16 +146,16 @@ function M:Build()
     b:RegisterForClicks(ClickPhase())
     W.Skin(b, "raised", "lineSoft")
     b.icon = b:CreateTexture(nil, "ARTWORK"); b.icon:SetPoint("TOPLEFT", 4, -4); b.icon:SetPoint("BOTTOMRIGHT", -4, 4)
-    b:SetAttribute("type", "macro")
+    b:SetAttribute("type", "target") -- plain unit targeting, like unit frames
     b:HookScript("PostClick", function(self)
-      M:Clicked(self.key, self.planMark)
+      if not InCombatLockdown() then M:Scan() end
     end)
     b:SetPoint("TOPLEFT", 8 + (i - 1) * 34, -40)
     b:SetScript("OnEnter", function(s)
       if not s.unit then return end
       local hp = UnitHealth(s.unit); local mx = UnitHealthMax(s.unit)
       local pct = (not IsSecret(hp) and not IsSecret(mx) and mx and mx > 0) and (math.floor(hp / mx * 100) .. "% health") or ""
-      W.Tip(s, s.name or "?", { pct, T.Hex("muted", s.planMark and "Click to target and mark this one." or "Click to target this one.") })
+      W.Tip(s, s.name or "?", { pct, T.Hex("muted", "Click to target this one; ROZZAfind marks it.") })
     end)
     b:SetScript("OnLeave", function() GameTooltip:Hide() end)
     b:Hide()
@@ -186,6 +175,7 @@ end
 -- keeps up to date (out of combat). If it can't be made (macro slots full),
 -- the button runs the same text directly.
 local MACRO = "ROZZAfind"
+M.MACRO = MACRO
 function M:SetFindMacro(text)
   self.findText = text
   if InCombatLockdown() then return end
@@ -198,13 +188,48 @@ function M:SetFindMacro(text)
     local made, newIdx = pcall(CreateMacro, MACRO, "INV_MISC_SPYGLASS_03", text, true)
     idx = made and newIdx or 0
   end
-  if idx and idx > 0 then
-    self.find:SetAttribute("macrotext", nil)
-    self.find:SetAttribute("macro", MACRO)
-  else
-    self.find:SetAttribute("macro", nil)
-    self.find:SetAttribute("macrotext", text)
+  self.macroOK = idx and idx > 0
+end
+
+-- Which action bar slot holds ROZZAfind, if any.
+function M:MacroSlot()
+  local idx = GetMacroIndexByName and GetMacroIndexByName(MACRO) or 0
+  if not idx or idx == 0 or not GetActionInfo then return nil end
+  for slot = 1, 180 do
+    local kind, id = GetActionInfo(slot)
+    if kind == "macro" and (id == idx or (GetMacroInfo and id and GetMacroInfo(id) == MACRO)) then return slot end
   end
+  return nil
+end
+
+function M:HandOver()
+  if InCombatLockdown() then R:Print("finder: after combat.") return end
+  self:Scan()
+  local idx = GetMacroIndexByName and GetMacroIndexByName(MACRO) or 0
+  if not idx or idx == 0 then
+    R:Print("finder: couldn't make the ROZZAfind macro. Your character macro slots may be full: free one, then /reload.")
+    return
+  end
+  local slot = self:MacroSlot()
+  if slot then
+    R:Print("finder: ROZZAfind is on your action bar (slot " .. slot .. "). Press it there to find and mark.")
+  else
+    PickupMacro(idx)
+    R:Print("finder: drop ROZZAfind on an action bar slot, then press it to find and mark.")
+  end
+end
+
+-- ROZZAfind was just pressed (from any action bar, by click or key).
+function M:Used()
+  local n = self.findNext or {}
+  if R.db.debug then
+    C_Timer.After(0.2, function()
+      local t = UnitExists("target") and UnitName("target") or nil
+      R:Print("finder used: " .. ((M.findText or ""):gsub("\n", " | ")) .. " -> target: "
+        .. (t == nil and "none" or (IsSecret(t) and "HIDDEN name" or tostring(t))))
+    end)
+  end
+  self:Clicked(n.key, n.mark)
 end
 
 -- Settings changed: rebuild everything (out of combat only).
@@ -242,7 +267,7 @@ function M:FreeMark()
   return nil
 end
 
-function M:ResetMarks() self.assigned = {}; self.nameMarked = false end
+function M:ResetMarks() self.assigned = {} end
 
 -- A click just happened: record the marker it placed.
 function M:Clicked(key, mark)
@@ -265,7 +290,9 @@ function M:Scan()
   -- markers on mobs that have gone (dead, out of range) are free again
   local here = {}
   for _, u in ipairs(found) do here[Key(u)] = true end
-  for k in pairs(self.assigned) do if not here[k] and k ~= self.byNameKey then self.assigned[k] = nil end end
+  if #found > 0 then
+    for k in pairs(self.assigned) do if not here[k] then self.assigned[k] = nil end end
+  end
 
   -- alert on new matches
   local guids = {}
@@ -303,7 +330,7 @@ function M:Scan()
       local key = Key(u)
       local have = self.assigned[key]
       b.unit, b.name, b.planMark, b.key = u, NameOf(u), plan[u], key
-      b:SetAttribute("macrotext", "/target " .. u .. (plan[u] and ("\n/tm " .. plan[u]) or ""))
+      b:SetAttribute("unit", u)
       local m = have or plan[u]
       if m then
         b.icon:SetTexture(MarkIcon(m)); b.icon:SetTexCoord(0, 1, 0, 1)
@@ -314,7 +341,7 @@ function M:Scan()
       b:Show()
     else
       b.unit, b.planMark, b.key = nil, nil, nil
-      b:SetAttribute("macrotext", nil)
+      b:SetAttribute("unit", nil)
       b:Hide()
     end
   end
@@ -333,12 +360,19 @@ function M:Scan()
       self.cycle = ((self.cycle or 0) % #found) + 1
       text = "/target " .. found[self.cycle]
     else
+      -- by name: mark the match you're on (if it hasn't one from us yet),
+      -- then /target moves to the next one with that name
       local lines = {}
+      if marking and UnitExists("target") and not UnitIsDead("target") then
+        local tk = Key("target")
+        local tn = NameOf("target")
+        local ours = tn == nil or self:Matches(tn) -- name hidden: assume it's what we found
+        local free = ours and tk ~= "target" and not self.assigned[tk] and self:FreeMark()
+        if free then table.insert(lines, "/tm " .. free); nextKey, nextMark = tk, free end
+      end
       for _, l in ipairs(self:TargetLines()) do table.insert(lines, l) end
-      local free = marking and not self.nameMarked and self:FreeMark()
-      if free then table.insert(lines, "/tm " .. free); nextKey, nextMark = "byname", free end
       text = table.concat(lines, "\n")
-      while #text > 255 and #lines > 2 do table.remove(lines, #lines - (free and 1 or 0)); text = table.concat(lines, "\n") end
+      while #text > 255 and #lines > 1 do table.remove(lines); text = table.concat(lines, "\n") end
     end
   end
   self:SetFindMacro(text)
@@ -347,10 +381,12 @@ function M:Scan()
   local names = self:Names()
   if #names == 0 then
     self.bar.status:SetText(T.Hex("dim", "Type a name, then Enter."))
+  elseif not self:MacroSlot() then
+    self.bar.status:SetText(T.Hex("warn", "Click Find, then drop ROZZAfind on an action bar."))
   elseif #found == 0 then
-    self.bar.status:SetText(T.Hex("dim", "None in view. Find still reaches further."))
+    self.bar.status:SetText(T.Hex("dim", "Press ROZZAfind on your bar to find and mark."))
   end
-  self.bar.status:SetShown(#found == 0)
+  self.bar.status:SetShown(#found == 0 or not self:MacroSlot())
 end
 
 ---------------------------------------------------------------------------
@@ -359,7 +395,7 @@ end
 function M:BuildPage(page)
   local PAD, y = 22, -20
   W.Text(page, "Target finder", 16, "text", "bold"):SetPoint("TOPLEFT", PAD, y)
-  local sub = W.Text(page, "Type a mob's name in the finder bar. Find targets the nearest one and marks it; every one with a nameplate in view gets its own marker and target button.", 12, "muted")
+  local sub = W.Text(page, "Type a name in the finder bar, put the ROZZAfind macro on an action bar (click Find to pick it up), and press it: each press marks the match you're on and moves to the next.", 12, "muted")
   sub:SetPoint("TOPLEFT", PAD, y - 24); sub:SetPoint("RIGHT", page, "RIGHT", -PAD, 0); sub:SetWordWrap(true)
   y = y - 76
   local function card(label, desc)
@@ -399,8 +435,7 @@ function M:Diagnose()
   end
   P(" nameplates found:", n, n == 0 and "(friendly NPC nameplates aren't visible to addons on Forever; try near enemies)" or "")
   P(" current target:", UnitExists("target") and show(UnitName("target")) or "none")
-  P(" Find macro:", ((self.findText or ""):gsub("\n", " | ")), self.find and self.find:GetAttribute("macro") and "[via macro ROZZAfind]" or "[direct]")
-  P(" Now type /target " .. ((self:Names()[1]) or "storm") .. " in chat and see if it targets anything.")
+  P(" ROZZAfind:", ((self.findText or ""):gsub("\n", " | ")), self:MacroSlot() and ("[on bar slot " .. self:MacroSlot() .. "]") or "[not on a bar]")
 end
 
 function M:OnDockClick() self:SetShown(not self.db.shown) end
@@ -420,9 +455,18 @@ function M:OnEnable()
   R:On("NAME_PLATE_UNIT_REMOVED", soon)
   R:On("RAID_TARGET_UPDATE", soon)
   R:On("UNIT_HEALTH", function(u) if u and type(u) == "string" and u:find("^nameplate") then soon() end end)
+  -- notice ROZZAfind being pressed, from any bar (Bartender too), click or key
+  hooksecurefunc("UseAction", function(slot)
+    local kind, id = GetActionInfo(slot)
+    if kind == "macro" and id then
+      local idx = GetMacroIndexByName(MACRO)
+      if id == idx or (GetMacroInfo and GetMacroInfo(id) == MACRO) then M:Used() end
+    end
+  end)
+  R:On("PLAYER_TARGET_CHANGED", soon)
+  R:On("ACTIONBAR_SLOT_CHANGED", soon)
   R:On("CVAR_UPDATE", function()
     if InCombatLockdown() or not M.find then return end
-    M.find:RegisterForClicks(ClickPhase())
     for _, b in ipairs(M.btns) do b:RegisterForClicks(ClickPhase()) end
   end)
   R:On("PLAYER_REGEN_ENABLED", function()
