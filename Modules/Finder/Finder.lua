@@ -23,13 +23,10 @@ local M = R:NewModule("finder", {
 -- skull first, then cross, square, moon, triangle, diamond, circle, star
 local ORDER = { 8, 7, 6, 5, 4, 3, 2, 1 }
 local MAXBTN = 8
--- Secure buttons act on the press or on the release, depending on the
--- "cast on key down" setting. Listening for only that one means each click is
--- exactly one action, and one record of the marker it placed.
-local function ClickPhase()
-  local onDown = GetCVarBool and GetCVarBool("ActionButtonUseKeyDown")
-  return onDown and "AnyDown" or "AnyUp"
-end
+-- On Forever the secure buttons run their macro on the release of a click
+-- (tested in game: listening only for the press ran nothing). Listening for
+-- just the release means each click is exactly one action, and one record.
+local function ClickPhase() return "AnyUp" end
 
 -- A unit, as stable as possible: its GUID, or its unit token if that is hidden
 local function Key(u)
@@ -131,7 +128,7 @@ function M:Build()
       R:Print("finder click (" .. tostring(button) .. (down and " down" or " up") .. "): "
         .. (self:GetAttribute("macrotext") or ""):gsub("\n", " | "))
       C_Timer.After(0.2, function()
-        local t = UnitExists("target") and UnitName("target")
+        local t = UnitExists("target") and UnitName("target") or nil
         R:Print("  target after click:", t == nil and "none" or (IsSecret(t) and "HIDDEN name" or tostring(t)))
       end)
     end
@@ -355,7 +352,7 @@ function M:BuildPage(page)
   W.Toggle(r2, function() return M.db.mark end, function(v) M.db.mark = v end):SetPoint("RIGHT", -12, 0)
   local r3 = card("Alert when one comes into view", "A chime and a flash of the bar.")
   W.Toggle(r3, function() return M.db.alert end, function(v) M.db.alert = v end):SetPoint("RIGHT", -12, 0)
-  local note = W.Text(page, "Matches in an area need nameplates on: V for enemies, Shift-V for friendly NPCs and players. Find works without them. Part of a name works: \"murloc\" finds every Murloc. Also: /rfind Name", 11, "muted")
+  local note = W.Text(page, "Matches in an area need enemy nameplates on (V). Forever doesn't show friendly NPC nameplates to addons, so for friendly NPCs use Find, which targets by name. Part of a name works: \"murloc\" finds every Murloc. Also: /rfind Name, and /rfind test to check what it can see.", 11, "muted")
   note:SetPoint("TOPLEFT", PAD, y - 6); note:SetPoint("RIGHT", page, "RIGHT", -PAD, 0); note:SetWordWrap(true)
 end
 
@@ -376,9 +373,9 @@ function M:Diagnose()
       end
     end
   end
-  P(" nameplates found:", n)
+  P(" nameplates found:", n, n == 0 and "(friendly NPC nameplates aren't visible to addons on Forever; try near enemies)" or "")
   P(" current target:", UnitExists("target") and show(UnitName("target")) or "none")
-  P(" Find macro:", (self.find and self.find:GetAttribute("macrotext") or ""):gsub("\n", " | "))
+  P(" Find macro:", ((self.find and self.find:GetAttribute("macrotext") or ""):gsub("\n", " | ")))
   P(" Now type /target " .. ((self:Names()[1]) or "storm") .. " in chat and see if it targets anything.")
 end
 
