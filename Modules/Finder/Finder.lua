@@ -126,7 +126,7 @@ function M:Build()
   find:HookScript("PostClick", function(self, button, down)
     if R.db.debug then
       R:Print("finder click (" .. tostring(button) .. (down and " down" or " up") .. "): "
-        .. (self:GetAttribute("macrotext") or ""):gsub("\n", " | "))
+        .. ((M.findText or ""):gsub("\n", " | ")) .. (self:GetAttribute("macro") and " [via macro ROZZAfind]" or " [direct]"))
       C_Timer.After(0.2, function()
         local t = UnitExists("target") and UnitName("target") or nil
         R:Print("  target after click:", t == nil and "none" or (IsSecret(t) and "HIDDEN name" or tostring(t)))
@@ -182,6 +182,31 @@ function M:SetShown(v)
   if v then self:Apply() end
 end
 
+-- The Find button runs a real character macro, "ROZZAfind", that the finder
+-- keeps up to date (out of combat). If it can't be made (macro slots full),
+-- the button runs the same text directly.
+local MACRO = "ROZZAfind"
+function M:SetFindMacro(text)
+  self.findText = text
+  if InCombatLockdown() then return end
+  local ok, idx = pcall(GetMacroIndexByName, MACRO)
+  idx = ok and idx or 0
+  if text == "" then text = "/run print('ROZZAui finder: type a name first')" end
+  if idx and idx > 0 then
+    pcall(EditMacro, idx, MACRO, nil, text)
+  elseif CreateMacro then
+    local made, newIdx = pcall(CreateMacro, MACRO, "INV_MISC_SPYGLASS_03", text, true)
+    idx = made and newIdx or 0
+  end
+  if idx and idx > 0 then
+    self.find:SetAttribute("macrotext", nil)
+    self.find:SetAttribute("macro", MACRO)
+  else
+    self.find:SetAttribute("macro", nil)
+    self.find:SetAttribute("macrotext", text)
+  end
+end
+
 -- Settings changed: rebuild everything (out of combat only).
 function M:Apply()
   if not self.find then return end
@@ -192,11 +217,10 @@ end
 -- Macro lines that target the nearest match by name: exact first, then any
 -- partial match (friendly NPCs and players too).
 function M:TargetLines()
-  local names, lines = self:Names(), {}
-  for i, n in ipairs(names) do
-    table.insert(lines, (i == 1 and "/targetexact " or "/targetexact [noexists] ") .. n)
-  end
-  for _, n in ipairs(names) do table.insert(lines, "/target [noexists] " .. n) end
+  -- plain /target only: it's what works on Forever when typed. With several
+  -- names, the last one found ends up targeted.
+  local lines = {}
+  for i = #self:Names(), 1, -1 do table.insert(lines, "/target " .. self:Names()[i]) end
   return lines
 end
 
@@ -309,15 +333,15 @@ function M:Scan()
       self.cycle = ((self.cycle or 0) % #found) + 1
       text = "/target " .. found[self.cycle]
     else
-      local lines = { "/cleartarget" }
+      local lines = {}
       for _, l in ipairs(self:TargetLines()) do table.insert(lines, l) end
       local free = marking and not self.nameMarked and self:FreeMark()
-      if free then table.insert(lines, "/tm [exists] " .. free); nextKey, nextMark = "byname", free end
+      if free then table.insert(lines, "/tm " .. free); nextKey, nextMark = "byname", free end
       text = table.concat(lines, "\n")
       while #text > 255 and #lines > 2 do table.remove(lines, #lines - (free and 1 or 0)); text = table.concat(lines, "\n") end
     end
   end
-  self.find:SetAttribute("macrotext", text)
+  self:SetFindMacro(text)
   self.findNext = { key = nextKey, mark = nextMark }
 
   local names = self:Names()
@@ -375,7 +399,7 @@ function M:Diagnose()
   end
   P(" nameplates found:", n, n == 0 and "(friendly NPC nameplates aren't visible to addons on Forever; try near enemies)" or "")
   P(" current target:", UnitExists("target") and show(UnitName("target")) or "none")
-  P(" Find macro:", ((self.find and self.find:GetAttribute("macrotext") or ""):gsub("\n", " | ")))
+  P(" Find macro:", ((self.findText or ""):gsub("\n", " | ")), self.find and self.find:GetAttribute("macro") and "[via macro ROZZAfind]" or "[direct]")
   P(" Now type /target " .. ((self:Names()[1]) or "storm") .. " in chat and see if it targets anything.")
 end
 
