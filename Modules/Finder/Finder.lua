@@ -129,7 +129,8 @@ function M:Build()
   find:SetScript("OnEnter", function(s)
     local slot = M:MacroSlot()
     W.Tip(s, "Find", {
-      "Press the ROZZAfind macro on your action bar: each press marks the match you're on and moves to the next.",
+      "Press the ROZZAfind macro on your action bar: each press marks the match you're on, then targets the next one.",
+      "It targets whatever you're hovering, or the nearest match by name. To mark several friendly NPCs, hover each one and press.",
       slot and T.Hex("gain", "It's on your bars (slot " .. slot .. ").") or T.Hex("warn", "Click here to pick it up, then drop it on an action bar."),
       T.Hex("muted", "Give that bar slot a key in Key Bindings for one-key finding."),
     })
@@ -242,10 +243,11 @@ end
 -- Macro lines that target the nearest match by name: exact first, then any
 -- partial match (friendly NPCs and players too).
 function M:TargetLines()
-  -- plain /target only: it's what works on Forever when typed. With several
-  -- names, the last one found ends up targeted.
+  -- plain /target by name picks the nearest match (the game won't step through
+  -- them), so a mob under your mouse wins: hover one and press to take it.
   local lines = {}
   for i = #self:Names(), 1, -1 do table.insert(lines, "/target " .. self:Names()[i]) end
+  table.insert(lines, "/target [@mouseover,exists,nodead]")
   return lines
 end
 
@@ -395,7 +397,7 @@ end
 function M:BuildPage(page)
   local PAD, y = 22, -20
   W.Text(page, "Target finder", 16, "text", "bold"):SetPoint("TOPLEFT", PAD, y)
-  local sub = W.Text(page, "Type a name in the finder bar, put the ROZZAfind macro on an action bar (click Find to pick it up), and press it: each press marks the match you're on and moves to the next.", 12, "muted")
+  local sub = W.Text(page, "Type a name in the finder bar, put the ROZZAfind macro on an action bar (click Find to pick it up), and press it: each press marks the match you're on, then targets the next one: whatever you're hovering, or the nearest by name.", 12, "muted")
   sub:SetPoint("TOPLEFT", PAD, y - 24); sub:SetPoint("RIGHT", page, "RIGHT", -PAD, 0); sub:SetWordWrap(true)
   y = y - 76
   local function card(label, desc)
