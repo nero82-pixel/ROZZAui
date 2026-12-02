@@ -119,6 +119,6 @@ function Settings:BuildPage(outer)
 end
 
 -- Roadmap cards (not loaded, shown in Settings)
-R:Planned("Buffs & Class", "buffs", "Missing-buff reminders, one-tap buffing, mage procs, wand on right-click.", "BuffTap, MageProcs, MeffortWand")
+R:Planned("Class extras", "buffs", "Group buffing, rogue poisons and consumables, deeper mage proc tracking, wand on right-click.", "BuffTap (rest), MageProcs, MeffortWand")
 R:Planned("Fishing", "fishing", "Double-click to cast, auto lure, catch log per zone.", "ForeverFishing")
 R:Planned("Graphics", "graphics", "Extra graphics settings and presets in one panel.", "Forever Graphics Enhancer")

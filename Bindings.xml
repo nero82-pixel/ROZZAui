@@ -2,4 +2,6 @@
 	<Binding name="ROZZAUI_EMOTEWHEEL" runOnUp="true" header="ROZZAUI" category="ADDONS">
 		ROZZAui_EmoteWheel(keystate)
 	</Binding>
+	<Binding name="CLICK ROZZAuiBuffButton:LeftButton" category="ADDONS">
+	</Binding>
 </Bindings>
