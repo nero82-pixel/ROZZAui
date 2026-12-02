@@ -19,11 +19,12 @@ local M = R:NewModule("buffs", {
   name = "Buffs",
   icon = "buffs",
   order = 35,
-  desc = "Missing-buff reminder with click, key or mouse-wheel buffing, and alerts when a spell procs.",
-  replaces = "BuffTap, MageProcs (proc alerts)",
+  desc = "Missing buffs and consumables, cast with a click, key or the mouse wheel, and alerts when a spell procs.",
+  replaces = "BuffTap (self buffs, consumables), MageProcs (proc alerts)",
   defaults = {
     reminder = true, wheel = false, refreshMin = 3, pauseMounted = true, pauseResting = false,
     procs = true, procSound = true, size = 44, pos = {}, procPos = {}, off = {},
+    consumables = true, consInstances = false, cons = {}, auraFor = {},
   },
 })
 
@@ -162,6 +163,7 @@ function M:Next()
       end
     end
   end
+  if self.NextConsumable then return self:NextConsumable(refresh) end
   return nil
 end
 
@@ -194,12 +196,16 @@ function M:BuildButton()
     if not s.cur then return end
     W.Tip(s, s.cur.spell, {
       s.cur.left and ("Runs out in " .. SecondsToTime(math.max(0, s.cur.left))) or "Missing",
-      T.Hex("muted", "Click to cast it on yourself."),
+      T.Hex("muted", s.cur.item and (s.cur.slot and ("Click to put it on your " .. (s.cur.slot == 16 and "main" or "off") .. "-hand weapon.") or "Click to use it.") or "Click to cast it on yourself."),
       T.Hex("muted", "Shift-drag to move."),
     }, "ANCHOR_RIGHT")
   end)
   b:SetScript("OnLeave", function() GameTooltip:Hide() end)
-  b:HookScript("PostClick", function() C_Timer.After(0.6, function() M:Update() end) end)
+  b:HookScript("PostClick", function(s)
+    if M.WatchUse then M:WatchUse(s.cur) end
+    C_Timer.After(0.6, function() M:Update() end)
+    C_Timer.After(11, function() M:Update() end) -- food: Well Fed shows after eating
+  end)
   -- hidden in combat by the game itself (secure), shown again after
   RegisterStateDriver(b, "visibility", "[combat] hide; show")
   self.btn = b
@@ -230,11 +236,22 @@ function M:Update()
   b.cur = cur
   ClearOverrideBindings(self.wheelOwner)
   if cur then
-    b:SetAttribute("type", "spell")
-    b:SetAttribute("spell", cur.spell)
+    if cur.item then
+      b:SetAttribute("type", "item")
+      b:SetAttribute("item", "item:" .. cur.item)
+      b:SetAttribute("spell", nil)
+      b:SetAttribute("target-slot", cur.slot)
+    else
+      b:SetAttribute("type", "spell")
+      b:SetAttribute("spell", cur.spell)
+      b:SetAttribute("item", nil)
+      b:SetAttribute("target-slot", nil)
+    end
     b.icon:SetTexture(cur.icon)
     b.label:SetText(cur.spell)
-    b.sub:SetText(cur.left and ("refresh, " .. SecondsToTime(math.max(0, cur.left), true)) or "missing")
+    local state = cur.left and ("refresh, " .. SecondsToTime(math.max(0, cur.left), true)) or "missing"
+    if cur.item and cur.count and cur.count <= 3 then state = state .. T.Hex("warn", ", " .. cur.count .. " left") end
+    b.sub:SetText(state)
     b:SetAlpha(1); b:EnableMouse(true)
     if self.db.wheel then
       SetOverrideBindingClick(self.wheelOwner, true, "MOUSEWHEELUP", "ROZZAuiBuffButton", "LeftButton")
@@ -395,6 +412,11 @@ function M:BuildPage(outer)
   end
   y = y - 6
 
+  if M.BuildConsumables then
+    y = y - 6
+    M:BuildConsumables(card, function(label) W.Caps(page, label):SetPoint("TOPLEFT", PAD, y); y = y - 20 end)
+  end
+  y = y - 6
   W.Caps(page, "Reminder"):SetPoint("TOPLEFT", PAD, y); y = y - 20
   toggle(card("Show the reminder", "The icon for the next missing buff. Shift-drag it to move it."), "reminder")
   local REF = { 1, 2, 3, 5, 10 }
@@ -429,7 +451,9 @@ function M:OnEnable()
     M.pending = true
     C_Timer.After(0.3, function() M.pending = false; M:Update() end)
   end
-  R:On("UNIT_AURA", function(unit) if unit == "player" then soon() end end)
+  R:On("UNIT_AURA", function(unit, info) if unit == "player" then if M.LearnFromAura then M:LearnFromAura(info) end soon() end end)
+  R:On("BAG_UPDATE_DELAYED", soon)
+  R:On("ZONE_CHANGED_NEW_AREA", soon)
   R:On("PLAYER_REGEN_ENABLED", soon)
   R:On("PLAYER_ENTERING_WORLD", soon)
   R:On("SPELLS_CHANGED", soon)
