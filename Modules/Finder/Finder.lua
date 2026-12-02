@@ -130,6 +130,10 @@ function M:Build()
     if R.db.debug then
       R:Print("finder click (" .. tostring(button) .. (down and " down" or " up") .. "): "
         .. (self:GetAttribute("macrotext") or ""):gsub("\n", " | "))
+      C_Timer.After(0.2, function()
+        local t = UnitExists("target") and UnitName("target")
+        R:Print("  target after click:", t == nil and "none" or (IsSecret(t) and "HIDDEN name" or tostring(t)))
+      end)
     end
     local n = M.findNext or {}
     if n.key == "byname" then
@@ -355,6 +359,29 @@ function M:BuildPage(page)
   note:SetPoint("TOPLEFT", PAD, y - 6); note:SetPoint("RIGHT", page, "RIGHT", -PAD, 0); note:SetWordWrap(true)
 end
 
+-- /rfind test: what the finder can see, to work out what Forever allows.
+function M:Diagnose()
+  local P = function(...) R:Print(...) end
+  local function show(v) if v == nil then return "nil" elseif IsSecret(v) then return "HIDDEN" else return tostring(v) end end
+  P("finder test. Click phase:", ClickPhase(), "| key-down setting:", show(GetCVarBool and GetCVarBool("ActionButtonUseKeyDown")))
+  local n, shown = 0, 0
+  for i = 1, 40 do
+    local u = "nameplate" .. i
+    if UnitExists(u) then
+      n = n + 1
+      if shown < 5 then
+        shown = shown + 1
+        P(" ", u, "name:", show(UnitName(u)), "guid:", IsSecret(UnitGUID(u)) and "HIDDEN" or "ok",
+          "friend:", show(UnitIsFriend("player", u)), "mark:", show(GetRaidTargetIndex(u)))
+      end
+    end
+  end
+  P(" nameplates found:", n)
+  P(" current target:", UnitExists("target") and show(UnitName("target")) or "none")
+  P(" Find macro:", (self.find and self.find:GetAttribute("macrotext") or ""):gsub("\n", " | "))
+  P(" Now type /target " .. ((self:Names()[1]) or "storm") .. " in chat and see if it targets anything.")
+end
+
 function M:OnDockClick() self:SetShown(not self.db.shown) end
 
 ---------------------------------------------------------------------------
@@ -383,6 +410,7 @@ function M:OnEnable()
   SLASH_ROZZAUIFIND1 = "/rfind"
   SlashCmdList.ROZZAUIFIND = function(msg)
     msg = msg and msg:gsub("^%s+", ""):gsub("%s+$", "") or ""
+    if msg == "test" then M:Diagnose() return end
     if msg ~= "" then
       if msg ~= M.db.names then M:ResetMarks() end
       M.db.names = msg
