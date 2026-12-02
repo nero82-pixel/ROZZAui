@@ -23,11 +23,12 @@ local M = R:NewModule("finder", {
 -- skull first, then cross, square, moon, triangle, diamond, circle, star
 local ORDER = { 8, 7, 6, 5, 4, 3, 2, 1 }
 local MAXBTN = 8
--- Secure buttons get a press and a release; the game acts on the one that
--- matches the "cast on key down" setting.
-local function Acted(down)
+-- Secure buttons act on the press or on the release, depending on the
+-- "cast on key down" setting. Listening for only that one means each click is
+-- exactly one action, and one record of the marker it placed.
+local function ClickPhase()
   local onDown = GetCVarBool and GetCVarBool("ActionButtonUseKeyDown")
-  return (down and true or false) == (onDown and true or false)
+  return onDown and "AnyDown" or "AnyUp"
 end
 
 -- A unit, as stable as possible: its GUID, or its unit token if that is hidden
@@ -121,12 +122,15 @@ function M:Build()
   local find = CreateFrame("Button", "ROZZAuiFindButton", f, "SecureActionButtonTemplate, BackdropTemplate")
   find:SetSize(76, 26)
   find:SetPoint("LEFT", box, "RIGHT", 6, 0)
-  find:RegisterForClicks("AnyUp", "AnyDown")
+  find:RegisterForClicks(ClickPhase())
   W.Skin(find, "raised", "gold")
   local ft = W.Text(find, "Find", 12, "gold", "bold", "CENTER"); ft:SetPoint("CENTER")
   find:SetAttribute("type", "macro")
-  find:HookScript("PostClick", function(_, _, down)
-    if not Acted(down) then return end
+  find:HookScript("PostClick", function(self, button, down)
+    if R.db.debug then
+      R:Print("finder click (" .. tostring(button) .. (down and " down" or " up") .. "): "
+        .. (self:GetAttribute("macrotext") or ""):gsub("\n", " | "))
+    end
     local n = M.findNext or {}
     if n.key == "byname" then
       M.nameMarked = true
@@ -149,12 +153,11 @@ function M:Build()
   for i = 1, MAXBTN do
     local b = CreateFrame("Button", "ROZZAuiFindMatch" .. i, f, "SecureActionButtonTemplate, BackdropTemplate")
     b:SetSize(30, 30)
-    b:RegisterForClicks("AnyUp", "AnyDown")
+    b:RegisterForClicks(ClickPhase())
     W.Skin(b, "raised", "lineSoft")
     b.icon = b:CreateTexture(nil, "ARTWORK"); b.icon:SetPoint("TOPLEFT", 4, -4); b.icon:SetPoint("BOTTOMRIGHT", -4, 4)
     b:SetAttribute("type", "macro")
-    b:HookScript("PostClick", function(self, _, down)
-      if not Acted(down) then return end
+    b:HookScript("PostClick", function(self)
       M:Clicked(self.key, self.planMark)
     end)
     b:SetPoint("TOPLEFT", 8 + (i - 1) * 34, -40)
@@ -369,6 +372,11 @@ function M:OnEnable()
   R:On("NAME_PLATE_UNIT_REMOVED", soon)
   R:On("RAID_TARGET_UPDATE", soon)
   R:On("UNIT_HEALTH", function(u) if u and type(u) == "string" and u:find("^nameplate") then soon() end end)
+  R:On("CVAR_UPDATE", function()
+    if InCombatLockdown() or not M.find then return end
+    M.find:RegisterForClicks(ClickPhase())
+    for _, b in ipairs(M.btns) do b:RegisterForClicks(ClickPhase()) end
+  end)
   R:On("PLAYER_REGEN_ENABLED", function()
     if M.dirty then M.dirty = false; M:Apply() end
   end)
