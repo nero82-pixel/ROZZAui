@@ -97,21 +97,35 @@ function M:Build()
   local find = CreateFrame("Button", "ROZZAuiFindButton", f, "SecureActionButtonTemplate, BackdropTemplate")
   find:SetSize(76, 26)
   find:SetPoint("LEFT", box, "RIGHT", 6, 0)
-  find:RegisterForClicks("LeftButtonUp")
-  find:SetAttribute("useOnKeyDown", false)
-  find:SetAttribute("type1", "macro")
+  -- both halves of the click, like the Find setup that targeted in testing;
+  -- the game runs the macro on whichever half your key-down setting picks
+  find:RegisterForClicks("AnyDown", "AnyUp")
+  find:SetAttribute("type", "macro")
   W.Skin(find, "raised", "gold")
   local ft = W.Text(find, "Find", 12, "gold", "bold", "CENTER"); ft:SetPoint("CENTER")
   -- each press: use the next name's macro (works in combat: it's a secure snippet)
+  -- On the press, load the next name's macro (a secure snippet, so it works in
+  -- combat); the release uses the same one, so each click moves on once.
   SecureHandlerWrapScript(find, "OnClick", find, [[
     local count = self:GetAttribute("count") or 0
-    if count == 0 then return end
+    if count == 0 or not down then return end
     local i = self:GetAttribute("next") or 1
     if i > count then i = 1 end
-    self:SetAttribute("macrotext1", self:GetAttribute("macro" .. i))
+    self:SetAttribute("macrotext", self:GetAttribute("macro" .. i))
     self:SetAttribute("next", i % count + 1)
   ]])
-  find:HookScript("PostClick", function() C_Timer.After(0.1, function() M:ShowNext() end) end)
+  find:HookScript("PostClick", function(self, button, down)
+    if R.db.debug then
+      R:Print("finder " .. (down and "press" or "release") .. ": " .. ((self:GetAttribute("macrotext") or "(nothing)"):gsub("\n", " | ")))
+      if not down then
+        C_Timer.After(0.2, function()
+          local t = UnitExists("target") and UnitName("target") or nil
+          R:Print("  target now:", t == nil and "none" or (IsSecret(t) and "HIDDEN name" or tostring(t)))
+        end)
+      end
+    end
+    C_Timer.After(0.1, function() M:ShowNext() end)
+  end)
   find:SetScript("OnEnter", function(s)
     local names = M:Names()
     local lines = { "Targets the nearest match and marks it." }
@@ -146,7 +160,7 @@ function M:Apply()
   end
   self.find:SetAttribute("count", #names)
   self.find:SetAttribute("next", 1)
-  self.find:SetAttribute("macrotext1", nil)
+  self.find:SetAttribute("macrotext", names[1] and self:MacroFor(names[1], MARKS[1]) or nil)
   self:ShowNext()
 end
 
