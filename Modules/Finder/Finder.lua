@@ -3,16 +3,16 @@
 -- the first name gets a skull, the second a cross, and so on. With several
 -- names, each press moves on to the next name.
 --
--- How (worked out the hard way on Forever):
---   * the Find button is a secure macro button that acts on the release of a
---     click, whatever the "cast on key down" setting is; set up otherwise,
---     Forever quietly skips the macro
---   * "/tm !N" sets marker N without toggling it off if it's already there
---   * "/cleartarget [dead]" drops a match that's already dead
---   * a small secure snippet swaps in the next name's macro on every press,
---     so stepping through names works in combat too
--- Mark Your Target (GPL-3.0) showed that this combination works on Forever;
--- this is ROZZAui's own code.
+-- How (worked out the hard way on Forever): a secure button made by an addon
+-- can't run a name-targeting macro there, but a macro you press from your own
+-- action bar can. So the finder keeps a character macro, ROZZAfind, up to date
+-- (the Find button hands it to you to put on a bar). Its lines:
+--   /targetexact, then /target   nearest match by name
+--   /cleartarget [dead]          let go of a dead one
+--   /tm [exists,nodead] !N       set marker N, never toggling it off
+-- After each press (seen through UseAction), it moves on to the next name.
+-- It can't be rewritten in combat, so it stays on its current name there.
+-- Mark Your Target (GPL-3.0) showed the macro approach; this is ROZZAui's own code.
 local _, R = ...
 local T, W = R.T, R.W
 local IsSecret = R.IsSecret
@@ -21,7 +21,7 @@ local M = R:NewModule("finder", {
   name = "Target finder",
   icon = "search",
   order = 45,
-  desc = "Type a name: one button (or key) targets the nearest one and marks it. Several names step through skull, cross, square...",
+  desc = "Type a name, press ROZZAfind on your bar: it targets the nearest one and marks it. Several names step through skull, cross, square...",
   defaults = { names = "", mark = true, alert = true, shown = false, pos = {} },
 })
 
@@ -29,7 +29,6 @@ local MARKS = { 8, 7, 6, 5, 4, 3, 2, 1 } -- skull, cross, square, moon, triangle
 local MAXNAMES = #MARKS
 local function MarkIcon(i) return "Interface\\TargetingFrame\\UI-RaidTargetingIcon_" .. i end
 
-_G["BINDING_NAME_CLICK ROZZAuiFindButton:LeftButton"] = "Find target"
 
 function M:Names()
   local out = {}
@@ -86,6 +85,7 @@ function M:Build()
   local function commit(s)
     s:ClearFocus()
     M.db.names = s:GetText()
+    M.next = 1
     M:Apply()
   end
   box:SetScript("OnEnterPressed", commit)
@@ -93,47 +93,22 @@ function M:Build()
   box:SetScript("OnEscapePressed", function(s) s:SetText(M.db.names or ""); s:ClearFocus() end)
   self.box = box
 
-  -- Find: secure macro button, acting on the release of the click
-  local find = CreateFrame("Button", "ROZZAuiFindButton", f, "SecureActionButtonTemplate, BackdropTemplate")
+  -- Find: hands you the ROZZAfind macro to put on an action bar
+  local find = CreateFrame("Button", nil, f, "BackdropTemplate")
   find:SetSize(76, 26)
   find:SetPoint("LEFT", box, "RIGHT", 6, 0)
-  -- both halves of the click, like the Find setup that targeted in testing;
-  -- the game runs the macro on whichever half your key-down setting picks
-  find:RegisterForClicks("AnyDown", "AnyUp")
-  find:SetAttribute("type", "macro")
   W.Skin(find, "raised", "gold")
   local ft = W.Text(find, "Find", 12, "gold", "bold", "CENTER"); ft:SetPoint("CENTER")
-  -- each press: use the next name's macro (works in combat: it's a secure snippet)
-  -- On the press, load the next name's macro (a secure snippet, so it works in
-  -- combat); the release uses the same one, so each click moves on once.
-  SecureHandlerWrapScript(find, "OnClick", find, [[
-    local count = self:GetAttribute("count") or 0
-    if count == 0 or not down then return end
-    local i = self:GetAttribute("next") or 1
-    if i > count then i = 1 end
-    self:SetAttribute("macrotext", self:GetAttribute("macro" .. i))
-    self:SetAttribute("next", i % count + 1)
-  ]])
-  find:HookScript("PostClick", function(self, button, down)
-    if R.db.debug then
-      R:Print("finder " .. (down and "press" or "release") .. ": " .. ((self:GetAttribute("macrotext") or "(nothing)"):gsub("\n", " | ")))
-      if not down then
-        C_Timer.After(0.2, function()
-          local t = UnitExists("target") and UnitName("target") or nil
-          R:Print("  target now:", t == nil and "none" or (IsSecret(t) and "HIDDEN name" or tostring(t)))
-        end)
-      end
-    end
-    C_Timer.After(0.1, function() M:ShowNext() end)
-  end)
+  find:SetScript("OnClick", function() M:HandOver() end)
   find:SetScript("OnEnter", function(s)
     local names = M:Names()
-    local lines = { "Targets the nearest match and marks it." }
-    for i, n in ipairs(names) do
-      table.insert(lines, "|T" .. MarkIcon(MARKS[i]) .. ":14:14:0:0|t " .. n)
-    end
+    local slot = M:MacroSlot()
+    local lines = { "Press ROZZAfind on your action bar: it targets the nearest match and marks it." }
+    for i, n in ipairs(names) do table.insert(lines, "|T" .. MarkIcon(MARKS[i]) .. ":14:14:0:0|t " .. n) end
     if #names > 1 then table.insert(lines, T.Hex("muted", "Each press moves on to the next name.")) end
-    table.insert(lines, T.Hex("muted", "Key: Key Bindings > AddOns > ROZZAui > Find target."))
+    table.insert(lines, slot and T.Hex("gain", "ROZZAfind is on your bars (slot " .. slot .. ").")
+      or T.Hex("warn", "Click to pick it up, then drop it on an action bar."))
+    table.insert(lines, T.Hex("muted", "Give that bar slot a key in Key Bindings for one-key finding."))
     W.Tip(s, "Find", lines)
   end)
   find:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -149,19 +124,77 @@ function M:SetShown(v)
   if self.bar then self.bar:SetShown(self.db.shown) end
 end
 
--- Load the names into the Find button (out of combat).
+---------------------------------------------------------------------------
+-- The ROZZAfind macro
+---------------------------------------------------------------------------
+local MACRO = "ROZZAfind"
+M.next = 1
+
+local function MacroIndex()
+  local ok, idx = pcall(GetMacroIndexByName, MACRO)
+  return ok and idx and idx > 0 and idx or nil
+end
+
+-- Which action bar slot holds ROZZAfind, if any.
+function M:MacroSlot()
+  local idx = MacroIndex()
+  if not idx or not GetActionInfo then return nil end
+  for slot = 1, 180 do
+    local kind, id = GetActionInfo(slot)
+    if kind == "macro" and (id == idx or (GetMacroInfo and id and GetMacroInfo(id) == MACRO)) then return slot end
+  end
+  return nil
+end
+
+-- Write the current name's macro into ROZZAfind (out of combat).
 function M:Apply()
-  if not self.find then return end
   if InCombatLockdown() then self.dirty = true return end
   local names = self:Names()
-  local old = self.find:GetAttribute("count") or 0
-  for i = 1, math.max(old, #names) do
-    self.find:SetAttribute("macro" .. i, names[i] and self:MacroFor(names[i], MARKS[i]) or nil)
+  if self.next > #names then self.next = 1 end
+  local body = names[self.next] and self:MacroFor(names[self.next], MARKS[self.next])
+    or "/run print('ROZZAui finder: type a name in the finder bar first')"
+  local idx = MacroIndex()
+  if idx then
+    pcall(EditMacro, idx, MACRO, nil, body)
+  elseif CreateMacro then
+    pcall(CreateMacro, MACRO, "INV_MISC_SPYGLASS_03", body, true)
   end
-  self.find:SetAttribute("count", #names)
-  self.find:SetAttribute("next", 1)
-  self.find:SetAttribute("macrotext", names[1] and self:MacroFor(names[1], MARKS[1]) or nil)
+  self.body = body
   self:ShowNext()
+end
+
+function M:HandOver()
+  if InCombatLockdown() then R:Print("finder: after combat.") return end
+  self:Apply()
+  local idx = MacroIndex()
+  if not idx then
+    R:Print("finder: couldn't make the ROZZAfind macro. Your character macro slots may be full: free one, then /reload.")
+    return
+  end
+  local slot = self:MacroSlot()
+  if slot then
+    R:Print("finder: ROZZAfind is on your action bar (slot " .. slot .. "). Press it there to find and mark.")
+  else
+    PickupMacro(idx)
+    R:Print("finder: drop ROZZAfind on an action bar slot, then press it to find and mark.")
+  end
+end
+
+-- ROZZAfind was just pressed (any bar, click or key): move on to the next name.
+function M:Used()
+  if R.db.debug then
+    local body = self.body or ""
+    C_Timer.After(0.2, function()
+      local t = UnitExists("target") and UnitName("target") or nil
+      R:Print("finder used: " .. (body:gsub("\n", " | ")) .. " -> target: "
+        .. (t == nil and "none" or (IsSecret(t) and "HIDDEN name" or tostring(t))))
+    end)
+  end
+  local n = #self:Names()
+  if n > 1 then
+    self.next = self.next % n + 1
+    self:Apply()
+  end
 end
 
 function M:ShowNext()
@@ -171,7 +204,11 @@ function M:ShowNext()
     self.bar.status:SetText(T.Hex("dim", "Type a name, then Enter."))
     return
   end
-  local i = self.find:GetAttribute("next") or 1
+  if not self:MacroSlot() then
+    self.bar.status:SetText(T.Hex("warn", "Click Find, then drop ROZZAfind on an action bar."))
+    return
+  end
+  local i = self.next
   if i > #names then i = 1 end
   local mark = self.db.mark and ("|T" .. MarkIcon(MARKS[i]) .. ":12:12:0:0|t ") or ""
   self.bar.status:SetText(T.Hex("muted", "Next: ") .. mark .. names[i]
@@ -216,7 +253,7 @@ end
 function M:BuildPage(page)
   local PAD, y = 22, -20
   W.Text(page, "Target finder", 16, "text", "bold"):SetPoint("TOPLEFT", PAD, y)
-  local sub = W.Text(page, "Type a name in the finder bar and press Find (or its key). Each press targets the nearest match and marks it. With several names, each press moves on to the next: skull, cross, square and on down.", 12, "muted")
+  local sub = W.Text(page, "Type a name in the finder bar, put the ROZZAfind macro on an action bar (click Find to pick it up) and press it. Each press targets the nearest match and marks it. With several names, each press moves on to the next: skull, cross, square and on down.", 12, "muted")
   sub:SetPoint("TOPLEFT", PAD, y - 24); sub:SetPoint("RIGHT", page, "RIGHT", -PAD, 0); sub:SetWordWrap(true)
   y = y - 76
   local function card(label, desc)
@@ -233,7 +270,7 @@ function M:BuildPage(page)
   W.Toggle(r2, function() return M.db.mark end, function(v) M.db.mark = v; M:Apply() end):SetPoint("RIGHT", -12, 0)
   local r3 = card("Alert when one comes into view", "A chime and a flash of the bar. Enemies only: Forever hides friendly NPC nameplates from addons.")
   W.Toggle(r3, function() return M.db.alert end, function(v) M.db.alert = v end):SetPoint("RIGHT", -12, 0)
-  local note = W.Text(page, "Key binding: Key Bindings > AddOns > ROZZAui > Find target. Also: /rfind Name", 11, "muted")
+  local note = W.Text(page, "Give ROZZAfind's action bar slot a key in Key Bindings for one-key finding. Also: /rfind Name", 11, "muted")
   note:SetPoint("TOPLEFT", PAD, y - 6); note:SetPoint("RIGHT", page, "RIGHT", -PAD, 0); note:SetWordWrap(true)
 end
 
@@ -252,6 +289,13 @@ function M:OnEnable()
   end
   R:On("NAME_PLATE_UNIT_ADDED", soon)
   R:On("NAME_PLATE_UNIT_REMOVED", soon)
+  hooksecurefunc("UseAction", function(slot)
+    local kind, id = GetActionInfo(slot)
+    if kind == "macro" and id and (id == MacroIndex() or (GetMacroInfo and GetMacroInfo(id) == MACRO)) then
+      M:Used()
+    end
+  end)
+  R:On("ACTIONBAR_SLOT_CHANGED", function() M:ShowNext() end)
   R:On("PLAYER_REGEN_ENABLED", function()
     if M.dirty then M.dirty = false; M:Apply() end
   end)
@@ -260,6 +304,7 @@ function M:OnEnable()
     msg = msg and msg:gsub("^%s+", ""):gsub("%s+$", "") or ""
     if msg ~= "" then
       M.db.names = msg
+      M.next = 1
       if M.box then M.box:SetText(msg) end
       M:Apply()
     end
