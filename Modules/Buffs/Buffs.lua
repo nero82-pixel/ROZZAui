@@ -174,7 +174,10 @@ function M:BuildButton()
   if self.btn then return end
   local b = CreateFrame("Button", "ROZZAuiBuffButton", UIParent, "SecureActionButtonTemplate, BackdropTemplate")
   b:SetSize(self.db.size, self.db.size)
-  b:RegisterForClicks("AnyUp", "AnyDown")
+  -- act on the release, whatever the "cast on key down" setting (Forever
+  -- quietly skips secure buttons set up any other way)
+  b:RegisterForClicks("LeftButtonUp")
+  b:SetAttribute("useOnKeyDown", false)
   b:SetAttribute("unit", "player")
   b:SetMovable(true); b:SetClampedToScreen(true)
   b:RegisterForDrag("LeftButton")
