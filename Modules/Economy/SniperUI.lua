@@ -154,6 +154,9 @@ function E.BuildTab(host)
   local r3 = row("Disenchant profit", "Flag gear whose disenchant value, after the AH cut, beats its buyout by this much.")
   W.Toggle(r3, function() return db().snipeDE end, function(v) db().snipeDE = v end):SetPoint("RIGHT", -12, 0)
   stepper(r3, "snipeDEMin", STEPS_MONEY, 100, money, -66)
+  local PCTS = { 0, 5, 10, 20, 25, 50, 100 }
+  local rp = row("Minimum return", "Vendor and disenchant finds: profit must be at least this % of the price. 20%: pay 10s, make 2s or more.")
+  stepper(rp, "snipeMinPct", PCTS, 20, function(v) return v == 0 and "off" or (v .. "%") end)
   local CAPS = { 0, 1000, 5000, 10000, 50000, 100000, 250000, 500000, 1000000, 5000000 }
   local rc = row("Most to spend on one buy", "Finds that would cost more are skipped (or cut down to fit). Never more than the gold you carry.")
   stepper(rc, "snipeMaxSpend", CAPS, 0, function(v) return v == 0 and "your gold" or T.Money(v) end)

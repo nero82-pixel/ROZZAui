@@ -183,15 +183,18 @@ function S.Judge(itemID, price)
   local max = S.ListMax(itemID)
   if max and price <= max then return "list", max - price, max end
   local cut = P.Cut()
+  -- profit must also be at least this share of what you pay (10s on 10g is 1%: not worth it)
+  local minPct = (db().snipeMinPct or 0) / 100
+  local function worthIt(profit, min) return profit >= min and profit >= price * minPct end
   if db().snipeVendor then
     local sell = SellOf(itemID)
-    if sell and sell > 0 and sell - price >= (db().snipeVendorMin or 10) then return "vendor", sell - price, sell end
+    if sell and sell > 0 and worthIt(sell - price, db().snipeVendorMin or 10) then return "vendor", sell - price, sell end
   end
   if db().snipeDE and R.Disenchant then
     local v = DEOf(itemID)
     if v then
       local net = v * (1 - cut)
-      if net - price >= (db().snipeDEMin or 100) then return "de", net - price, net end
+      if worthIt(net - price, db().snipeDEMin or 100) then return "de", net - price, net end
     end
   end
   return nil
