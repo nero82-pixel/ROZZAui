@@ -22,7 +22,7 @@ local M = R:NewModule("economy", {
     priceSource = "auctioneer", -- "auctioneer" | "goldwright"
     disenchant = true,  -- disenchant estimates on tooltips and in crafting
     snipeOn = false, snipeInterval = 5, snipeVendor = true, snipeVendorMin = 10,
-    snipeDE = true, snipeDEMin = 100, snipeSound = true, snipePanel = true, snipeMaxSpend = 0, snipeMinPct = 20, snipeList = {}, snipeListQty = {},
+    snipeDE = true, snipeDEMin = 100, snipeSound = true, snipePanel = true, snipeMaxSpend = 0, snipeMinPct = 20, snipeBG = true, snipeQuiet = true, snipeList = {}, snipeListQty = {},
     shopMargin = 10,    -- % taken off disenchant value for the shopping list
     deMatPrice = "market", -- "market" | "lowest": how disenchant mats are valued
     buy = {},

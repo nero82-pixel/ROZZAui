@@ -160,8 +160,12 @@ function E.BuildTab(host)
   local CAPS = { 0, 1000, 5000, 10000, 50000, 100000, 250000, 500000, 1000000, 5000000 }
   local rc = row("Most to spend on one buy", "Finds that would cost more are skipped (or cut down to fit). Never more than the gold you carry.")
   stepper(rc, "snipeMaxSpend", CAPS, 0, function(v) return v == 0 and "your gold" or T.Money(v) end)
-  local r4 = row("Sound", "A chime when something new turns up.")
+  local r4 = row("Chime", "A chime when something new turns up.")
   W.Toggle(r4, function() return db().snipeSound ~= false end, function(v) db().snipeSound = v end):SetPoint("RIGHT", -12, 0)
+  local rbg = row("Sound in the background while watching", "So you hear the chime from another window. Put back when you stop.")
+  W.Toggle(rbg, function() return db().snipeBG ~= false end, function(v) db().snipeBG = v end):SetPoint("RIGHT", -12, 0)
+  local rq = row("Only the chime while watching", "Music, ambience, effects and voices off while you watch; all put back when you stop.")
+  W.Toggle(rq, function() return db().snipeQuiet ~= false end, function(v) db().snipeQuiet = v end):SetPoint("RIGHT", -12, 0)
   local r5 = row("Show the sniper beside the auction house", "")
   W.Toggle(r5, function() return db().snipePanel ~= false end, function(v)
     db().snipePanel = v; if E.panel then E.panel:SetShown(v) end

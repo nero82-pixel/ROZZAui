@@ -81,6 +81,38 @@ S.passes, S.items = 0, 0
 
 function S.Interval() return db().snipeInterval or 5 end
 
+---------------------------------------------------------------------------
+-- Sound while watching: keep playing when the game is in the background, and
+-- (optionally) only the chime. Your settings are saved first and put back
+-- when watching stops, the auction house closes, or you log out; if the game
+-- crashed mid-watch, they're put back at the next login.
+---------------------------------------------------------------------------
+local QUIET = { "Sound_EnableMusic", "Sound_EnableAmbience", "Sound_EnableSFX", "Sound_EnableDialog" }
+
+function S.SoundOn()
+  if R.db.snipeSoundSaved then return end
+  local saved = { Sound_EnableSoundWhenGameIsInBG = GetCVar("Sound_EnableSoundWhenGameIsInBG") }
+  local changed = false
+  if db().snipeBG ~= false then SetCVar("Sound_EnableSoundWhenGameIsInBG", "1"); changed = true end
+  if db().snipeQuiet ~= false then
+    for _, cv in ipairs(QUIET) do saved[cv] = GetCVar(cv); SetCVar(cv, "0") end
+    changed = true
+  end
+  if changed then R.db.snipeSoundSaved = saved end
+end
+
+function S.SoundBack()
+  local saved = R.db.snipeSoundSaved
+  if not saved then return end
+  for cv, v in pairs(saved) do if v ~= nil then SetCVar(cv, v) end end
+  R.db.snipeSoundSaved = nil
+end
+
+function S.Chime()
+  if db().snipeSound == false then return end
+  PlaySound(SOUNDKIT and SOUNDKIT.AUCTION_WINDOW_OPEN or 5274, "Master")
+end
+
 S.loop = 0
 function S.SetWatching(v)
   local was = S.watching
@@ -88,8 +120,10 @@ function S.SetWatching(v)
   db().snipeOn = S.watching
   if S.watching and not was then
     S.loop = S.loop + 1 -- one timer chain at a time
+    S.SoundOn()
     S.Tick(S.loop)
   elseif not S.watching then
+    S.SoundBack()
     -- stop now: drop queued requests and the check in progress; finds stay
     -- on screen (you can still buy them) but stop changing
     S.loop = S.loop + 1
@@ -227,7 +261,7 @@ function S.Check(list)
           S.finds[key] = f
           if fresh then
             table.insert(S.order, 1, key)
-            if db().snipeSound ~= false then PlaySound(SOUNDKIT and SOUNDKIT.AUCTION_WINDOW_OPEN or 5274, "Master") end
+            S.Chime()
           end
           S.Lookup(f)
         end
@@ -485,6 +519,8 @@ function S.Init()
   AH = AH or C_AuctionHouse
   if S.inited or not AH then return end
   S.inited = true
+  S.SoundBack() -- left changed by a crash mid-watch
+  R:On("PLAYER_LOGOUT", S.SoundBack)
   R:On("AUCTION_HOUSE_SHOW", function()
     S.open = true
     S.finds, S.order, S.queue = {}, {}, {}
@@ -494,6 +530,7 @@ function S.Init()
   R:On("AUCTION_HOUSE_CLOSED", function()
     S.open, S.inPass, S.pending = false, false, nil
     S.watching = false -- db().snipeOn remembers it for next time
+    S.SoundBack()
     S.queue = {}
     R:Fire("SNIPER_CHANGED")
   end)
