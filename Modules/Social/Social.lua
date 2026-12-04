@@ -92,6 +92,12 @@ local function ThankEmote()
   return pool[math.random(#pool)]
 end
 
+-- Buffs that get recast all the time, on everyone nearby: never thanked.
+M.IGNORE = {
+  ["Battle Shout"] = true, ["Commanding Shout"] = true, ["Demoralizing Shout"] = true,
+  ["Rallying Cry"] = true, ["Trueshot Aura"] = true,
+}
+
 local function Thanked()
   R.char.thanked = R.char.thanked or {}
   return R.char.thanked
@@ -171,7 +177,8 @@ function M:OnAura(unit, info)
   local minDur = self.db.minDuration or 60
   for _, aura in ipairs(added) do
     local dur = aura.duration
-    if Plain(aura.isHelpful) and aura.isHelpful and Plain(dur) and type(dur) == "number" and dur >= minDur then
+    if Plain(aura.isHelpful) and aura.isHelpful and Plain(dur) and type(dur) == "number" and dur >= minDur
+       and not M.IGNORE[Plain(aura.name) and aura.name or ""] then
       local u, name, guid = Caster(aura)
       local skip = self.db.skipGroup and u and (UnitInParty(u) or UnitInRaid(u))
       if (name or u) and not skip then
