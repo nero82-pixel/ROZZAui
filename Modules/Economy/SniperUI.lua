@@ -7,49 +7,53 @@ R.SniperUI = E
 
 local function db() return R.modules.economy.db end
 
-local TAG = { list = { "gold", "LIST" }, vendor = { "vendor", "VENDOR" }, de = { "de", "DISENCHANT" } }
+local TAG = { list = { "gold", "Snipe list" }, vendor = { "vendor", "Vendor" }, de = { "de", "Disenchant" } }
 
 ---------------------------------------------------------------------------
 -- Panel beside the auction house
 ---------------------------------------------------------------------------
-local ROWS, ROW_H, WIDTH = 8, 46, 300
+local ROWS, ROW_H, WIDTH = 8, 58, 420
 
 function E.BuildPanel()
   if E.panel or not AuctionHouseFrame then return end
-  local f = W.Frame(AuctionHouseFrame, WIDTH, 92 + ROWS * ROW_H, "bg", "line")
+  local f = W.Frame(AuctionHouseFrame, WIDTH, 70 + ROWS * ROW_H, "bg", "line")
   f:SetPoint("TOPLEFT", AuctionHouseFrame, "TOPRIGHT", 6, 0)
   f:SetFrameStrata("HIGH")
 
-  local title = W.Caps(f, "Sniper"); T.SetColor(title, "gold"); title:SetPoint("TOPLEFT", 12, -12)
-  f.state = W.Text(f, "", 11, "muted"); f.state:SetPoint("TOPLEFT", 12, -30); f.state:SetPoint("RIGHT", -12, 0)
-  f.toggle = W.Button(f, "Start watching", "primary", function()
-    S.SetWatching(not S.watching)
-  end, 120)
-  f.toggle:SetHeight(24); f.toggle:SetPoint("TOPRIGHT", -10, -8)
+  local title = W.Text(f, "Sniper", 15, "gold", "bold"); title:SetPoint("TOPLEFT", 14, -12)
+  f.state = W.Text(f, "", 12, "muted"); f.state:SetPoint("TOPLEFT", 14, -34); f.state:SetPoint("RIGHT", -150, 0)
+  f.toggle = W.Button(f, "Start watching", "primary", function() S.SetWatching(not S.watching) end, 130)
+  f.toggle:SetHeight(28); f.toggle:SetPoint("TOPRIGHT", -12, -12)
 
   f.rows = {}
   for i = 1, ROWS do
-    local r = W.Frame(f, WIDTH - 20, ROW_H - 4, "raised", "lineSoft")
-    r:SetPoint("TOPLEFT", 10, -52 - (i - 1) * ROW_H)
-    r.icon = r:CreateTexture(nil, "ARTWORK"); r.icon:SetSize(30, 30); r.icon:SetPoint("LEFT", 6, 0)
+    local r = W.Frame(f, WIDTH - 24, ROW_H - 6, "raised", "lineSoft")
+    r:SetPoint("TOPLEFT", 12, -60 - (i - 1) * ROW_H)
+    r:EnableMouse(true)
+    r.icon = r:CreateTexture(nil, "ARTWORK"); r.icon:SetSize(38, 38); r.icon:SetPoint("LEFT", 7, 0)
     r.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-    r.name = W.Text(r, "", 12, "text", "bold"); r.name:SetPoint("TOPLEFT", r.icon, "TOPRIGHT", 8, 1); r.name:SetPoint("RIGHT", -96, 0)
-    r.info = W.Text(r, "", 11, "muted"); r.info:SetPoint("BOTTOMLEFT", r.icon, "BOTTOMRIGHT", 8, 0); r.info:SetPoint("RIGHT", -96, 0)
-    r.buy = W.Button(r, "Buy", "primary", function() if r.find then E.OnBuy(r.find) end end, 80)
-    r.buy:SetHeight(26); r.buy:SetPoint("RIGHT", -6, 0)
-    r.x = W.IconButton(r, "close", 16, function() if r.find then S.Cancel(r.find) end end, "Dismiss")
-    r.x:SetPoint("TOPRIGHT", -2, -2)
+    r.buy = W.Button(r, "Buy", "primary", function() if r.find then E.OnBuy(r.find) end end, 92)
+    r.buy:SetHeight(30); r.buy:SetPoint("RIGHT", -8, 0)
+    r.profit = W.Text(r, "", 14, "gain", "bold", "RIGHT"); r.profit:SetPoint("RIGHT", r.buy, "LEFT", -10, 7)
+    r.profitNote = W.Text(r, "", 10, "muted", "regular", "RIGHT"); r.profitNote:SetPoint("TOPRIGHT", r.profit, "BOTTOMRIGHT", 0, -2)
+    r.name = W.Text(r, "", 13, "text", "bold"); r.name:SetPoint("TOPLEFT", r.icon, "TOPRIGHT", 10, -2)
+    r.name:SetPoint("RIGHT", r.profit, "LEFT", -10, 0); r.name:SetWordWrap(false)
+    r.info = W.Text(r, "", 11, "muted"); r.info:SetPoint("BOTTOMLEFT", r.icon, "BOTTOMRIGHT", 10, 2)
+    r.info:SetPoint("RIGHT", r.profit, "LEFT", -10, 0); r.info:SetWordWrap(false)
     r:SetScript("OnEnter", function(self)
       if not self.find then return end
       GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
       GameTooltip:SetItemByID(self.find.itemID)
+      GameTooltip:AddLine(" ")
+      GameTooltip:AddLine("Right-click to dismiss", 0.6, 0.6, 0.6)
       GameTooltip:Show()
     end)
     r:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    r:SetScript("OnMouseUp", function(self, button) if button == "RightButton" and self.find then S.Cancel(self.find) end end)
     r:Hide()
     f.rows[i] = r
   end
-  f.empty = W.Text(f, "", 12, "muted", "regular", "CENTER"); f.empty:SetPoint("TOP", 0, -90); f.empty:SetWidth(WIDTH - 40); f.empty:SetWordWrap(true)
+  f.empty = W.Text(f, "", 12, "muted", "regular", "CENTER"); f.empty:SetPoint("TOP", 0, -110); f.empty:SetWidth(WIDTH - 60); f.empty:SetWordWrap(true)
   E.panel = f
   f:SetShown(db().snipePanel ~= false)
 end
@@ -57,10 +61,6 @@ end
 function E.OnBuy(find)
   if find.state == "ready" then S.Buy(find)
   elseif find.state == "quoted" then S.Confirm(find) end
-end
-
-local function Each(f)
-  return T.Money(f.price) .. (f.qty and f.qty > 1 and T.Hex("muted", " each") or "")
 end
 
 function E.Refresh()
@@ -73,9 +73,9 @@ function E.Refresh()
     local paused = S.pausedUntil and GetTime() < S.pausedUntil
     f.state:SetText(paused and T.Hex("warn", "Paused while you search") or
       (T.Hex("gain", "Watching") .. T.Hex("muted", ", every " .. S.Interval() .. "s" ..
-        (S.passes > 0 and (", " .. S.items .. " items checked") or ""))))
+        (S.passes > 0 and ("  \194\183  " .. S.items .. " items") or ""))))
   else
-    f.state:SetText(T.Hex("dim", "Not watching"))
+    f.state:SetText(T.Hex("dim", "Stopped"))
   end
   local list = S.List()
   for i, r in ipairs(f.rows) do
@@ -85,23 +85,21 @@ function E.Refresh()
       r.icon:SetTexture(P.Icon(find.itemID))
       r.name:SetText(P.Name(find.itemID))
       local tag = TAG[find.reason] or TAG.list
-      local qty = find.qty and find.qty > 1 and (find.qty .. "\195\151 ") or ""
-      local line = T.Hex(tag[1], tag[2]) .. "  " .. qty .. Each(find)
-      if find.profit and find.profit > 0 then line = line .. "  " .. T.Signed(find.profit) .. (qty ~= "" and T.Hex("muted", " ea") or "") end
-      r.info:SetText(line)
+      local n = find.qty or 1
+      local each = find.cost and n > 0 and (find.cost / n) or find.price
+      local priceText = n > 1 and (n .. " \195\151 " .. T.Money(math.floor(each + 0.5)) .. " = " .. T.Money(find.cost or each * n))
+        or T.Money(find.buyout or find.price)
+      if find.state == "quoted" and find.quote then priceText = T.Hex("text", "Total ") .. T.Money(find.quote) end
+      r.info:SetText(T.Hex(tag[1], tag[2]) .. "   " .. priceText)
+      local total = (find.profit or 0) * n
+      r.profit:SetText(total > 0 and ("+" .. T.Money(math.floor(total))) or "")
+      r.profitNote:SetText(total > 0 and "profit" or "")
       local st = find.state
-      if st == "ready" then
-        r.buy:SetLabel(S.IsCommodity(find) and "Buy" or ("Buy " .. T.Money(find.buyout or find.price)))
-        r.buy:Enable()
-      elseif st == "quoted" then
-        r.buy:SetLabel("Confirm " .. T.Money(find.quote or 0)); r.buy:Enable()
-      elseif st == "looking" or st == "new" then
-        r.buy:SetLabel("..."); r.buy:Disable()
-      elseif st == "quoting" or st == "buying" then
-        r.buy:SetLabel("Buying"); r.buy:Disable()
-      elseif st == "bought" then
-        r.buy:SetLabel("Bought"); r.buy:Disable()
-      end
+      if st == "ready" then r.buy:SetLabel("Buy"); r.buy:Enable()
+      elseif st == "quoted" then r.buy:SetLabel("Confirm"); r.buy:Enable()
+      elseif st == "looking" or st == "new" then r.buy:SetLabel("Checking"); r.buy:Disable()
+      elseif st == "quoting" or st == "buying" then r.buy:SetLabel("Buying"); r.buy:Disable()
+      elseif st == "bought" then r.buy:SetLabel("Bought"); r.buy:Disable() end
       r:Show()
     else
       r:Hide()
@@ -156,6 +154,9 @@ function E.BuildTab(host)
   local r3 = row("Disenchant profit", "Flag gear whose disenchant value, after the AH cut, beats its buyout by this much.")
   W.Toggle(r3, function() return db().snipeDE end, function(v) db().snipeDE = v end):SetPoint("RIGHT", -12, 0)
   stepper(r3, "snipeDEMin", STEPS_MONEY, 100, money, -66)
+  local CAPS = { 0, 1000, 5000, 10000, 50000, 100000, 250000, 500000, 1000000, 5000000 }
+  local rc = row("Most to spend on one buy", "Finds that would cost more are skipped (or cut down to fit). Never more than the gold you carry.")
+  stepper(rc, "snipeMaxSpend", CAPS, 0, function(v) return v == 0 and "your gold" or T.Money(v) end)
   local r4 = row("Sound", "A chime when something new turns up.")
   W.Toggle(r4, function() return db().snipeSound ~= false end, function(v) db().snipeSound = v end):SetPoint("RIGHT", -12, 0)
   local r5 = row("Show the sniper beside the auction house", "")

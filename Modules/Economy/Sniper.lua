@@ -89,6 +89,11 @@ function S.SetWatching(v)
   if S.watching and not was then
     S.loop = S.loop + 1 -- one timer chain at a time
     S.Tick(S.loop)
+  elseif not S.watching then
+    -- stop now: drop queued requests and the check in progress; finds stay
+    -- on screen (you can still buy them) but stop changing
+    S.loop = S.loop + 1
+    S.queue, S.inPass = {}, false
   end
   R:Fire("SNIPER_CHANGED")
 end
@@ -115,7 +120,7 @@ end
 
 -- Read browse results; ask for more until we have them all.
 function S.OnBrowse()
-  if not S.inPass then return end
+  if not S.inPass or not S.watching then return end
   local list = AH.GetBrowseResults and AH.GetBrowseResults() or {}
   S.Check(list)
   if AH.HasFullBrowseResults and not AH.HasFullBrowseResults() then
@@ -132,7 +137,9 @@ end
 ---------------------------------------------------------------------------
 -- What counts as a find
 ---------------------------------------------------------------------------
-local function KeyOf(k) return k.itemID .. ":" .. (k.itemLevel or 0) .. ":" .. (k.itemSuffix or 0) end
+-- one find per item: different suffixes/levels of the same item count as one,
+-- and the cheapest of them is the one offered
+local function KeyOf(k) return tostring(k.itemID) end
 
 function S.ListMax(itemID)
   local l = db().snipeList
@@ -162,8 +169,17 @@ local function DEOf(id)
   return v
 end
 
+-- The most one buy may cost: your cap (if set), and never more than you carry.
+function S.Budget()
+  local cap = db().snipeMaxSpend or 0
+  local have = GetMoney()
+  if cap > 0 then return math.min(cap, have) end
+  return have
+end
+
 -- Returns reason, profit (per unit), worth (per unit) or nil
 function S.Judge(itemID, price)
+  if price > S.Budget() then return nil end -- can't afford even one
   local max = S.ListMax(itemID)
   if max and price <= max then return "list", max - price, max end
   local cut = P.Cut()
@@ -191,12 +207,19 @@ function S.Check(list)
       local reason, profit, worth = S.Judge(k.itemID, price)
       local key = KeyOf(k)
       local f = S.finds[key]
-      if reason then
+      if f and (f.state == "quoting" or f.state == "quoted" or f.state == "buying" or f.state == "bought") then
+        -- you're buying this one: leave it alone
+      elseif reason and f and f.seenPass == S.passes and f.price <= price then
+        -- a pricier variant of an item already found this pass: ignore
+      elseif reason then
+        if f then f.seenPass = S.passes end
         if not f or f.price ~= price then
           local fresh = not f
-          f = f or { key = key, itemKey = k }
+          f = f or { key = key }
+          f.itemKey, f.commodity = k, nil
           f.itemID, f.price, f.reason, f.profit, f.worth = k.itemID, price, reason, profit, worth
           f.total, f.at = r.totalQuantity, now
+          f.seenPass = S.passes
           f.state, f.quote, f.auctionID, f.qty = "new", nil, nil, nil
           S.finds[key] = f
           if fresh then
@@ -205,7 +228,7 @@ function S.Check(list)
           end
           S.Lookup(f)
         end
-      elseif f and f.state ~= "bought" then
+      elseif f and f.state ~= "bought" and f.seenPass ~= S.passes then
         S.Drop(key) -- gone or no longer cheap
       end
     end
@@ -221,9 +244,14 @@ function S.Drop(key)
   R:Fire("SNIPER_CHANGED")
 end
 
+-- Finds, biggest profit first (snipe-list finds first of all)
 function S.List()
   local out = {}
   for _, k in ipairs(S.order) do if S.finds[k] then table.insert(out, S.finds[k]) end end
+  table.sort(out, function(a, b)
+    if (a.reason == "list") ~= (b.reason == "list") then return a.reason == "list" end
+    return (a.profit or 0) * (a.qty or 1) > (b.profit or 0) * (b.qty or 1)
+  end)
   return out
 end
 
@@ -244,6 +272,7 @@ function S.IsCommodity(f)
 end
 
 function S.Lookup(f)
+  if not S.watching then return end
   f.state = "looking"
   S.Send("search", function() AH.SendSearchQuery(f.itemKey, SortsByPrice(), true) end)
 end
@@ -258,19 +287,18 @@ end
 function S.OnCommodityResults(itemID)
   for _, f in pairs(S.finds) do
     if f.itemID == itemID and f.state == "looking" then
-      local limit, qty, cost = Limit(f), 0, 0
+      -- cheapest units first, while each is under the limit, up to your
+      -- snipe-list quantity and what your budget covers
+      local limit, budget = Limit(f), S.Budget()
+      local want = f.reason == "list" and db().snipeListQty and db().snipeListQty[itemID] or math.huge
+      local qty, cost = 0, 0
       for i = 1, (AH.GetNumCommoditySearchResults(itemID) or 0) do
         local r = AH.GetCommoditySearchResultInfo(itemID, i)
-        if r and r.unitPrice and r.unitPrice <= limit then
-          local mine = r.numOwnerItems or 0
-          local n = (r.quantity or 0) - mine
-          if n > 0 then qty, cost = qty + n, cost + n * r.unitPrice end
-        elseif r and r.unitPrice and r.unitPrice > limit then
-          break
-        end
-      end
-      if f.reason == "list" and db().snipeListQty and db().snipeListQty[itemID] then
-        qty = math.min(qty, db().snipeListQty[itemID])
+        if not r or not r.unitPrice or r.unitPrice > limit then break end
+        local avail = (r.quantity or 0) - (r.numOwnerItems or 0)
+        local n = math.min(avail, want - qty, math.floor((budget - cost) / r.unitPrice))
+        if n > 0 then qty, cost = qty + n, cost + n * r.unitPrice end
+        if n < avail then break end -- out of budget or quantity
       end
       if qty > 0 then f.qty, f.cost, f.state = qty, cost, "ready" else S.Drop(f.key) end
     end
@@ -286,7 +314,8 @@ function S.OnItemResults(itemKey)
       for i = 1, (AH.GetNumItemSearchResults(f.itemKey) or 0) do
         local r = AH.GetItemSearchResultInfo(f.itemKey, i)
         local each = r and r.buyoutAmount and (r.buyoutAmount / math.max(r.quantity or 1, 1))
-        if each and each <= limit and not r.containsOwnerItem and (not best or r.buyoutAmount < best.buyoutAmount) then
+        if each and each <= limit and r.buyoutAmount <= S.Budget() and not r.containsOwnerItem
+           and (not best or r.buyoutAmount < best.buyoutAmount) then
           best = r
         end
       end
