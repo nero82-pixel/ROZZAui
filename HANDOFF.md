@@ -8,19 +8,13 @@ Version at handoff: **0.10.12** (`## Version:` in `ROZZAui.toc`).
 
 ## 1. Read this first: where the latest code is
 
-**GitHub `main` stops at 0.7.4** (commit `13e64a4`). The 36 commits since then (0.7.5 → 0.10.12) were made in a Claude chat session and **have not been pushed**, because Myles asked to finish in-game testing of the Buffs and Target finder modules first.
-
-The full current addon is installed on Myles's PC:
+GitHub `main` is up to date with 0.10.12 (pushed 5 Dec 2026), and the same build is installed on Myles's PC:
 
 ```
 C:\Program Files (x86)\World of Warcraft\_forever_\Interface\AddOns\ROZZAui\
 ```
 
-So, before doing anything else, either:
-- copy that folder over the repo's working tree (it is the same tree minus `.git`, `.github`, `README.md` and `dev/`), or
-- ask Myles whether the chat session should push its commits (to `main`, or to a branch) first.
-
-Don't rebuild from GitHub `main` alone: you'd lose three releases of work.
+Work from the repo. The Buffs module and the Target finder went out before Myles finished testing them in game, so treat both as unconfirmed until he reports back.
 
 ## 2. Working rules (Myles's)
 
@@ -29,7 +23,7 @@ Don't rebuild from GitHub `main` alone: you'd lose three releases of work.
   - a **full restart of WoW** when a file is added to the `.toc` or `Bindings.xml` changes (the game only reads those at start-up).
 - Bump `## Version:` in `ROZZAui.toc` for each install, and commit locally with a message like `ROZZAui 0.10.12: what changed`.
 - **Push to GitHub only when he says so.** A push to `main` also rebuilds the "latest" release zip (`.github/workflows/release.yml`), which is how other people install it.
-- **Before the next push: finish in-game testing of the Buffs module and the Target finder** (his request; remind him).
+- **Buffs module and Target finder still need in-game testing** (ask Myles how it went).
 - He tests in game and reports with screenshots. Keep replies short and concrete: what changed, what to do in game, what to look for.
 - Licences matter (section 7): never copy code from addons whose licence doesn't allow it.
 
@@ -123,7 +117,7 @@ The mock is not the game. Anything secure (clicks, macros, buying, marking) has 
 
 ## 8. Open items
 
-1. Push the 0.7.5 → 0.10.12 commits once Myles says (after Buffs and Target finder are confirmed in game).
+1. Get Myles's in-game results for the Buffs module and the Target finder (pushed before testing was finished).
 2. Sniper: real-world limits on Forever (how often the AH can be browsed without dropped requests) are unknown; default 5 s. Watch for his reports.
 3. Buffs: confirm the reminder button casts on click (it uses `LeftButtonUp` + `useOnKeyDown=false`; addon secure buttons have been unreliable on Forever, see the finder).
 4. Roadmap card "Class extras": group buffing, rogue poisons, deeper mage procs, wand on right-click. Also planned: Fishing, Graphics.
