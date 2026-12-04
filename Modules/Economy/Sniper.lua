@@ -453,12 +453,13 @@ function S.Bought(ok)
       db().snipeListQty[f.itemID] = left
     end
     -- keep buying from the same pool: look again right away
+    f.fails = 0
     f.quote, f.auctionID, f.buyout = nil, nil, nil
     if f.avail and f.avail > 0 then f.avail = f.avail - 1 end
     S.Lookup(f, true)
   else
-    R:Print("sniper: couldn't buy " .. P.Name(f.itemID) .. " (someone may have beaten you to it).")
-    S.Drop(f.key)
+    R:Print("sniper: couldn't buy " .. P.Name(f.itemID) .. " (someone may have beaten you to it). Checking for more.")
+    S.Retry(f)
   end
   R:Fire("SNIPER_CHANGED")
 end
@@ -466,6 +467,20 @@ end
 ---------------------------------------------------------------------------
 -- Failsafes: nothing waits forever
 ---------------------------------------------------------------------------
+-- A buy failed (or got no answer): look again, in case more are still
+-- listed under your limit. Three failures in a row and it gives up on it.
+function S.Retry(f)
+  if S.pending == f then S.pending = nil end
+  f.fails = (f.fails or 0) + 1
+  f.quote, f.auctionID, f.buyout = nil, nil, nil
+  if f.fails >= 3 or not S.open then
+    if f.fails >= 3 then R:Print("sniper: giving up on " .. P.Name(f.itemID) .. " after 3 tries.") end
+    S.Drop(f.key)
+    return
+  end
+  S.Lookup(f, true)
+end
+
 local LIMITS = { looking = 10, quoting = 8, quoted = 30, buying = 10 }
 
 function S.Watchdog()
@@ -478,19 +493,17 @@ function S.Watchdog()
         S.Drop(f.key) -- listings never came back: likely gone
       elseif f.state == "quoting" then
         if AH.CancelCommoditiesPurchase then pcall(AH.CancelCommoditiesPurchase) end
-        R:Print("sniper: no price came back for " .. name .. " (probably sold). Skipped.")
-        if S.pending == f then S.pending = nil end
-        S.Drop(f.key)
+        R:Print("sniper: no price came back for " .. name .. ". Checking again.")
+        S.Retry(f)
       elseif f.state == "quoted" then
         -- the server only holds a quoted price for a short while
         if AH.CancelCommoditiesPurchase then pcall(AH.CancelCommoditiesPurchase) end
-        R:Print("sniper: the price for " .. name .. " ran out before you confirmed. Click Buy again if it's still there.")
-        if S.pending == f then S.pending = nil end
-        S.Drop(f.key)
+        R:Print("sniper: the price for " .. name .. " ran out before you confirmed. Checking again.")
+        f.fails = (f.fails or 0) - 1 -- not a failure as such: don't count it
+        S.Retry(f)
       elseif f.state == "buying" then
-        R:Print("sniper: no answer buying " .. name .. ". It may or may not have gone through: check your bags and mail.")
-        if S.pending == f then S.pending = nil end
-        S.Drop(f.key)
+        R:Print("sniper: no answer buying " .. name .. ". It may or may not have gone through (check your mail). Checking again.")
+        S.Retry(f)
       end
     end
   end
@@ -504,9 +517,9 @@ function S.OnError(err)
   local why = type(err) == "string" and not IsSecret(err) and err or "the auction house refused"
   if why:find("database") or why:find("not found") or why:find("item not") then why = "someone bought it first" end
   if why:find("money") then why = "not enough gold" end
-  R:Print("sniper: couldn't buy " .. P.Name(f.itemID) .. " (" .. why .. ").")
+  R:Print("sniper: couldn't buy " .. P.Name(f.itemID) .. " (" .. why .. "). Checking for more.")
   if AH.CancelCommoditiesPurchase and (f.state == "quoting" or f.state == "quoted") then pcall(AH.CancelCommoditiesPurchase) end
-  S.Drop(f.key)
+  S.Retry(f)
 end
 
 ---------------------------------------------------------------------------
@@ -619,7 +632,7 @@ function S.Init()
   R:On("COMMODITY_SEARCH_RESULTS_UPDATED", S.OnCommodityResults)
   R:On("ITEM_SEARCH_RESULTS_UPDATED", S.OnItemResults)
   R:On("COMMODITY_PRICE_UPDATED", S.OnQuote)
-  R:On("COMMODITY_PRICE_UNAVAILABLE", function() if S.pending then S.Drop(S.pending.key); S.pending = nil end end)
+  R:On("COMMODITY_PRICE_UNAVAILABLE", function() if S.pending then S.Retry(S.pending) end end)
   R:On("COMMODITY_PURCHASE_SUCCEEDED", function() S.Bought(true) end)
   R:On("COMMODITY_PURCHASE_FAILED", function() S.Bought(false) end)
   R:On("AUCTION_HOUSE_PURCHASE_COMPLETED", function() S.Bought(true) end)
