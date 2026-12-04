@@ -179,13 +179,27 @@ function E.BuildTab(host)
     b:SetScript("OnEscapePressed", function(s) s:ClearFocus() end)
     return b
   end
-  local item = field(230, "Shift-click an item, or its ID")
+  local item = field(230, "Shift-click or drag an item here")
   item:SetPoint("LEFT", 10, 0)
   local price = field(110, "Max each: 1g 50s")
   price:SetPoint("LEFT", item, "RIGHT", 6, 0)
   local qty = field(70, "Qty")
   qty:SetPoint("LEFT", price, "RIGHT", 6, 0)
   E.itemBox = item
+  local function fromCursor()
+    local kind, id, link = GetCursorInfo()
+    if kind == "item" and id then
+      item.link = link or ("item:" .. id)
+      item:SetText(link or tostring(id))
+      ClearCursor()
+      item:SetFocus()
+      return true
+    end
+  end
+  item:SetScript("OnReceiveDrag", fromCursor)
+  item:HookScript("OnMouseDown", fromCursor)
+  item:SetScript("OnEnterPressed", function(s) price:SetFocus() end)
+  item:HookScript("OnTextChanged", function(s, user) if user then s.link = nil end end)
   local addBtn = W.Button(add, "Add", "primary", function()
     local id = tonumber((item.link or item:GetText()):match("item:(%d+)") or item:GetText():match("^%s*(%d+)%s*$"))
     local max = S.ParseMoney(price:GetText())
@@ -236,12 +250,20 @@ function E.Init()
   R:Listen("SNIPER_CHANGED", function() E.Refresh() end)
   R:On("AUCTION_HOUSE_SHOW", function() E.BuildPanel(); E.Refresh() end)
   C_Timer.NewTicker(1, function() if E.panel and E.panel:IsVisible() then E.Refresh() end end)
-  -- Shift-click an item into the snipe list box
-  hooksecurefunc("ChatEdit_InsertLink", function(link)
+  -- Shift-click an item into the snipe list box. Forever's client names the
+  -- "insert a link" function differently from older ones, so hook whichever
+  -- exist, plus the general modified-click handler.
+  local function take(link)
     local b = E.itemBox
     if b and b:HasFocus() and type(link) == "string" and link:find("item:") then
       b.link = link
       b:SetText(link)
+      return true
     end
-  end)
+  end
+  if type(ChatEdit_InsertLink) == "function" then hooksecurefunc("ChatEdit_InsertLink", take) end
+  if ChatFrameUtil and type(ChatFrameUtil.InsertLink) == "function" then hooksecurefunc(ChatFrameUtil, "InsertLink", take) end
+  if type(HandleModifiedItemClick) == "function" then
+    hooksecurefunc("HandleModifiedItemClick", function(link) if IsModifiedClick("CHATLINK") then take(link) end end)
+  end
 end
