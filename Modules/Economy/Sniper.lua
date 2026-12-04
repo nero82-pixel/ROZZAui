@@ -276,7 +276,7 @@ end
 
 function S.Lookup(f)
   if not S.watching then return end
-  f.state = "looking"
+  f.state, f.since = "looking", GetTime()
   S.Send("search", function() AH.SendSearchQuery(f.itemKey, SortsByPrice(), true) end)
 end
 
@@ -339,11 +339,11 @@ function S.Buy(f)
   if f.state ~= "ready" then return end
   if S.IsCommodity(f) then
     S.pending = f
-    f.state = "quoting"
+    f.state, f.since = "quoting", GetTime()
     AH.StartCommoditiesPurchase(f.itemID, f.qty)
   else
     S.pending = f
-    f.state = "buying"
+    f.state, f.since = "buying", GetTime()
     AH.PlaceBid(f.auctionID, f.buyout)
   end
   R:Fire("SNIPER_CHANGED")
@@ -351,7 +351,7 @@ end
 
 function S.Confirm(f)
   if f.state ~= "quoted" then return end
-  f.state = "buying"
+  f.state, f.since = "buying", GetTime()
   AH.ConfirmCommoditiesPurchase(f.itemID, f.qty)
   R:Fire("SNIPER_CHANGED")
 end
@@ -376,7 +376,7 @@ function S.OnQuote(unit, total)
     S.Drop(f.key)
     return
   end
-  f.state = "quoted"
+  f.state, f.since = "quoted", GetTime()
   R:Fire("SNIPER_CHANGED")
 end
 
@@ -393,6 +393,52 @@ function S.Bought(ok)
     S.Drop(f.key)
   end
   R:Fire("SNIPER_CHANGED")
+end
+
+---------------------------------------------------------------------------
+-- Failsafes: nothing waits forever
+---------------------------------------------------------------------------
+local LIMITS = { looking = 10, quoting = 8, quoted = 30, buying = 10 }
+
+function S.Watchdog()
+  local now = GetTime()
+  for _, f in pairs(S.finds) do
+    local limit = LIMITS[f.state]
+    if limit and f.since and now - f.since > limit then
+      local name = P.Name(f.itemID)
+      if f.state == "looking" then
+        S.Drop(f.key) -- listings never came back: likely gone
+      elseif f.state == "quoting" then
+        if AH.CancelCommoditiesPurchase then pcall(AH.CancelCommoditiesPurchase) end
+        R:Print("sniper: no price came back for " .. name .. " (probably sold). Skipped.")
+        if S.pending == f then S.pending = nil end
+        S.Drop(f.key)
+      elseif f.state == "quoted" then
+        -- the server only holds a quoted price for a short while
+        if AH.CancelCommoditiesPurchase then pcall(AH.CancelCommoditiesPurchase) end
+        R:Print("sniper: the price for " .. name .. " ran out before you confirmed. Click Buy again if it's still there.")
+        if S.pending == f then S.pending = nil end
+        S.Drop(f.key)
+      elseif f.state == "buying" then
+        R:Print("sniper: no answer buying " .. name .. ". It may or may not have gone through: check your bags and mail.")
+        if S.pending == f then S.pending = nil end
+        S.Drop(f.key)
+      end
+    end
+  end
+end
+
+-- The auction house said no (sold already, not enough money, etc.)
+function S.OnError(err)
+  local f = S.pending
+  if not f then return end
+  S.pending = nil
+  local why = type(err) == "string" and not IsSecret(err) and err or "the auction house refused"
+  if why:find("database") or why:find("not found") or why:find("item not") then why = "someone bought it first" end
+  if why:find("money") then why = "not enough gold" end
+  R:Print("sniper: couldn't buy " .. P.Name(f.itemID) .. " (" .. why .. ").")
+  if AH.CancelCommoditiesPurchase and (f.state == "quoting" or f.state == "quoted") then pcall(AH.CancelCommoditiesPurchase) end
+  S.Drop(f.key)
 end
 
 ---------------------------------------------------------------------------
@@ -462,6 +508,15 @@ function S.Init()
   R:On("COMMODITY_PURCHASE_FAILED", function() S.Bought(false) end)
   R:On("AUCTION_HOUSE_PURCHASE_COMPLETED", function() S.Bought(true) end)
   R:On("AUCTION_HOUSE_THROTTLED_SYSTEM_READY", S.Pump)
+  R:On("AUCTION_HOUSE_SHOW_ERROR", function(code)
+    local msg = code
+    if type(code) == "number" and Enum and Enum.AuctionHouseError then
+      for name, v in pairs(Enum.AuctionHouseError) do if v == code then msg = name:gsub("(%l)(%u)", "%1 %2"):lower() end end
+    end
+    S.OnError(msg)
+  end)
+  R:On("AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION", function() end)
+  C_Timer.NewTicker(1, function() if S.open then S.Watchdog() end end)
   R:On("AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED", function()
     busyUntil = GetTime() + 5 -- the server dropped one: back off
     if R.db.debug then R:Print("sniper: the auction house dropped a request; slowing down.") end
