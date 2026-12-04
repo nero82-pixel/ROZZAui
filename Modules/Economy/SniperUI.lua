@@ -12,7 +12,7 @@ local TAG = { list = { "gold", "Snipe list" }, vendor = { "vendor", "Vendor" }, 
 ---------------------------------------------------------------------------
 -- Panel beside the auction house
 ---------------------------------------------------------------------------
-local ROWS, ROW_H, WIDTH = 8, 58, 420
+local ROWS, ROW_H, WIDTH = 8, 58, 540
 
 function E.BuildPanel()
   if E.panel or not AuctionHouseFrame then return end
@@ -34,8 +34,11 @@ function E.BuildPanel()
     r.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
     r.buy = W.Button(r, "Buy", "primary", function() if r.find then E.OnBuy(r.find) end end, 92)
     r.buy:SetHeight(30); r.buy:SetPoint("RIGHT", -8, 0)
-    r.profit = W.Text(r, "", 14, "gain", "bold", "RIGHT"); r.profit:SetPoint("RIGHT", r.buy, "LEFT", -10, 7)
-    r.profitNote = W.Text(r, "", 10, "muted", "regular", "RIGHT"); r.profitNote:SetPoint("TOPRIGHT", r.profit, "BOTTOMRIGHT", 0, -2)
+    -- fixed-width profit column, so the details on the left never run under it
+    r.profit = W.Text(r, "", 14, "gain", "bold", "RIGHT"); r.profit:SetWidth(110)
+    r.profit:SetPoint("RIGHT", r.buy, "LEFT", -10, 7)
+    r.profitNote = W.Text(r, "", 10, "muted", "regular", "RIGHT"); r.profitNote:SetWidth(110)
+    r.profitNote:SetPoint("TOPRIGHT", r.profit, "BOTTOMRIGHT", 0, -2)
     r.name = W.Text(r, "", 13, "text", "bold"); r.name:SetPoint("TOPLEFT", r.icon, "TOPRIGHT", 10, -2)
     r.name:SetPoint("RIGHT", r.profit, "LEFT", -10, 0); r.name:SetWordWrap(false)
     r.info = W.Text(r, "", 11, "muted"); r.info:SetPoint("BOTTOMLEFT", r.icon, "BOTTOMRIGHT", 10, 2)
@@ -101,7 +104,7 @@ function E.Refresh()
         -- how far under your price (each)
         local under = (find.worth or 0) - math.floor(each + 0.5)
         r.profit:SetText(under > 0 and T.Money(under) or "")
-        r.profitNote:SetText(under > 0 and (n > 1 and "under, each" or "under your price") or "at your price")
+        r.profitNote:SetText(under > 0 and (n > 1 and "under, each" or "under your max") or "at your max")
       else
         local total = (find.profit or 0) * n
         r.profit:SetText(total > 0 and ("+" .. T.Money(math.floor(total))) or "")
