@@ -90,10 +90,23 @@ function E.Refresh()
       local priceText = n > 1 and (n .. " \195\151 " .. T.Money(math.floor(each + 0.5)) .. " = " .. T.Money(find.cost or each * n))
         or T.Money(find.buyout or find.price)
       if find.state == "quoted" and find.quote then priceText = T.Hex("text", "Total ") .. T.Money(find.quote) end
+      if find.reason == "list" then
+        priceText = priceText .. T.Hex("muted", "  \194\183  your max ") .. T.Money(find.worth or 0)
+      end
+      if find.avail and find.avail > 1 then
+        priceText = priceText .. T.Hex("muted", "  \194\183  " .. find.avail .. " at this price")
+      end
       r.info:SetText(T.Hex(tag[1], tag[2]) .. "   " .. priceText)
-      local total = (find.profit or 0) * n
-      r.profit:SetText(total > 0 and ("+" .. T.Money(math.floor(total))) or "")
-      r.profitNote:SetText(total > 0 and "profit" or "")
+      if find.reason == "list" then
+        -- how far under your price (each)
+        local under = (find.worth or 0) - math.floor(each + 0.5)
+        r.profit:SetText(under > 0 and T.Money(under) or "")
+        r.profitNote:SetText(under > 0 and (n > 1 and "under, each" or "under your price") or "at your price")
+      else
+        local total = (find.profit or 0) * n
+        r.profit:SetText(total > 0 and ("+" .. T.Money(math.floor(total))) or "")
+        r.profitNote:SetText(total > 0 and "profit" or "")
+      end
       local st = find.state
       if st == "ready" then r.buy:SetLabel("Buy"); r.buy:Enable()
       elseif st == "quoted" then r.buy:SetLabel("Confirm"); r.buy:Enable()

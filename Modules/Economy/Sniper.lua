@@ -362,6 +362,13 @@ function S.OnItemResults(itemKey)
         end
       end
       if best then
+        -- how many auctions sit at that same lowest buyout (grouped ones count each)
+        local avail = 0
+        for i = 1, (AH.GetNumItemSearchResults(f.itemKey) or 0) do
+          local r = AH.GetItemSearchResultInfo(f.itemKey, i)
+          if r and r.buyoutAmount == best.buyoutAmount and not r.containsOwnerItem then avail = avail + math.max(r.quantity or 1, 1) end
+        end
+        f.avail = avail
         f.auctionID, f.buyout, f.qty, f.cost, f.state = best.auctionID, best.buyoutAmount, 1, best.buyoutAmount, "ready"
         f.price = best.buyoutAmount
         f.profit = f.worth - best.buyoutAmount
