@@ -308,10 +308,16 @@ function S.IsCommodity(f)
   return f.commodity
 end
 
-function S.Lookup(f)
-  if not S.watching then return end
+function S.Lookup(f, now)
+  if not (S.watching or (now and S.open)) then return end
   f.state, f.since = "looking", GetTime()
-  S.Send("search", function() AH.SendSearchQuery(f.itemKey, SortsByPrice(), true) end)
+  local job = function() AH.SendSearchQuery(f.itemKey, SortsByPrice(), true) end
+  if now then
+    table.insert(S.queue, 1, { kind = "search", fn = job }) -- straight after a buy: ahead of the rest
+    S.Pump()
+  else
+    S.Send("search", job)
+  end
 end
 
 -- The most to pay per unit for this find: the same rules as finding it
@@ -434,9 +440,22 @@ function S.Bought(ok)
   if not f then return end
   if ok then
     S.Tag(f)
-    f.state = "bought"
     R:Print("sniper: bought " .. (f.qty or 1) .. "\195\151 " .. P.Name(f.itemID) .. " for " .. R.T.Money(f.quote or f.buyout or 0) .. ".")
-    C_Timer.After(3, function() S.Drop(f.key) end)
+    -- snipe list with a quantity: count down what's still wanted
+    if f.reason == "list" and db().snipeListQty and db().snipeListQty[f.itemID] then
+      local left = db().snipeListQty[f.itemID] - (f.qty or 1)
+      if left <= 0 then
+        S.RemoveFromList(f.itemID)
+        R:Print("sniper: got all the " .. P.Name(f.itemID) .. " you wanted; taken off your snipe list.")
+        S.Drop(f.key)
+        return
+      end
+      db().snipeListQty[f.itemID] = left
+    end
+    -- keep buying from the same pool: look again right away
+    f.quote, f.auctionID, f.buyout = nil, nil, nil
+    if f.avail and f.avail > 0 then f.avail = f.avail - 1 end
+    S.Lookup(f, true)
   else
     R:Print("sniper: couldn't buy " .. P.Name(f.itemID) .. " (someone may have beaten you to it).")
     S.Drop(f.key)
