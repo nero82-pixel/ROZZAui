@@ -314,11 +314,14 @@ function S.Lookup(f)
   S.Send("search", function() AH.SendSearchQuery(f.itemKey, SortsByPrice(), true) end)
 end
 
--- The most to pay per unit for this find
+-- The most to pay per unit for this find: the same rules as finding it
+-- (minimum profit and minimum return %), so the buy step never pays more
+-- than the find was worth.
 local function Limit(f)
   if f.reason == "list" then return f.worth end
-  if f.reason == "vendor" then return f.worth - (db().snipeVendorMin or 10) end
-  return f.worth - (db().snipeDEMin or 100)
+  local min = f.reason == "vendor" and (db().snipeVendorMin or 10) or (db().snipeDEMin or 100)
+  local pct = (db().snipeMinPct or 0) / 100
+  return math.min(f.worth - min, f.worth / (1 + pct))
 end
 
 function S.OnCommodityResults(itemID)
@@ -343,21 +346,25 @@ function S.OnCommodityResults(itemID)
   R:Fire("SNIPER_CHANGED")
 end
 
+-- Gear and other items that don't stack: one click buys one auction at its
+-- full buyout. (The auction house groups identical auctions, and their
+-- "quantity" is how many there are, not a stack: don't divide by it.)
 function S.OnItemResults(itemKey)
   for _, f in pairs(S.finds) do
     if f.state == "looking" and f.itemKey.itemID == (itemKey and itemKey.itemID) then
-      local limit, best
-      limit = Limit(f)
+      local limit, budget, best = Limit(f), S.Budget(), nil
       for i = 1, (AH.GetNumItemSearchResults(f.itemKey) or 0) do
         local r = AH.GetItemSearchResultInfo(f.itemKey, i)
-        local each = r and r.buyoutAmount and (r.buyoutAmount / math.max(r.quantity or 1, 1))
-        if each and each <= limit and r.buyoutAmount <= S.Budget() and not r.containsOwnerItem
-           and (not best or r.buyoutAmount < best.buyoutAmount) then
+        local cost = r and r.buyoutAmount
+        if cost and cost <= limit and cost <= budget and not r.containsOwnerItem
+           and (not best or cost < best.buyoutAmount) then
           best = r
         end
       end
       if best then
-        f.auctionID, f.buyout, f.qty, f.state = best.auctionID, best.buyoutAmount, best.quantity or 1, "ready"
+        f.auctionID, f.buyout, f.qty, f.cost, f.state = best.auctionID, best.buyoutAmount, 1, best.buyoutAmount, "ready"
+        f.price = best.buyoutAmount
+        f.profit = f.worth - best.buyoutAmount
       else
         S.Drop(f.key)
       end
