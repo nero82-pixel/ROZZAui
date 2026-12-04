@@ -12,7 +12,7 @@ local TAG = { list = { "gold", "Snipe list" }, vendor = { "vendor", "Vendor" }, 
 ---------------------------------------------------------------------------
 -- Panel beside the auction house
 ---------------------------------------------------------------------------
-local ROWS, ROW_H, WIDTH = 8, 58, 540
+local ROWS, ROW_H, WIDTH = 7, 76, 540
 
 function E.BuildPanel()
   if E.panel or not AuctionHouseFrame then return end
@@ -39,10 +39,12 @@ function E.BuildPanel()
     r.profit:SetPoint("RIGHT", r.buy, "LEFT", -10, 7)
     r.profitNote = W.Text(r, "", 10, "muted", "regular", "RIGHT"); r.profitNote:SetWidth(110)
     r.profitNote:SetPoint("TOPRIGHT", r.profit, "BOTTOMRIGHT", 0, -2)
-    r.name = W.Text(r, "", 13, "text", "bold"); r.name:SetPoint("TOPLEFT", r.icon, "TOPRIGHT", 10, -2)
+    r.name = W.Text(r, "", 13, "text", "bold"); r.name:SetPoint("TOPLEFT", 54, -9)
     r.name:SetPoint("RIGHT", r.profit, "LEFT", -10, 0); r.name:SetWordWrap(false)
-    r.info = W.Text(r, "", 11, "muted"); r.info:SetPoint("BOTTOMLEFT", r.icon, "BOTTOMRIGHT", 10, 2)
-    r.info:SetPoint("RIGHT", r.profit, "LEFT", -10, 0); r.info:SetWordWrap(false)
+    r.info = W.Text(r, "", 11, "muted"); r.info:SetPoint("TOPLEFT", r.name, "BOTTOMLEFT", 0, -4)
+    r.info:SetPoint("RIGHT", r.profit, "LEFT", -10, 0); r.info:SetWordWrap(true)
+    r.info:SetJustifyV("TOP")
+    if r.info.SetMaxLines then r.info:SetMaxLines(3) end
     r:SetScript("OnEnter", function(self)
       if not self.find then return end
       GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
@@ -93,13 +95,13 @@ function E.Refresh()
       local priceText = n > 1 and (n .. " \195\151 " .. T.Money(math.floor(each + 0.5)) .. " = " .. T.Money(find.cost or each * n))
         or T.Money(find.buyout or find.price)
       if find.state == "quoted" and find.quote then priceText = T.Hex("text", "Total ") .. T.Money(find.quote) end
-      if find.reason == "list" then
-        priceText = priceText .. T.Hex("muted", "  \194\183  your max ") .. T.Money(find.worth or 0)
-      end
-      if find.avail and find.avail > 1 then
-        priceText = priceText .. T.Hex("muted", "  \194\183  " .. find.avail .. " at this price")
-      end
-      r.info:SetText(T.Hex(tag[1], tag[2]) .. "   " .. priceText)
+      local extras = {}
+      if find.reason == "list" then table.insert(extras, T.Hex("muted", "your max ") .. T.Money(find.worth or 0)) end
+      if find.reason == "vendor" and find.worth then table.insert(extras, T.Hex("muted", "vendor pays ") .. T.Money(find.worth)) end
+      if find.reason == "de" and find.worth then table.insert(extras, T.Hex("muted", "disenchant ~") .. T.Money(math.floor(find.worth))) end
+      if find.avail and find.avail > 1 then table.insert(extras, T.Hex("muted", find.avail .. " at this price")) end
+      r.info:SetText(T.Hex(tag[1], tag[2]) .. "   " .. priceText
+        .. (#extras > 0 and ("\n" .. table.concat(extras, T.Hex("muted", "  \194\183  "))) or ""))
       if find.reason == "list" then
         -- how far under your price (each)
         local under = (find.worth or 0) - math.floor(each + 0.5)
