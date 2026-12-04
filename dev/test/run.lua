@@ -1,0 +1,1224 @@
+-- Load ROZZAui in toc order against the mock and exercise it.
+ROZZAuiDB = { debug = true, modules = { bags = { chars = { [""] = { Me = { bagCounts = { [50] = 1 } }, Oldalt = { class = "MAGE", bagCounts = { [50] = 4 } } } } } } }
+local root = ROOT
+local ns = {}
+local toc = io.open(root .. "/ROZZAui.toc"):read("a")
+for line in toc:gmatch("[^\r\n]+") do
+  if not line:match("^#") and line:match("%.lua$") then
+    local path = root .. "/" .. line:gsub("\\", "/")
+    local chunk, err = loadfile(path)
+    if not chunk then error("LOAD " .. err) end
+    local ok, e = pcall(chunk, "ROZZAui", ns)
+    if not ok then error("RUN " .. path .. ": " .. tostring(e)) end
+  end
+end
+local R = ns
+
+local function step(name, fn)
+  local ok, err = pcall(fn)
+  print((ok and "ok   " or "FAIL ") .. name .. (ok and "" or (": " .. tostring(err))))
+end
+
+step("ADDON_LOADED", function() FIRE("ADDON_LOADED", "ROZZAui") end)
+step("PLAYER_LOGIN", function() FIRE("PLAYER_LOGIN"); FLUSH() end)
+step("strip tick", function() TICKER() end)
+step("merchant scan", function() FIRE("MERCHANT_SHOW") end)
+print("  learned Hot Spices buy:", R.modules.economy.db.buy[2692])
+
+-- professions window
+ProfessionsFrame = NEWOBJ("Frame")
+ProfessionsFrame.CraftingPage = NEWOBJ("Frame")
+local form = NEWOBJ("Frame")
+form.Init = function() end
+form.GetRecipeInfo = function() return { recipeID = SELECTED or 1 } end
+ProfessionsFrame.CraftingPage.SchematicForm = form
+step("Blizzard_Professions load", function() FIRE("ADDON_LOADED", "Blizzard_Professions") end)
+LOG = {}
+step("TRADE_SKILL_SHOW", function() FIRE("TRADE_SKILL_SHOW"); FLUSH() end)
+print("  craft panel shown:", R.CraftPanel.frame and R.CraftPanel.frame:IsShown(), "height", R.CraftPanel.frame and R.CraftPanel.frame:GetHeight())
+for _, l in ipairs(LOG) do print("   ", (l:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))) end
+print("  recipes cached:", R.char.recipes and R.char.recipes.Cooking and "yes" or "no")
+
+LOG = {}
+step("select recipe 2", function() SELECTED = 2; form.Init(); FLUSH() end)
+step("toggle own", function() R.CraftPanel.own.__scripts.OnClick(); end)
+
+LOG = {}
+step("tooltip stack", function() TIP_FN(GameTooltip, { id = 2692 }) end)
+for _, l in ipairs(LOG) do print("   ", (l:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))) end
+SHIFT = true
+LOG = {}
+step("tooltip shift", function() TIP_FN(GameTooltip, { id = 10 }) end)
+for _, l in ipairs(LOG) do print("   ", (l:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))) end
+SHIFT = false
+
+LOG = {}
+step("hub open economy", function() SlashCmdList.ROZZAUI(""); FLUSH() end)
+step("economy tab 2", function() R.Hub.pages.economy.bar:Select(2) end)
+step("economy tab 3", function() R.Hub.pages.economy.bar:Select(3) end)
+step("economy tab 1", function() R.Hub.pages.economy.bar:Select(1) end)
+local list = R.Hub.pages.economy.tabs[1].list
+list.__h = 340; list:Refresh()
+print("  craft profit rows:", #list.items)
+for _, it in ipairs(list.items) do print("   ", it.name, "mats", it.e.matsCost, "vendor", it.e.vendorGain, "ah", it.e.ahGain, "best", it.e.best) end
+step("hub settings", function() SlashCmdList.ROZZAUI("settings") end)
+step("toggle module", function() R:SetEnabled("infostrip", false) end)
+step("appearance", function() R.db.ui.scale = 1.1; R:ApplyAppearance() end)
+step("combat", function() FIRE("PLAYER_REGEN_DISABLED"); FIRE("PLAYER_REGEN_ENABLED") end)
+step("dock hover", function() R.Dock.buttons[1].__scripts.OnEnter(R.Dock.buttons[1]); R.Dock.buttons[1].__scripts.OnLeave(R.Dock.buttons[1]) end)
+step("dock click", function() R.Dock.buttons[1].__scripts.OnClick(R.Dock.buttons[1], "LeftButton") end)
+step("strip slots", function() for _, c in ipairs(R.Strip.cells) do if c.__scripts.OnEnter then c.__scripts.OnEnter(c) end end end)
+step("rcut", function() SlashCmdList.ROZZAECON() end)
+step("modifier", function() FIRE("MODIFIER_STATE_CHANGED", "LSHIFT", 1) end)
+step("item info", function() FIRE("GET_ITEM_INFO_RECEIVED", 10); FLUSH() end)
+print("strip texts:")
+for _, c in ipairs(R.Strip.cells) do print("   ", (c.text.__text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))) end
+
+-- resolutions / header fit
+local function needW(win)
+  local who = win.who:GetWidth()
+  return 40 + who
+end
+for _, res in ipairs({ {1920,1080}, {1366,768}, {1024,768}, {800,600} }) do
+  UIParent.__w, UIParent.__h = res[1], res[2]
+  local fs = R:FitScale(860, 660)
+  local fits = 860 * fs <= res[1] and 660 * fs <= res[2]
+  print(string.format("  %dx%d hub scale %.2f fits=%s", res[1], res[2], fs, tostring(fits)))
+  if not fits then table.insert(ERRORS, "hub does not fit " .. res[1] .. "x" .. res[2]) end
+end
+UIParent.__w, UIParent.__h = 1920, 1080
+for _, cols in ipairs({ 4, 6, 8, 10 }) do
+  for _, nm in ipairs({ "Nero Wildleaves", "Theodore Thunderhoof-Longname" }) do
+    step("header cols=" .. cols .. " " .. nm, function()
+      R.modules.bags.db.columns = cols
+      R.Bags:Close(); R.Bags:Open(); R.Bags.who.text:SetText(nm); R.Bags:Refresh()
+      local f = R.Bags.frame
+      local need = 40 + R.Bags.who:GetWidth() + 10 + R.Bags.bagsChip:GetWidth() + R.Bags.bankChip:GetWidth() + R.Bags.mailChip:GetWidth() + 8 + 6+26+2+26+2+26+14
+      if f:GetWidth() < need - 0.5 then error(string.format("width %d < need %d", f:GetWidth(), need)) end
+    end)
+  end
+end
+R.modules.bags.db.columns = 10
+
+print("---- GOLDWRIGHT ----")
+ITEMS[60] = { "Woven Bracers", 40, 1, 2, 18, 4 }   -- green armor ilvl 18
+ITEMS[10940] = { "Strange Dust", 0, 20, 1 }
+ITEMS[10939] = { "Greater Magic Essence", 0, 20, 2 }
+ITEMS[10978] = { "Small Glimmering Shard", 0, 20, 3 }
+GWDATA = { [10] = { mv = 70, min = 50, units = 140, boughtPerDay = 32 }, [20] = { mv = 300, min = 280, units = 8 },
+  [10940] = { mv = 25, min = 20, units = 900 }, [10939] = { mv = 400, min = 380, units = 40 }, [10978] = { mv = 900, min = 850, units = 12 } }
+Goldwright = { house = { side = "A" }, pack = { snapshotAt = time() - 7200, items = {} } }
+for id in pairs(GWDATA) do Goldwright.pack.items[id] = "x" end
+function Goldwright.House() return Goldwright.house end
+function Goldwright.ItemData(id) local d = GWDATA[id]; return d and { A = d } end
+local P, E = R.Prices, R.modules.economy.db
+E.priceSource = "goldwright"
+step("source", function() assert(P.Source() == "goldwright", P.Source()) end)
+print("  source:", P.SourceName(), P.ScanAgeText())
+local m, at, tot = P.AHMin(10); print("  ahmin tangy:", m, at, tot)
+step("gw tooltip tangy", function()
+  LOG = {}; GameTooltip.__lines = nil
+  TIP_FN(GameTooltip, { id = 10 })
+end)
+for _, l in ipairs(LOG) do if l:find("TIP") then print("   ", (l:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|T[^|]*|t", "[i]"))) end end
+step("gw tooltip bracers (disenchant)", function()
+  LOG = {}
+  TIP_FN(GameTooltip, { id = 60, hyperlink = "|Hitem:60|h" })
+end)
+for _, l in ipairs(LOG) do if l:find("TIP") then print("   ", (l:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|T[^|]*|t", "[i]"))) end end
+E.flagMin = 1
+step("gw deals", function()
+  local list, err = R.Deals.ScanAll(); print("  deals:", list and #list, err)
+  for _, d in ipairs(list or {}) do print("   ", d.name, d.route, d.buy, d.profit, d.count, d.countIsTotal) end
+end)
+step("gw options page", function() R.Hub.pages.economy = nil; R.Hub:Open("economy"); local pg = R.Hub.pages.economy; pg.bar:Select(6) end)
+step("fallback when missing", function()
+  local g = Goldwright; Goldwright = nil
+  assert(P.Source() == "auctioneer", tostring(P.Source()))
+  Goldwright = g
+end)
+
+print("---- CRAFT + DISENCHANT ----")
+E.priceSource = "goldwright"
+RECIPES[3] = { name = "Woven Bracers", out = 60, mats = { { 50, 3 } } }
+GWDATA[50] = { mv = 8, min = 6, units = 500 }
+step("evaluate DE route", function()
+  local e = R.Recipes.Evaluate({ o = 60, a = 1, b = 1, m = { { 50, 3 } } })
+  print("  mats", e.matsCost, "vendor", e.vendorGain, "ah", e.ahGain, "de", e.deEach, e.deOut, e.deGain, "best", e.best, e.bestGain)
+  assert(e.best == "de")
+end)
+step("craft panel DE card", function()
+  R.CraftPanel:Show(3, ProfessionsFrame)
+  local cp = R.CraftPanel
+  print("  dCard shown", cp.dCard:IsShown(), "best tag", cp.dCard.best:IsShown(), "height", cp.frame:GetHeight())
+  for _, l in ipairs(cp.lines) do if l:IsShown() then print("   ", (l.left:GetText():gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")), (l.right:GetText():gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))) end end
+  R.CraftPanel:Show(1, ProfessionsFrame)
+  print("  clams dCard shown", cp.dCard:IsShown())
+end)
+step("craft profit tab with DE", function()
+  local store = R.Recipes.Store(); store.Tailoring = { [3] = { n = "Woven Bracers", o = 60, a = 1, b = 1, m = { { 50, 3 } } } }
+  R.modules.economy.db.profession = "Tailoring"
+  R.Hub.pages.economy = nil; R.Hub:Open("economy"); R.Hub.pages.economy.bar:Select(1)
+end)
+step("auctioneer DE route", function()
+  E.priceSource = "auctioneer"
+  local e = R.Recipes.Evaluate({ o = 60, a = 1, b = 1, m = { { 50, 3 } } })
+  print("  auctioneer de", e.deEach, e.deGain)
+end)
+
+step("DE mat price switch", function()
+  E.priceSource = "goldwright"
+  local D = R.Disenchant
+  local m = D.MatPrice(10940); E.deMatPrice = "lowest"; local l = D.MatPrice(10940); E.deMatPrice = "market"
+  print("  strange dust market", m, "lowest", l)
+  assert(m == 25 and l == 20)
+  E.priceSource = "auctioneer"
+end)
+
+print("---- SHOPPING ----")
+E.priceSource = "goldwright"
+ITEMS[70] = { "Bolt of Linen Cloth", 40, 10 }
+ITEMS[71] = { "Coarse Thread", 3, 20 }
+ITEMS[72] = { "Light Leather", 15, 20 }
+ITEMS[73] = { "Light Leather Bracers", 30, 1, 2, 14, 4 }
+GWDATA[50] = { mv = 8, min = 6, units = 500 }   -- linen
+GWDATA[72] = { mv = 30, min = 25, units = 60 }  -- light leather
+E.buy = E.buy or {}; E.buy[71] = 10             -- thread from a vendor
+local all = R.Recipes.All()
+all["Nero Wildleaves"] = { Tailoring = {
+  [101] = { n = "Bolt of Linen Cloth", o = 70, a = 1, b = 1, m = { { 50, 2 } } },
+  [102] = { n = "Woven Bracers", o = 60, a = 1, b = 1, m = { { 70, 3 }, { 71, 1 } } } } }
+all["Rozza Manabuns"] = { Leatherworking = {
+  [201] = { n = "Light Leather Bracers", o = 73, a = 1, b = 1, m = { { 72, 4 }, { 71, 2 } } } } }
+ITEMS[10938] = { "Lesser Magic Essence", 0, 20, 2 }
+CLASS[70] = { 7, 5, "" }; CLASS[71] = { 7, 5, "" }; CLASS[72] = { 7, 6, "" }
+CLASS[60] = { 4, 1, "INVTYPE_WRIST" }; CLASS[73] = { 4, 2, "INVTYPE_WRIST" }
+GWDATA[10938] = { mv = 120, min = 100, units = 30 }
+local savedMe = all["Me Darklotus"]; all["Me Darklotus"] = nil
+local list
+step("build list", function() list = R.Shopping.Build(true) end)
+for _, e in ipairs(list or {}) do
+  for _, o in ipairs(e.others) do print("      other", P.Name(o.id), o.qty, o.each) end
+  print("  ", P.Name(e.id), "max", string.format("%.1f", e.max), "ah", e.ah, "room", e.room and string.format("%.1f", e.room), "via", e.via.name, e.via.char, "qty", e.qty, "steps", #e.steps)
+end
+step("shopping tab", function() R.Hub.pages.economy = nil; R.Hub:Open("economy"); R.Hub.pages.economy.bar:Select(3) end)
+step("row tooltip", function()
+  local pg = R.Hub.pages.economy; local t = pg.tabs[3]
+  LOG = {}
+end)
+step("linen tooltip", function() LOG = {}; TIP_FN(GameTooltip, { id = 50 }) end)
+for _, l in ipairs(LOG) do if l:find("Disenchant buy") or l:find("craft Woven") then print("   ", (l:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))) end end
+all["Nero Wildleaves"] = nil; all["Rozza Manabuns"] = nil; all["Me Darklotus"] = savedMe
+E.priceSource = "auctioneer"
+E.flagMin = 10
+E.priceSource = "auctioneer"
+step("back to auctioneer", function() assert(P.Source() == "auctioneer") end)
+
+print("---- GOLD LEDGER ----")
+local GL = R.GoldLedger
+MONEY = 100000; GL.Reset()
+step("ah spend", function()
+  FIRE("AUCTION_HOUSE_SHOW"); MONEY = 90000; FIRE("PLAYER_MONEY"); MONEY = 89700; FIRE("PLAYER_MONEY")
+  Enum.AuctionStatus = { Sold = 1 }
+  C_AuctionHouse = { GetNumOwnedAuctions = function() return 3 end,
+    GetOwnedAuctionInfo = function(i)
+      return ({ { status = 1, buyoutAmount = 10000, quantity = 20, itemKey = { itemID = 50 }, itemLink = "|Hitem:50|h[Linen Cloth]|h" },
+                { status = 1, buyoutAmount = 8000, quantity = 1, itemKey = { itemID = 60 }, itemLink = "|Hitem:60|h[Woven Bracers]|h" },
+                { status = 0, buyoutAmount = 999, quantity = 1, itemKey = { itemID = 60 } } })[i]
+    end,
+    GetItemKeyInfo = function(k) return { isCommodity = k.itemID == 50 } end }
+  FIRE("OWNED_AUCTIONS_UPDATED"); FIRE("AUCTION_HOUSE_CLOSED")
+end)
+local inc = GL.Incoming(); print("  incoming", inc.sold, inc.soldN, "spent ah", GL.Session().spent.ah)
+step("vendor spend", function() FIRE("MERCHANT_SHOW"); MONEY = 89000; FIRE("PLAYER_MONEY"); FIRE("MERCHANT_CLOSED") end)
+step("sale message", function() FIRE("CHAT_MSG_SYSTEM", "A buyer has been found for your auction of Linen Cloth.") end)
+print("  pending", GL.Incoming().pending)
+-- mailbox with the bracers sale arrived
+INBOX = { {} }
+function GetInboxHeaderInfo(i) return nil, nil, "Auction House", "Auction successful", 7600 end
+function GetInboxInvoiceInfo(i) return "seller", "Woven Bracers" end
+step("mail arrives", function() FIRE("MAIL_SHOW") end)
+inc = GL.Incoming(); print("  after mail: sold", inc.sold, inc.soldN, "mail", inc.mail, "total", inc.total)
+step("collect", function() MONEY = 89000 + 7600; FIRE("PLAYER_MONEY"); INBOX = {}; FIRE("MAIL_INBOX_UPDATE"); FIRE("MAIL_CLOSED") end)
+inc = GL.Incoming(); local ses = GL.Session()
+print("  after collect: mail", inc.mail, "total", inc.total, "earned ah", ses.earned.ah, "earned mail", ses.earned.mail)
+step("strip text + tooltip", function()
+  local slot = R.Strip.slots and R.Strip.slots.gold or nil
+  local def
+  for _, d in pairs(R.Strip.defs or R.Strip.slots or {}) do if d.order == 10 then def = d end end
+  def = def or slot
+  print("  text:", (def.text():gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")))
+  local lines = {}; def.tooltip(lines)
+  for _, l in ipairs(lines) do
+    if type(l) == "table" then print("   ", ((l[1] or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")), "|", ((l[2] or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")))
+    else print("   ", (l:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))) end
+  end
+end)
+step("reload keeps session", function() FIRE("PLAYER_ENTERING_WORLD", false, true); assert(GL.Session().spent.ah == 10300) end)
+step("login resets", function() FIRE("PLAYER_ENTERING_WORLD", true, false); assert(GL.SpentTotal() == 0) end)
+
+print("---- 0.7.7 ----")
+local SOm = R.modules.social
+step("varied thanks", function()
+  local seen = {}
+  for i = 1, 40 do R.char.lastThank = nil; R.char.thanked = {}; EMOTES = {}; SOm.db.thankEveryone = false
+    T0 = (T0 or 100000) + 100
+    FIRE("UNIT_AURA", "player", { isFullUpdate = false, addedAuras = { { isHelpful = true, auraInstanceID = 5, duration = 1800 } } })
+    for _, e in ipairs(EMOTES) do seen[(e:match("^(%u+)"))] = true end end
+  local k = {}; for e in pairs(seen) do table.insert(k, e) end; table.sort(k); print("  emotes used:", table.concat(k, ","))
+end)
+step("wand volume", function()
+  CVARS = CVARS or {}; CVARS.Sound_SFXVolume = "1"
+  GetCVar = function(k) return CVARS[k] end; SetCVar = function(k, v) CVARS[k] = v end
+  GetInventoryItemID = function(_, slot) return slot == 18 and 90 or nil end
+  CLASS[90] = { 2, 19, "INVTYPE_RANGEDRIGHT" }
+  R.modules.threat.db.wandVolume = 25
+  FIRE("START_AUTOREPEAT_SPELL"); print("  shooting:", CVARS.Sound_SFXVolume)
+  FIRE("STOP_AUTOREPEAT_SPELL"); print("  stopped:", CVARS.Sound_SFXVolume)
+  assert(CVARS.Sound_SFXVolume == "1")
+end)
+step("threat no tank word", function() R.modules.threat:Test() end)
+step("social + econ options pages", function() R.Hub.pages.social = nil; R.Hub:Open("social"); R.Hub.pages.economy = nil; R.Hub:Open("economy"); R.Hub.pages.economy.bar:Select(6) end)
+step("buy tab button", function()
+  Enum.BankType = { Character = 0 }
+  C_Bank.CanPurchaseBankTab = function() return true end
+  C_Bank.FetchNextPurchasableBankTabData = function() return { tabCost = 250000 } end
+  R.Bags.atBank = true; R.BankWin:Open(); R.BankWin:Refresh()
+  print("  buy shown:", R.BankWin.buyBtn:IsShown())
+end)
+
+print("---- BUFFS ----")
+local BU = R.modules.buffs
+step("buffs enabled", function() assert(BU and BU.btn, "no button") end)
+KNOWN[1459] = true; KNOWN[168] = true; KNOWN[7302] = true
+PAURAS = { ["Arcane Intellect"] = GetTime() + 1700 }
+step("next = armor (Ice > Frost)", function() local n = BU:Next(); print("  next:", n and n.spell, n and n.left); assert(n.spell == "Ice Armor") end)
+step("update sets button", function() BU:Update(); print("  type", BU.btn:GetAttribute("type"), "spell", BU.btn:GetAttribute("spell"), "label", BU.btn.label:GetText(), "alpha", BU.btn:GetAlpha()) end)
+step("wheel bound when on", function() BU.db.wheel = true; BU:Update(); print("  binds:", BINDS.MOUSEWHEELUP, BINDS.MOUSEWHEELDOWN); BU.db.wheel = false; BU:Update(); assert(not BINDS.MOUSEWHEELUP) end)
+PAURAS["Frost Armor"] = GetTime() + 1700
+step("all buffed -> hidden", function() BU:Update(); print("  type", BU.btn:GetAttribute("type"), "alpha", BU.btn:GetAlpha()); assert(BU.btn:GetAttribute("type") == nil) end)
+PAURAS["Arcane Intellect"] = GetTime() + 60
+step("int running low -> refresh", function() local n = BU:Next(); print("  next:", n and n.spell, n and math.floor(n.left)); assert(n.spell == "Arcane Intellect") end)
+step("proc glow", function() FIRE("SPELL_ACTIVATION_OVERLAY_GLOW_SHOW", 133); local c = BU.procFrame.icons[1]; print("  proc icon:", c and c:IsShown(), c and c.name:GetText())
+  FIRE("SPELL_ACTIVATION_OVERLAY_GLOW_HIDE", 133); print("  after hide:", c:IsShown()) end)
+step("page", function() R.Hub.pages.buffs = nil; R.Hub:Open("buffs") end)
+step("other class page", function() PCLASS = "PALADIN"; R.Hub.pages.buffs = nil; R.Hub:Open("buffs"); PCLASS = "MAGE" end)
+
+print("---- CONSUMABLES ----")
+ITEMS[80] = { "Smoked Desert Dumplings", 50, 20 }; CLASS[80] = { 0, 5, "" }; ITEMSPELL[80] = "Food"
+ITEMS[81] = { "Elixir of Fortitude", 30, 5 }; CLASS[81] = { 0, 2, "" }; ITEMSPELL[81] = "Elixir of Fortitude"
+ITEMS[82] = { "Dense Sharpening Stone", 10, 20 }; CLASS[82] = { 0, 6, "" }; ITEMSPELL[82] = "Sharpen Blade V"
+setbag = setbag
+INV[2] = { size = 8, [1] = { id = 80, count = 6, q = 1 }, [2] = { id = 81, count = 2, q = 1 }, [3] = { id = 82, count = 9, q = 1 } }
+PAURAS = { ["Arcane Intellect"] = GetTime() + 1700, ["Ice Armor"] = GetTime() + 1700 }
+step("bag consumables", function()
+  local l = BU:BagConsumables("food"); local t = {}
+  for _, e in ipairs(l) do table.insert(t, P.Name(e.id) .. "=" .. e.kind .. "x" .. e.count) end
+  print("  ", table.concat(t, ", "))
+end)
+BU.db.cons = { food = 80, elixir1 = 81, mh = 82 }
+step("wheel off for consumables", function() BU.db.wheel = true; BU:Update(); print("  wheel bind with food due:", BINDS.MOUSEWHEELUP); assert(not BINDS.MOUSEWHEELUP); BU.db.wheel = false end)
+step("next = food", function() local n = BU:Next(); print("  next:", n and n.spell, n and n.item); assert(n.item == 80); BU:Update(); print("  btn", BU.btn:GetAttribute("type"), BU.btn:GetAttribute("item"), BU.btn.sub:GetText()) end)
+PAURAS["Well Fed"] = GetTime() + 900
+step("next = elixir (count low)", function() BU:Update(); print("  btn", BU.btn:GetAttribute("item"), BU.btn.sub:GetText()) end)
+step("learn real buff", function()
+  BU:WatchUse(BU.btn.cur)
+  FIRE("UNIT_AURA", "player", { isFullUpdate = false, addedAuras = { { isHelpful = true, name = "Health II", duration = 3600 } } })
+  print("  learned:", BU.db.auraFor[81])
+  PAURAS["Health II"] = GetTime() + 3600
+end)
+step("next = weapon stone", function() BU:Update(); print("  btn", BU.btn:GetAttribute("item"), "slot", BU.btn:GetAttribute("target-slot")) end)
+step("instances only", function() BU.db.consInstances = true; BU:Update(); print("  type", BU.btn:GetAttribute("type")); BU.db.consInstances = false end)
+step("page with consumables", function() R.Hub.pages.buffs = nil; R.Hub:Open("buffs") end)
+step("picker", function() local anchor = UIParent; BU:Picker(anchor, BU.CONS[1], function(id) print("  picked", id) end); print("  picker rows", #BU:BagConsumables("food")) end)
+
+print("---- FINDER ----")
+local FI = R.modules.finder
+local function body() return (FI.body or ""):gsub("\n", " | ") end
+step("one name", function() FI:SetShown(true); FI.box:SetText("Nightbane"); FI.box:GetScript("OnEnterPressed")(FI.box)
+  print("  macro:", body()); print("  status:", FI.bar.status:GetText()) end)
+step("hand over", function() FI:HandOver(); ACTIONS[20] = { "macro", CURSOR_MACRO }; FI:ShowNext(); print("  status:", FI.bar.status:GetText()) end)
+step("press x2 same name", function() UseAction(20); print("  macro:", body()); UseAction(20); print("  macro:", body()) end)
+step("three names cycle", function() SlashCmdList.ROZZAUIFIND("Defias Bandit, Kobold Miner, Murloc")
+  for i = 1, 4 do print("  macro:", body()); UseAction(20) end end)
+step("page", function() R.Hub.pages.finder = nil; R.Hub:Open("finder") end)
+step("farm history row with gold", function()
+  local F = R.modules.farm
+  table.insert(F.db.history, 1, { started = time() - 3600, duration = 3600, zone = "Duskwood", money = 12345, vendor = 50000, best = 80000, items = 42, top = "Linen Cloth" })
+  R.Hub.pages.farm = nil; R.Hub:Open("farm"); R.Hub.pages.farm.bar:Select(2)
+end)
+step("battle shout not thanked", function()
+  local SOx = R.modules.social; R.char.lastThank = nil; R.char.thanked = {}; R.char.thankTimes = {}; SOx.db.thankEveryone = false
+  EMOTES = {}; T0 = (T0 or 100000) + 1000
+  FIRE("UNIT_AURA", "player", { isFullUpdate = false, addedAuras = { { isHelpful = true, auraInstanceID = 5, duration = 120, name = "Battle Shout" } } })
+  print("  emotes after Battle Shout:", #EMOTES); assert(#EMOTES == 0)
+  FIRE("UNIT_AURA", "player", { isFullUpdate = false, addedAuras = { { isHelpful = true, auraInstanceID = 5, duration = 1800, name = "Arcane Intellect" } } })
+  print("  emotes after Arcane Intellect:", #EMOTES)
+end)
+
+print("---- SNIPER ----")
+local Sx, E = R.Sniper, R.modules.economy.db
+E.priceSource = "goldwright"
+AuctionHouseFrame = CreateFrame("Frame", "AuctionHouseFrame", UIParent)
+local BROWSE = {
+  { itemKey = { itemID = 50, itemLevel = 1, itemSuffix = 0 }, minPrice = 2, totalQuantity = 40 },      -- linen: vendor 10 -> +8
+  { itemKey = { itemID = 60, itemLevel = 18, itemSuffix = 0 }, minPrice = 40, totalQuantity = 1 },     -- bracers: DE ~2s, vendor 40
+  { itemKey = { itemID = 72, itemLevel = 1, itemSuffix = 0 }, minPrice = 20, totalQuantity = 9 },      -- light leather: on list <= 22
+  { itemKey = { itemID = 81, itemLevel = 1, itemSuffix = 0 }, minPrice = 999, totalQuantity = 2 },     -- elixir: nothing
+}
+local SENT, BOUGHT = {}, {}
+local NEWAH = {
+  IsThrottledMessageSystemReady = function() return true end,
+  SendBrowseQuery = function(q) table.insert(SENT, "browse") ; C_Timer.After(0, function() FIRE("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED") end) end,
+  GetBrowseResults = function() return BROWSE end,
+  HasFullBrowseResults = function() return true end,
+  RequestMoreBrowseResults = function() end,
+  SendSearchQuery = function(k) table.insert(SENT, "search " .. k.itemID)
+    C_Timer.After(0, function()
+      if k.itemID == 60 then FIRE("ITEM_SEARCH_RESULTS_UPDATED", k) else FIRE("COMMODITY_SEARCH_RESULTS_UPDATED", k.itemID) end
+    end) end,
+  GetItemKeyInfo = function(k) return { isCommodity = k.itemID ~= 60 } end,
+  GetNumCommoditySearchResults = function(id) return 2 end,
+  GetCommoditySearchResultInfo = function(id, i)
+    if id == 50 then return ({ { unitPrice = 2, quantity = 15 }, { unitPrice = 9, quantity = 30 } })[i] end
+    if id == 72 then return ({ { unitPrice = 20, quantity = 5 }, { unitPrice = 30, quantity = 4 } })[i] end
+  end,
+  GetNumItemSearchResults = function() return 1 end,
+  GetItemSearchResultInfo = function(k, i) return { auctionID = 777, buyoutAmount = 40, quantity = 1 } end,
+  StartCommoditiesPurchase = function(id, q) table.insert(BOUGHT, "start " .. id .. "x" .. q); C_Timer.After(0, function() FIRE("COMMODITY_PRICE_UPDATED", 2, 2 * q) end) end,
+  ConfirmCommoditiesPurchase = function(id, q) table.insert(BOUGHT, "confirm " .. id .. "x" .. q); C_Timer.After(0, function() FIRE("COMMODITY_PURCHASE_SUCCEEDED") end) end,
+  PlaceBid = function(a, b) table.insert(BOUGHT, "bid " .. a .. " " .. b); C_Timer.After(0, function() FIRE("AUCTION_HOUSE_PURCHASE_COMPLETED", a) end) end,
+  CancelCommoditiesPurchase = function() end,
+}
+for k, v in pairs(NEWAH) do C_AuctionHouse[k] = v end
+local CLK = 200000
+local savedGT = GetTime
+GetTime = function() return CLK end
+local function flush() for i = 1, 8 do CLK = CLK + 1; FLUSH() end end
+step("sniper init (fresh AH api)", function() Sx.inited = false; Sx.Init(); R.SniperUI.BuildPanel() end)
+step("snipe list add + parse", function()
+  print("  parse:", Sx.ParseMoney("1g 50s"), Sx.ParseMoney("75c"), Sx.ParseMoney("2"), Sx.ParseMoney("1.5"))
+  Sx.AddToList(72, Sx.ParseMoney("22c"), nil)
+end)
+step("open AH + watch", function()
+  print("  AH same table:", C_AuctionHouse.SendBrowseQuery ~= nil, "open before", Sx.open)
+  FIRE("AUCTION_HOUSE_SHOW"); print("  open after show:", Sx.open, "watching", Sx.watching, "queue", #Sx.queue)
+  Sx.SetWatching(true); print("  queue", #Sx.queue, "inPass", Sx.inPass); flush() end)
+print("  sent:", table.concat(SENT, ", "))
+for _, f in ipairs(Sx.List()) do print("   find", P.Name(f.itemID), f.reason, "price", f.price, "profit", f.profit and math.floor(f.profit), "state", f.state, "qty", f.qty, "buyout", f.buyout) end
+step("panel refresh", function() R.SniperUI.Refresh(); for i, r in ipairs(R.SniperUI.panel.rows) do if r:IsShown() then print("   row", r.name:GetText(), "|", (r.info:GetText():gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")), "|", (r.profit:GetText():gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")), r.profitNote:GetText(), "|", r.buy.label and r.buy.label:GetText() or "?") end end end)
+step("buy commodity (2 clicks)", function()
+  local f; for _, x in ipairs(Sx.List()) do if x.itemID == 72 then f = x end end
+  R.SniperUI.OnBuy(f); flush(); print("  after Buy:", f.state, "quote", f.quote)
+  R.SniperUI.OnBuy(f); flush(); print("  after Confirm:", f.state)
+end)
+step("buy gear (1 click)", function()
+  local f; for _, x in ipairs(Sx.List()) do if x.itemID == 60 then f = x end end
+  R.SniperUI.OnBuy(f); flush(); print("  gear:", f.state)
+end)
+print("  bought:", table.concat(BOUGHT, ", "))
+step("cap trims commodity buy", function()
+  E.snipeMaxSpend = 50; Sx.finds, Sx.order = {}, {}; Sx.passes = Sx.passes + 1; Sx.inPass = true; Sx.OnBrowse(); flush()
+  for _, f in ipairs(Sx.List()) do print("   capped", P.Name(f.itemID), "qty", f.qty, "cost", f.cost, "state", f.state) end
+  E.snipeMaxSpend = 0
+end)
+step("stop stops", function()
+  Sx.SetWatching(false); local n = #SENT
+  Sx.inPass = true; FIRE("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED"); flush()
+  print("  requests after stop:", #SENT - n, "queue", #Sx.queue); assert(#SENT - n == 0)
+  Sx.SetWatching(true)
+end)
+step("own search pauses", function() C_AuctionHouse.SendSearchQuery({ itemID = 1 }) ; print("  paused:", Sx.pausedUntil ~= nil) end)
+step("sniper tab", function() R.Hub.pages.economy = nil; R.Hub:Open("economy"); R.Hub.pages.economy.bar:Select(4) end)
+step("watching sound", function()
+  local S2 = R.Sniper
+  CVARS = CVARS or {}
+  GetCVar = function(k) return CVARS[k] end; SetCVar = function(k, v) CVARS[k] = v end
+  S2.SetWatching(false)
+  CVARS.Sound_EnableSoundWhenGameIsInBG = "0"; CVARS.Sound_EnableMusic = "1"; CVARS.Sound_EnableSFX = "1"
+  S2.SetWatching(true)
+  print("  saved:", R.db.snipeSoundSaved and R.db.snipeSoundSaved.Sound_EnableMusic, "watching", S2.watching)
+  print("  watching: bg", CVARS.Sound_EnableSoundWhenGameIsInBG, "music", CVARS.Sound_EnableMusic, "sfx", CVARS.Sound_EnableSFX)
+  S2.SetWatching(false)
+  print("  stopped: bg", CVARS.Sound_EnableSoundWhenGameIsInBG, "music", CVARS.Sound_EnableMusic, "sfx", CVARS.Sound_EnableSFX)
+  assert(CVARS.Sound_EnableMusic == "1" and CVARS.Sound_EnableSoundWhenGameIsInBG == "0")
+  S2.SetWatching(true); FIRE("AUCTION_HOUSE_CLOSED"); print("  AH closed: music", CVARS.Sound_EnableMusic); FIRE("AUCTION_HOUSE_SHOW")
+end)
+step("grouped gear auctions: one at full price", function()
+  local S2 = R.Sniper
+  E.snipeVendor = true; E.snipeVendorMin = 1; E.snipeMinPct = 20
+  local savedN, savedI = C_AuctionHouse.GetNumItemSearchResults, C_AuctionHouse.GetItemSearchResultInfo
+  C_AuctionHouse.GetNumItemSearchResults = function() return 1 end
+  C_AuctionHouse.GetItemSearchResultInfo = function() return { auctionID = 5, buyoutAmount = 199, quantity = 86 } end
+  local f = { key = "lb", itemID = 93, itemKey = { itemID = 93 }, reason = "vendor", worth = 200, price = 150, state = "looking" }
+  S2.finds.lb = f; table.insert(S2.order, "lb")
+  S2.OnItemResults({ itemID = 93 })
+  print("  linen bag (vendor 2s, buyout 1s 99c x86 grouped):", S2.finds.lb and S2.finds.lb.state or "dropped")
+  assert(not S2.finds.lb)
+  C_AuctionHouse.GetItemSearchResultInfo = function() return { auctionID = 6, buyoutAmount = 120, quantity = 86 } end
+  f = { key = "lb", itemID = 93, itemKey = { itemID = 93 }, reason = "vendor", worth = 200, price = 120, state = "looking" }
+  S2.finds.lb = f; table.insert(S2.order, "lb"); S2.OnItemResults({ itemID = 93 })
+  print("  at 1s 20c:", f.state, "qty", f.qty, "cost", f.cost, "profit", f.profit, "avail", f.avail)
+  assert(f.qty == 1 and f.cost == 120)
+  S2.Drop("lb")
+  C_AuctionHouse.GetNumItemSearchResults, C_AuctionHouse.GetItemSearchResultInfo = savedN, savedI
+end)
+step("bought tag on tooltip", function()
+  local S2 = R.Sniper
+  S2.Tag({ itemID = 60, reason = "vendor", qty = 1, buyout = 40, worth = 80 })
+  LOG = {}; TIP_FN(GameTooltip, { id = 60 })
+  for _, l in ipairs(LOG) do if l:find("snipe") or l:find("Vendor pays") then print("   ", (l:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))) end end
+  S2.SweepTags(); print("  tag after sweep (not owned yet, kept):", S2.TagFor(60) ~= nil)
+end)
+step("buy timeouts", function()
+  local S2 = R.Sniper
+  local f = { key = "x1", itemID = 72, itemKey = { itemID = 72 }, state = "ready", qty = 2, reason = "list", worth = 30, price = 20, commodity = true }
+  S2.finds.x1 = f; table.insert(S2.order, "x1")
+  local saved = C_AuctionHouse.StartCommoditiesPurchase
+  C_AuctionHouse.StartCommoditiesPurchase = function() end -- server never answers
+  S2.Buy(f); print("  state:", f.state)
+  CLK = CLK + 9; S2.Watchdog(); print("  after 9s:", S2.finds.x1 and S2.finds.x1.state or "dropped", "fails", f.fails, "pending", S2.pending)
+  for i = 1, 2 do f.state = "quoting"; f.since = CLK; CLK = CLK + 9; S2.Watchdog() end
+  print("  after 3 fails:", S2.finds.x1 and S2.finds.x1.state or "dropped")
+  C_AuctionHouse.StartCommoditiesPurchase = saved
+  -- gear sold out from under us: AH error
+  local g = { key = "x2", itemID = 60, itemKey = { itemID = 60 }, state = "ready", auctionID = 9, buyout = 40, reason = "de", worth = 200, price = 40, commodity = false }
+  S2.finds.x2 = g; table.insert(S2.order, "x2")
+  local savedBid = C_AuctionHouse.PlaceBid; C_AuctionHouse.PlaceBid = function() end
+  S2.Buy(g); FIRE("AUCTION_HOUSE_SHOW_ERROR", 3); print("  gear after error:", S2.finds.x2 and S2.finds.x2.state or "dropped")
+  C_AuctionHouse.PlaceBid = savedBid
+end)
+step("minimum return", function()
+  E.snipeVendor = true; E.snipeVendorMin = 10; E.snipeMinPct = 20
+  local S2 = R.Sniper
+  ITEMS[91] = { "Cheap Thing", 2000, 1 }; ITEMS[92] = { "Dear Thing", 100000, 1 }
+  print("  20s sell, pay 10s:", S2.Judge(91, 1000)); print("  10g sell, pay 9g90s:", S2.Judge(92, 99000))
+  assert(S2.Judge(91, 1000) == "vendor" and S2.Judge(92, 99000) == nil)
+end)
+step("shift-click and drag into snipe box", function()
+  R.SniperUI.Init()
+  local b = R.SniperUI.itemBox
+  b:SetFocus(); b.HasFocus = function() return true end
+  HandleModifiedItemClick("|cff1eff00|Hitem:60::::|h[Woven Bracers]|h|r")
+  print("  after shift-click:", b.link)
+  b.link = nil; CURSOR_ITEM = 72; b:GetScript("OnReceiveDrag")(b); print("  after drag:", b.link)
+end)
+step("close AH", function() FIRE("AUCTION_HOUSE_CLOSED"); Sx.SetWatching(false) end)
+GetTime = savedGT
+E.priceSource = "auctioneer"
+print("ERRORS:", #ERRORS)
+for _, e in ipairs(ERRORS) do print("  ", e) end
+
+print("---- BAGS ----")
+local B = R.Bags
+step("open bags", function() B:Open() end)
+print("  bag width/height", B.frame:GetWidth(), B.frame:GetHeight(), "cells", #B.cells)
+local hs = {}
+for _, h in ipairs(B.headers) do if h.__shown then hs[#hs + 1] = h.text.__text .. "(" .. h.count.__text .. ")" end end
+print("  sections:", table.concat(hs, " "))
+step("search", function() B.search:SetText("linen"); B.search.__scripts.OnTextChanged(B.search) end)
+LOG = {}
+step("tooltip counts", function() TIP_FN(GameTooltip, { id = 50 }) end)
+for _, l in ipairs(LOG) do if l:find("Owned") or l:find("Bags") or l:find("Me") then print("   ", (l:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))) end end
+
+print("  before stack:", DUMP({ 0, 1 }))
+step("stack bags", function() R.Stacker:StackBags(); TICK(40) end)
+print("  after stack: ", DUMP({ 0, 1 }))
+
+step("bank open", function() FIRE("BANKFRAME_OPENED"); FLUSH() end)
+print("  bank saved items:", #(R.modules.bags.db.chars.S6925["Me Darklotus"].bank or {}))
+print("  bank before:", DUMP({ 6, 7 }))
+step("fill bank", function() R.Stacker:FillBank(); TICK(60) end)
+print("  bank after: ", DUMP({ 6, 7 }))
+print("  bags after: ", DUMP({ 0, 1 }))
+local BK = R.BankWin
+print("  bank window shown:", BK:IsShown(), "cells", #(BK.cells or {}), "blizzard concealed:", BK.concealed)
+print("  bank strip shown:", BK.strip:IsShown(), "slots", #BK.slotButtons)
+step("bag strip toggle", function() B.slotsBtn.__scripts.OnClick(B.slotsBtn) end)
+print("  bag strip shown:", B.strip:IsShown(), "slots", #B.slotButtons, "height", B.frame:GetHeight())
+step("strip hover", function() local s = B.slotButtons[2]; s.__scripts.OnEnter(s); s.__scripts.OnLeave(s) end)
+step("strip drop", function() CURSOR = { id = 1 }; local s = B.slotButtons[2]; s.__scripts.OnReceiveDrag(s); CURSOR = nil end)
+print("  put into inv:", PUT)
+step("strip drag off", function() local s = B.slotButtons[2]; s.__scripts.OnDragStart(s) end)
+print("  picked inv:", PICKED)
+step("bank chip redirects", function() B.bankChip.__scripts.OnClick(B.bankChip) end)
+step("stack bank", function() R.Stacker:StackBank(); TICK(20) end)
+step("bank close", function() FIRE("BANKFRAME_CLOSED"); FLUSH() end)
+print("  bank window shown after close:", BK:IsShown(), "revealed:", not BK.concealed, "session close called:", BANK_CLOSED_CALLED)
+step("esc bank window", function() FIRE("BANKFRAME_OPENED"); FLUSH(); BK.frame:Hide() end)
+print("  esc closes session:", BANK_CLOSED_CALLED)
+step("bank close 2", function() FIRE("BANKFRAME_CLOSED"); FLUSH() end)
+step("bank view cached", function() B:SetView("bank") end)
+print("  cached bank cells", #B.cells)
+-- alt
+R.modules.bags.db.chars.S6925.Alty = { class = "MAGE", money = 12345, bags = { { 50, 9, nil, 1, "Trade Goods" } }, bagCounts = { [50] = 9 }, bagTotal = 16, bagFree = 15, updated = os.time() - 7200 }
+step("char menu", function() B:ToggleCharMenu() end)
+step("view alt", function() B.char = "Alty"; B:SetView("bags") end)
+print("  alt cells", #B.cells, "slots text:", (B.slots.__text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")))
+step("alt bank (unseen)", function() B:SetView("bank") end)
+print("  empty msg:", B.empty.__text)
+LOG = {}
+step("tooltip alt counts", function() TIP_FN(GameTooltip, { id = 50 }) end)
+for _, l in ipairs(LOG) do if l:find("Owned") or l:find("Bags") then print("   ", (l:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))) end end
+step("hooks toggle", function() ToggleAllBags(); FLUSH(); ToggleAllBags(); FLUSH() end)
+step("merchant auto", function() FIRE("MERCHANT_SHOW"); OpenAllBags(1); ToggleBackpack(); FLUSH(); FIRE("MERCHANT_CLOSED") end)
+step("bags page", function() R.Hub:Open("bags") end)
+step("dock bags click", function() for _, b in ipairs(R.Dock.buttons) do end end)
+
+-- resolutions / header fit
+local function needW(win)
+  local who = win.who:GetWidth()
+  return 40 + who
+end
+for _, res in ipairs({ {1920,1080}, {1366,768}, {1024,768}, {800,600} }) do
+  UIParent.__w, UIParent.__h = res[1], res[2]
+  local fs = R:FitScale(860, 660)
+  local fits = 860 * fs <= res[1] and 660 * fs <= res[2]
+  print(string.format("  %dx%d hub scale %.2f fits=%s", res[1], res[2], fs, tostring(fits)))
+  if not fits then table.insert(ERRORS, "hub does not fit " .. res[1] .. "x" .. res[2]) end
+end
+UIParent.__w, UIParent.__h = 1920, 1080
+for _, cols in ipairs({ 4, 6, 8, 10 }) do
+  for _, nm in ipairs({ "Nero Wildleaves", "Theodore Thunderhoof-Longname" }) do
+    step("header cols=" .. cols .. " " .. nm, function()
+      R.modules.bags.db.columns = cols
+      R.Bags:Close(); R.Bags:Open(); R.Bags.who.text:SetText(nm); R.Bags:Refresh()
+      local f = R.Bags.frame
+      local need = 40 + R.Bags.who:GetWidth() + 10 + R.Bags.bagsChip:GetWidth() + R.Bags.bankChip:GetWidth() + R.Bags.mailChip:GetWidth() + 8 + 6+26+2+26+2+26+14
+      if f:GetWidth() < need - 0.5 then error(string.format("width %d < need %d", f:GetWidth(), need)) end
+    end)
+  end
+end
+R.modules.bags.db.columns = 10
+
+print("---- GOLD LEDGER ----")
+local GL = R.GoldLedger
+MONEY = 100000; GL.Reset()
+step("ah spend", function()
+  FIRE("AUCTION_HOUSE_SHOW"); MONEY = 90000; FIRE("PLAYER_MONEY"); MONEY = 89700; FIRE("PLAYER_MONEY")
+  Enum.AuctionStatus = { Sold = 1 }
+  C_AuctionHouse = { GetNumOwnedAuctions = function() return 3 end,
+    GetOwnedAuctionInfo = function(i)
+      return ({ { status = 1, buyoutAmount = 10000, quantity = 20, itemKey = { itemID = 50 }, itemLink = "|Hitem:50|h[Linen Cloth]|h" },
+                { status = 1, buyoutAmount = 8000, quantity = 1, itemKey = { itemID = 60 }, itemLink = "|Hitem:60|h[Woven Bracers]|h" },
+                { status = 0, buyoutAmount = 999, quantity = 1, itemKey = { itemID = 60 } } })[i]
+    end,
+    GetItemKeyInfo = function(k) return { isCommodity = k.itemID == 50 } end }
+  FIRE("OWNED_AUCTIONS_UPDATED"); FIRE("AUCTION_HOUSE_CLOSED")
+end)
+local inc = GL.Incoming(); print("  incoming", inc.sold, inc.soldN, "spent ah", GL.Session().spent.ah)
+step("vendor spend", function() FIRE("MERCHANT_SHOW"); MONEY = 89000; FIRE("PLAYER_MONEY"); FIRE("MERCHANT_CLOSED") end)
+step("sale message", function() FIRE("CHAT_MSG_SYSTEM", "A buyer has been found for your auction of Linen Cloth.") end)
+print("  pending", GL.Incoming().pending)
+-- mailbox with the bracers sale arrived
+INBOX = { {} }
+function GetInboxHeaderInfo(i) return nil, nil, "Auction House", "Auction successful", 7600 end
+function GetInboxInvoiceInfo(i) return "seller", "Woven Bracers" end
+step("mail arrives", function() FIRE("MAIL_SHOW") end)
+inc = GL.Incoming(); print("  after mail: sold", inc.sold, inc.soldN, "mail", inc.mail, "total", inc.total)
+step("collect", function() MONEY = 89000 + 7600; FIRE("PLAYER_MONEY"); INBOX = {}; FIRE("MAIL_INBOX_UPDATE"); FIRE("MAIL_CLOSED") end)
+inc = GL.Incoming(); local ses = GL.Session()
+print("  after collect: mail", inc.mail, "total", inc.total, "earned ah", ses.earned.ah, "earned mail", ses.earned.mail)
+step("strip text + tooltip", function()
+  local slot = R.Strip.slots and R.Strip.slots.gold or nil
+  local def
+  for _, d in pairs(R.Strip.defs or R.Strip.slots or {}) do if d.order == 10 then def = d end end
+  def = def or slot
+  print("  text:", (def.text():gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")))
+  local lines = {}; def.tooltip(lines)
+  for _, l in ipairs(lines) do
+    if type(l) == "table" then print("   ", ((l[1] or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")), "|", ((l[2] or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")))
+    else print("   ", (l:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))) end
+  end
+end)
+step("reload keeps session", function() FIRE("PLAYER_ENTERING_WORLD", false, true); assert(GL.Session().spent.ah == 10300) end)
+step("login resets", function() FIRE("PLAYER_ENTERING_WORLD", true, false); assert(GL.SpentTotal() == 0) end)
+print("ERRORS:", #ERRORS)
+for _, e in ipairs(ERRORS) do print("  ", e) end
+print("---- MAIL ----")
+step("send to alt", function() SendMail("Alty-Forever", "hi", ""); FIRE("MAIL_SEND_SUCCESS") end)
+local alt = R.modules.bags.db.chars.S6925.Alty
+print("  alt mail linen:", alt.mailCounts and alt.mailCounts[50])
+step("open own mailbox", function() FIRE("MAIL_SHOW"); FLUSH(); FIRE("MAIL_INBOX_UPDATE") end)
+print("  my mail spices:", R.modules.bags.db.chars.S6925["Me Darklotus"].mailCounts[2692])
+LOG = {}
+step("tooltip with mail", function() TIP_FN(GameTooltip, { id = 50 }) end)
+for _, l in ipairs(LOG) do if l:find("Owned") or l:find("Bags") or l:find("Mail") then print("   ", (l:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))) end end
+step("mail view alt", function() local B = R.Bags; B:Open(); B.char = "Alty"; B:SetView("mail") end)
+print("  alt mail cells", #R.Bags.cells)
+print("---- THREAT ----")
+local TM = R.modules.threat
+LOG = {}
+step("combat start", function() FIRE("PLAYER_REGEN_DISABLED") end)
+print("  meter shown:", TM.frame:IsShown(), "height", TM.frame:GetHeight())
+for _, l in ipairs(LOG) do print("   ", (l:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))) end
+THREAT.party1 = { issecretvalue and nil, nil, nil, nil, nil }
+step("protected", function() issecretvalue = function(v) return v == "SECRET" end; THREAT.party1 = { "SECRET", "SECRET", "SECRET", "SECRET", "SECRET" }; TM:Update() end)
+issecretvalue = nil
+step("combat end", function() FIRE("PLAYER_REGEN_ENABLED") end)
+print("  meter shown after:", TM.frame:IsShown())
+step("test bars", function() TM:Test() end)
+step("threat page", function() R.Hub:Open("threat") end)
+
+-- resolutions / header fit
+local function needW(win)
+  local who = win.who:GetWidth()
+  return 40 + who
+end
+for _, res in ipairs({ {1920,1080}, {1366,768}, {1024,768}, {800,600} }) do
+  UIParent.__w, UIParent.__h = res[1], res[2]
+  local fs = R:FitScale(860, 660)
+  local fits = 860 * fs <= res[1] and 660 * fs <= res[2]
+  print(string.format("  %dx%d hub scale %.2f fits=%s", res[1], res[2], fs, tostring(fits)))
+  if not fits then table.insert(ERRORS, "hub does not fit " .. res[1] .. "x" .. res[2]) end
+end
+UIParent.__w, UIParent.__h = 1920, 1080
+for _, cols in ipairs({ 4, 6, 8, 10 }) do
+  for _, nm in ipairs({ "Nero Wildleaves", "Theodore Thunderhoof-Longname" }) do
+    step("header cols=" .. cols .. " " .. nm, function()
+      R.modules.bags.db.columns = cols
+      R.Bags:Close(); R.Bags:Open(); R.Bags.who.text:SetText(nm); R.Bags:Refresh()
+      local f = R.Bags.frame
+      local need = 40 + R.Bags.who:GetWidth() + 10 + R.Bags.bagsChip:GetWidth() + R.Bags.bankChip:GetWidth() + R.Bags.mailChip:GetWidth() + 8 + 6+26+2+26+2+26+14
+      if f:GetWidth() < need - 0.5 then error(string.format("width %d < need %d", f:GetWidth(), need)) end
+    end)
+  end
+end
+R.modules.bags.db.columns = 10
+
+print("---- GOLD LEDGER ----")
+local GL = R.GoldLedger
+MONEY = 100000; GL.Reset()
+step("ah spend", function()
+  FIRE("AUCTION_HOUSE_SHOW"); MONEY = 90000; FIRE("PLAYER_MONEY"); MONEY = 89700; FIRE("PLAYER_MONEY")
+  Enum.AuctionStatus = { Sold = 1 }
+  C_AuctionHouse = { GetNumOwnedAuctions = function() return 3 end,
+    GetOwnedAuctionInfo = function(i)
+      return ({ { status = 1, buyoutAmount = 10000, quantity = 20, itemKey = { itemID = 50 }, itemLink = "|Hitem:50|h[Linen Cloth]|h" },
+                { status = 1, buyoutAmount = 8000, quantity = 1, itemKey = { itemID = 60 }, itemLink = "|Hitem:60|h[Woven Bracers]|h" },
+                { status = 0, buyoutAmount = 999, quantity = 1, itemKey = { itemID = 60 } } })[i]
+    end,
+    GetItemKeyInfo = function(k) return { isCommodity = k.itemID == 50 } end }
+  FIRE("OWNED_AUCTIONS_UPDATED"); FIRE("AUCTION_HOUSE_CLOSED")
+end)
+local inc = GL.Incoming(); print("  incoming", inc.sold, inc.soldN, "spent ah", GL.Session().spent.ah)
+step("vendor spend", function() FIRE("MERCHANT_SHOW"); MONEY = 89000; FIRE("PLAYER_MONEY"); FIRE("MERCHANT_CLOSED") end)
+step("sale message", function() FIRE("CHAT_MSG_SYSTEM", "A buyer has been found for your auction of Linen Cloth.") end)
+print("  pending", GL.Incoming().pending)
+-- mailbox with the bracers sale arrived
+INBOX = { {} }
+function GetInboxHeaderInfo(i) return nil, nil, "Auction House", "Auction successful", 7600 end
+function GetInboxInvoiceInfo(i) return "seller", "Woven Bracers" end
+step("mail arrives", function() FIRE("MAIL_SHOW") end)
+inc = GL.Incoming(); print("  after mail: sold", inc.sold, inc.soldN, "mail", inc.mail, "total", inc.total)
+step("collect", function() MONEY = 89000 + 7600; FIRE("PLAYER_MONEY"); INBOX = {}; FIRE("MAIL_INBOX_UPDATE"); FIRE("MAIL_CLOSED") end)
+inc = GL.Incoming(); local ses = GL.Session()
+print("  after collect: mail", inc.mail, "total", inc.total, "earned ah", ses.earned.ah, "earned mail", ses.earned.mail)
+step("strip text + tooltip", function()
+  local slot = R.Strip.slots and R.Strip.slots.gold or nil
+  local def
+  for _, d in pairs(R.Strip.defs or R.Strip.slots or {}) do if d.order == 10 then def = d end end
+  def = def or slot
+  print("  text:", (def.text():gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")))
+  local lines = {}; def.tooltip(lines)
+  for _, l in ipairs(lines) do
+    if type(l) == "table" then print("   ", ((l[1] or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")), "|", ((l[2] or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")))
+    else print("   ", (l:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))) end
+  end
+end)
+step("reload keeps session", function() FIRE("PLAYER_ENTERING_WORLD", false, true); assert(GL.Session().spent.ah == 10300) end)
+step("login resets", function() FIRE("PLAYER_ENTERING_WORLD", true, false); assert(GL.SpentTotal() == 0) end)
+print("ERRORS:", #ERRORS)
+for _, e in ipairs(ERRORS) do print("  ", e) end
+print("---- FARM ----")
+local F = R.modules.farm
+ProfessionsFrame.__shown = false; BankFrame.__shown = false
+GetTime = function() return 99999 end
+step("start", function() F:Start() end)
+step("loot", function()
+  INV[0][10] = { id = 10, count = 6, q = 1 }   -- 6 tangy clam meat
+  INV[0][11] = { id = 52, count = 2, q = 0 }   -- junk
+  FIRE("BAG_UPDATE_DELAYED")
+  MONEY = (MONEY or 60000) + 250; FIRE("PLAYER_MONEY")
+end)
+step("merchant buy ignored", function()
+  MerchantFrame = NEWOBJ("Frame"); FIRE("MERCHANT_SHOW"); INV[0][12] = { id = 2692, count = 5, q = 1 }; FIRE("BAG_UPDATE_DELAYED"); MerchantFrame.__shown = false; FIRE("MERCHANT_CLOSED")
+end)
+for _, r in ipairs(F:Rows()) do
+  local v = r.v
+  print("  ", r.name, "x" .. r.n, "vendor", v.vendor, "ah", v.ah, "craftV", v.craft and v.craft.vendor, "craftA", v.craft and v.craft.ah, "best", v.bestRoute, v.best,
+    v.craft and v.craft.vendorVia and ("via " .. v.craft.vendorVia.name .. " by " .. v.craft.vendorVia.char) or "")
+end
+local t = F:Totals()
+print("  totals vendor", t.vendor, "safe", t.safe, "best", t.best, "money", t.money)
+step("tracker", function() F:UpdateTracker() end)
+print("  tracker shown", F.tracker:IsShown())
+step("farm page", function() R.Hub:Open("farm"); R.Hub.pages.farm.bar:Select(1) end)
+step("pause", function() F:TogglePause() end)
+step("stop", function() F:Stop() end)
+print("  history", #F.db.history, F.db.history[1] and F.db.history[1].best)
+step("history tab", function() R.Hub.pages.farm.bar:Select(2) end)
+LOG = {}
+step("gold tooltip", function() for _, c in ipairs(R.Strip.cells) do if c.slot.id == "gold" then c.__scripts.OnEnter(c) end end end)
+for _, l in ipairs(LOG) do print("   ", (l:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))) end
+
+-- resolutions / header fit
+local function needW(win)
+  local who = win.who:GetWidth()
+  return 40 + who
+end
+for _, res in ipairs({ {1920,1080}, {1366,768}, {1024,768}, {800,600} }) do
+  UIParent.__w, UIParent.__h = res[1], res[2]
+  local fs = R:FitScale(860, 660)
+  local fits = 860 * fs <= res[1] and 660 * fs <= res[2]
+  print(string.format("  %dx%d hub scale %.2f fits=%s", res[1], res[2], fs, tostring(fits)))
+  if not fits then table.insert(ERRORS, "hub does not fit " .. res[1] .. "x" .. res[2]) end
+end
+UIParent.__w, UIParent.__h = 1920, 1080
+for _, cols in ipairs({ 4, 6, 8, 10 }) do
+  for _, nm in ipairs({ "Nero Wildleaves", "Theodore Thunderhoof-Longname" }) do
+    step("header cols=" .. cols .. " " .. nm, function()
+      R.modules.bags.db.columns = cols
+      R.Bags:Close(); R.Bags:Open(); R.Bags.who.text:SetText(nm); R.Bags:Refresh()
+      local f = R.Bags.frame
+      local need = 40 + R.Bags.who:GetWidth() + 10 + R.Bags.bagsChip:GetWidth() + R.Bags.bankChip:GetWidth() + R.Bags.mailChip:GetWidth() + 8 + 6+26+2+26+2+26+14
+      if f:GetWidth() < need - 0.5 then error(string.format("width %d < need %d", f:GetWidth(), need)) end
+    end)
+  end
+end
+R.modules.bags.db.columns = 10
+
+print("---- GOLD LEDGER ----")
+local GL = R.GoldLedger
+MONEY = 100000; GL.Reset()
+step("ah spend", function()
+  FIRE("AUCTION_HOUSE_SHOW"); MONEY = 90000; FIRE("PLAYER_MONEY"); MONEY = 89700; FIRE("PLAYER_MONEY")
+  Enum.AuctionStatus = { Sold = 1 }
+  C_AuctionHouse = { GetNumOwnedAuctions = function() return 3 end,
+    GetOwnedAuctionInfo = function(i)
+      return ({ { status = 1, buyoutAmount = 10000, quantity = 20, itemKey = { itemID = 50 }, itemLink = "|Hitem:50|h[Linen Cloth]|h" },
+                { status = 1, buyoutAmount = 8000, quantity = 1, itemKey = { itemID = 60 }, itemLink = "|Hitem:60|h[Woven Bracers]|h" },
+                { status = 0, buyoutAmount = 999, quantity = 1, itemKey = { itemID = 60 } } })[i]
+    end,
+    GetItemKeyInfo = function(k) return { isCommodity = k.itemID == 50 } end }
+  FIRE("OWNED_AUCTIONS_UPDATED"); FIRE("AUCTION_HOUSE_CLOSED")
+end)
+local inc = GL.Incoming(); print("  incoming", inc.sold, inc.soldN, "spent ah", GL.Session().spent.ah)
+step("vendor spend", function() FIRE("MERCHANT_SHOW"); MONEY = 89000; FIRE("PLAYER_MONEY"); FIRE("MERCHANT_CLOSED") end)
+step("sale message", function() FIRE("CHAT_MSG_SYSTEM", "A buyer has been found for your auction of Linen Cloth.") end)
+print("  pending", GL.Incoming().pending)
+-- mailbox with the bracers sale arrived
+INBOX = { {} }
+function GetInboxHeaderInfo(i) return nil, nil, "Auction House", "Auction successful", 7600 end
+function GetInboxInvoiceInfo(i) return "seller", "Woven Bracers" end
+step("mail arrives", function() FIRE("MAIL_SHOW") end)
+inc = GL.Incoming(); print("  after mail: sold", inc.sold, inc.soldN, "mail", inc.mail, "total", inc.total)
+step("collect", function() MONEY = 89000 + 7600; FIRE("PLAYER_MONEY"); INBOX = {}; FIRE("MAIL_INBOX_UPDATE"); FIRE("MAIL_CLOSED") end)
+inc = GL.Incoming(); local ses = GL.Session()
+print("  after collect: mail", inc.mail, "total", inc.total, "earned ah", ses.earned.ah, "earned mail", ses.earned.mail)
+step("strip text + tooltip", function()
+  local slot = R.Strip.slots and R.Strip.slots.gold or nil
+  local def
+  for _, d in pairs(R.Strip.defs or R.Strip.slots or {}) do if d.order == 10 then def = d end end
+  def = def or slot
+  print("  text:", (def.text():gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")))
+  local lines = {}; def.tooltip(lines)
+  for _, l in ipairs(lines) do
+    if type(l) == "table" then print("   ", ((l[1] or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")), "|", ((l[2] or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")))
+    else print("   ", (l:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))) end
+  end
+end)
+step("reload keeps session", function() FIRE("PLAYER_ENTERING_WORLD", false, true); assert(GL.Session().spent.ah == 10300) end)
+step("login resets", function() FIRE("PLAYER_ENTERING_WORLD", true, false); assert(GL.SpentTotal() == 0) end)
+print("ERRORS:", #ERRORS)
+for _, e in ipairs(ERRORS) do print("  ", e) end
+print("---- DEALS ----")
+local E = R.modules.economy.db
+E.flagMin = 1
+local d = R.Deals.Check(10)
+print("  tangy flag:", d and d.route, d and d.profit, d and d.via and d.via.name, "count", d and d.count)
+E.flagMin = 10
+print("  tangy at 10c min:", R.Deals.Check(10))
+E.flagMin = 1
+LOG = {}
+step("tooltip flag", function() TIP_FN(GameTooltip, { id = 10 }) end)
+for _, l in ipairs(LOG) do if l:find("BUY") or l:find("Buy at") or l:find("listed at") then print("   ", (l:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))) end end
+local list = R.Deals.ScanAll()
+print("  scan deals:", #list)
+for _, x in ipairs(list) do print("   ", x.name, x.route, x.buy, x.profit, x.count, x.total) end
+step("deals tab", function() R.Hub:Open("economy"); R.Hub.pages.economy.bar:Select(2); R.Hub.pages.economy.tabs[2]:Scan() end)
+step("options tab", function() R.Hub.pages.economy.bar:Select(6) end)
+
+-- resolutions / header fit
+local function needW(win)
+  local who = win.who:GetWidth()
+  return 40 + who
+end
+for _, res in ipairs({ {1920,1080}, {1366,768}, {1024,768}, {800,600} }) do
+  UIParent.__w, UIParent.__h = res[1], res[2]
+  local fs = R:FitScale(860, 660)
+  local fits = 860 * fs <= res[1] and 660 * fs <= res[2]
+  print(string.format("  %dx%d hub scale %.2f fits=%s", res[1], res[2], fs, tostring(fits)))
+  if not fits then table.insert(ERRORS, "hub does not fit " .. res[1] .. "x" .. res[2]) end
+end
+UIParent.__w, UIParent.__h = 1920, 1080
+for _, cols in ipairs({ 4, 6, 8, 10 }) do
+  for _, nm in ipairs({ "Nero Wildleaves", "Theodore Thunderhoof-Longname" }) do
+    step("header cols=" .. cols .. " " .. nm, function()
+      R.modules.bags.db.columns = cols
+      R.Bags:Close(); R.Bags:Open(); R.Bags.who.text:SetText(nm); R.Bags:Refresh()
+      local f = R.Bags.frame
+      local need = 40 + R.Bags.who:GetWidth() + 10 + R.Bags.bagsChip:GetWidth() + R.Bags.bankChip:GetWidth() + R.Bags.mailChip:GetWidth() + 8 + 6+26+2+26+2+26+14
+      if f:GetWidth() < need - 0.5 then error(string.format("width %d < need %d", f:GetWidth(), need)) end
+    end)
+  end
+end
+R.modules.bags.db.columns = 10
+
+print("---- GOLD LEDGER ----")
+local GL = R.GoldLedger
+MONEY = 100000; GL.Reset()
+step("ah spend", function()
+  FIRE("AUCTION_HOUSE_SHOW"); MONEY = 90000; FIRE("PLAYER_MONEY"); MONEY = 89700; FIRE("PLAYER_MONEY")
+  Enum.AuctionStatus = { Sold = 1 }
+  C_AuctionHouse = { GetNumOwnedAuctions = function() return 3 end,
+    GetOwnedAuctionInfo = function(i)
+      return ({ { status = 1, buyoutAmount = 10000, quantity = 20, itemKey = { itemID = 50 }, itemLink = "|Hitem:50|h[Linen Cloth]|h" },
+                { status = 1, buyoutAmount = 8000, quantity = 1, itemKey = { itemID = 60 }, itemLink = "|Hitem:60|h[Woven Bracers]|h" },
+                { status = 0, buyoutAmount = 999, quantity = 1, itemKey = { itemID = 60 } } })[i]
+    end,
+    GetItemKeyInfo = function(k) return { isCommodity = k.itemID == 50 } end }
+  FIRE("OWNED_AUCTIONS_UPDATED"); FIRE("AUCTION_HOUSE_CLOSED")
+end)
+local inc = GL.Incoming(); print("  incoming", inc.sold, inc.soldN, "spent ah", GL.Session().spent.ah)
+step("vendor spend", function() FIRE("MERCHANT_SHOW"); MONEY = 89000; FIRE("PLAYER_MONEY"); FIRE("MERCHANT_CLOSED") end)
+step("sale message", function() FIRE("CHAT_MSG_SYSTEM", "A buyer has been found for your auction of Linen Cloth.") end)
+print("  pending", GL.Incoming().pending)
+-- mailbox with the bracers sale arrived
+INBOX = { {} }
+function GetInboxHeaderInfo(i) return nil, nil, "Auction House", "Auction successful", 7600 end
+function GetInboxInvoiceInfo(i) return "seller", "Woven Bracers" end
+step("mail arrives", function() FIRE("MAIL_SHOW") end)
+inc = GL.Incoming(); print("  after mail: sold", inc.sold, inc.soldN, "mail", inc.mail, "total", inc.total)
+step("collect", function() MONEY = 89000 + 7600; FIRE("PLAYER_MONEY"); INBOX = {}; FIRE("MAIL_INBOX_UPDATE"); FIRE("MAIL_CLOSED") end)
+inc = GL.Incoming(); local ses = GL.Session()
+print("  after collect: mail", inc.mail, "total", inc.total, "earned ah", ses.earned.ah, "earned mail", ses.earned.mail)
+step("strip text + tooltip", function()
+  local slot = R.Strip.slots and R.Strip.slots.gold or nil
+  local def
+  for _, d in pairs(R.Strip.defs or R.Strip.slots or {}) do if d.order == 10 then def = d end end
+  def = def or slot
+  print("  text:", (def.text():gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")))
+  local lines = {}; def.tooltip(lines)
+  for _, l in ipairs(lines) do
+    if type(l) == "table" then print("   ", ((l[1] or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")), "|", ((l[2] or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")))
+    else print("   ", (l:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))) end
+  end
+end)
+step("reload keeps session", function() FIRE("PLAYER_ENTERING_WORLD", false, true); assert(GL.Session().spent.ah == 10300) end)
+step("login resets", function() FIRE("PLAYER_ENTERING_WORLD", true, false); assert(GL.SpentTotal() == 0) end)
+print("ERRORS:", #ERRORS)
+for _, e in ipairs(ERRORS) do print("  ", e) end
+print("---- NODES ----")
+local N = R.modules.nodes
+step("gather herb", function() FIRE("UNIT_SPELLCAST_SENT", "player", "Peacebloom", "g1", 2366); FIRE("UNIT_SPELLCAST_SUCCEEDED", "player", "g1", 2366) end)
+step("gather same herb again", function() POSX = 0.423; FIRE("UNIT_SPELLCAST_SENT", "player", "Peacebloom", "g2", 2366); FIRE("UNIT_SPELLCAST_SUCCEEDED", "player", "g2", 2366) end)
+step("mine copper", function() POSX = 0.5; FIRE("UNIT_SPELLCAST_SENT", "player", "Copper Vein", "g3", 2575); FIRE("UNIT_SPELLCAST_SUCCEEDED", "player", "g3", 2575) end)
+step("other spell ignored", function() FIRE("UNIT_SPELLCAST_SENT", "player", "Boar", "g4", 133); FIRE("UNIT_SPELLCAST_SUCCEEDED", "player", "g4", 133) end)
+for _, n in ipairs(N.db.nodes[1429] or {}) do print("  ", n.name, n.kind, n.count, string.format("%.4f %.4f", n.x, n.y)) end
+step("map layer draw", function() N.layer.__scripts.OnUpdate(N.layer) end)
+local shown = 0; for _, p in ipairs(N.pins or {}) do if p:IsShown() then shown = shown + 1 end end
+print("  pins shown", shown)
+step("pin hover", function() local p = N.pins[1]; p.__scripts.OnEnter(p) end)
+step("nodes page", function() R.Hub:Open("nodes") end)
+
+-- resolutions / header fit
+local function needW(win)
+  local who = win.who:GetWidth()
+  return 40 + who
+end
+for _, res in ipairs({ {1920,1080}, {1366,768}, {1024,768}, {800,600} }) do
+  UIParent.__w, UIParent.__h = res[1], res[2]
+  local fs = R:FitScale(860, 660)
+  local fits = 860 * fs <= res[1] and 660 * fs <= res[2]
+  print(string.format("  %dx%d hub scale %.2f fits=%s", res[1], res[2], fs, tostring(fits)))
+  if not fits then table.insert(ERRORS, "hub does not fit " .. res[1] .. "x" .. res[2]) end
+end
+UIParent.__w, UIParent.__h = 1920, 1080
+for _, cols in ipairs({ 4, 6, 8, 10 }) do
+  for _, nm in ipairs({ "Nero Wildleaves", "Theodore Thunderhoof-Longname" }) do
+    step("header cols=" .. cols .. " " .. nm, function()
+      R.modules.bags.db.columns = cols
+      R.Bags:Close(); R.Bags:Open(); R.Bags.who.text:SetText(nm); R.Bags:Refresh()
+      local f = R.Bags.frame
+      local need = 40 + R.Bags.who:GetWidth() + 10 + R.Bags.bagsChip:GetWidth() + R.Bags.bankChip:GetWidth() + R.Bags.mailChip:GetWidth() + 8 + 6+26+2+26+2+26+14
+      if f:GetWidth() < need - 0.5 then error(string.format("width %d < need %d", f:GetWidth(), need)) end
+    end)
+  end
+end
+R.modules.bags.db.columns = 10
+
+print("---- GOLD LEDGER ----")
+local GL = R.GoldLedger
+MONEY = 100000; GL.Reset()
+step("ah spend", function()
+  FIRE("AUCTION_HOUSE_SHOW"); MONEY = 90000; FIRE("PLAYER_MONEY"); MONEY = 89700; FIRE("PLAYER_MONEY")
+  Enum.AuctionStatus = { Sold = 1 }
+  C_AuctionHouse = { GetNumOwnedAuctions = function() return 3 end,
+    GetOwnedAuctionInfo = function(i)
+      return ({ { status = 1, buyoutAmount = 10000, quantity = 20, itemKey = { itemID = 50 }, itemLink = "|Hitem:50|h[Linen Cloth]|h" },
+                { status = 1, buyoutAmount = 8000, quantity = 1, itemKey = { itemID = 60 }, itemLink = "|Hitem:60|h[Woven Bracers]|h" },
+                { status = 0, buyoutAmount = 999, quantity = 1, itemKey = { itemID = 60 } } })[i]
+    end,
+    GetItemKeyInfo = function(k) return { isCommodity = k.itemID == 50 } end }
+  FIRE("OWNED_AUCTIONS_UPDATED"); FIRE("AUCTION_HOUSE_CLOSED")
+end)
+local inc = GL.Incoming(); print("  incoming", inc.sold, inc.soldN, "spent ah", GL.Session().spent.ah)
+step("vendor spend", function() FIRE("MERCHANT_SHOW"); MONEY = 89000; FIRE("PLAYER_MONEY"); FIRE("MERCHANT_CLOSED") end)
+step("sale message", function() FIRE("CHAT_MSG_SYSTEM", "A buyer has been found for your auction of Linen Cloth.") end)
+print("  pending", GL.Incoming().pending)
+-- mailbox with the bracers sale arrived
+INBOX = { {} }
+function GetInboxHeaderInfo(i) return nil, nil, "Auction House", "Auction successful", 7600 end
+function GetInboxInvoiceInfo(i) return "seller", "Woven Bracers" end
+step("mail arrives", function() FIRE("MAIL_SHOW") end)
+inc = GL.Incoming(); print("  after mail: sold", inc.sold, inc.soldN, "mail", inc.mail, "total", inc.total)
+step("collect", function() MONEY = 89000 + 7600; FIRE("PLAYER_MONEY"); INBOX = {}; FIRE("MAIL_INBOX_UPDATE"); FIRE("MAIL_CLOSED") end)
+inc = GL.Incoming(); local ses = GL.Session()
+print("  after collect: mail", inc.mail, "total", inc.total, "earned ah", ses.earned.ah, "earned mail", ses.earned.mail)
+step("strip text + tooltip", function()
+  local slot = R.Strip.slots and R.Strip.slots.gold or nil
+  local def
+  for _, d in pairs(R.Strip.defs or R.Strip.slots or {}) do if d.order == 10 then def = d end end
+  def = def or slot
+  print("  text:", (def.text():gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")))
+  local lines = {}; def.tooltip(lines)
+  for _, l in ipairs(lines) do
+    if type(l) == "table" then print("   ", ((l[1] or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")), "|", ((l[2] or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")))
+    else print("   ", (l:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))) end
+  end
+end)
+step("reload keeps session", function() FIRE("PLAYER_ENTERING_WORLD", false, true); assert(GL.Session().spent.ah == 10300) end)
+step("login resets", function() FIRE("PLAYER_ENTERING_WORLD", true, false); assert(GL.SpentTotal() == 0) end)
+print("ERRORS:", #ERRORS)
+for _, e in ipairs(ERRORS) do print("  ", e) end
+print("---- SOCIAL ----")
+local SO = R.modules.social
+print("  override binding:", OVERRIDES["`"])
+local T0 = 100000
+local realTime = time
+time = function() return T0 end
+local CASTERS = { [5] = "Player-1-A", [6] = "Player-1-B", [7] = "Player-1-A", [8] = "Player-1-B", [9] = "Player-1-C", [10] = "Player-1-C" }
+C_UnitAuras.GetAuraCasterGUID = function(_, id) return CASTERS[id] end
+UnitNameFromGUID = function(g) return ({ ["Player-1-A"] = "Anna", ["Player-1-B"] = "Bob", ["Player-1-C"] = "Cleric" })[g] end
+local function buff(id, dur) FIRE("UNIT_AURA", "player", { isFullUpdate = false, addedAuras = { { isHelpful = true, auraInstanceID = id, duration = dur } } }) end
+EMOTES = {}
+step("Anna buffs (30 min)", function() buff(5, 1800) end)
+step("Bob 10s later: global cooldown", function() T0 = T0 + 10; buff(6, 1800) end)
+step("Anna again 35s later: per-person", function() T0 = T0 + 25; buff(7, 1800) end)
+step("Bob 40s later: thanked", function() T0 = T0 + 5; buff(8, 1800) end)
+step("paladin aura (no duration) 60s later: skipped", function() T0 = T0 + 60; buff(9, 0) end)
+step("short proc (20s) : skipped", function() buff(10, 20) end)
+print("  emotes:", table.concat(EMOTES, ", "))
+step("reload keeps the limit", function() EMOTES = {}; T0 = T0 + 5; buff(8, 1800); buff(5, 1800) end)
+print("  after reload-ish:", table.concat(EMOTES, ", "))
+
+print("  -- thank everyone --")
+SO.db.thankEveryone = true; R.char.lastThank = nil; R.char.thanked = {}; R.char.thankTimes = {}
+CASTERS[11], CASTERS[12], CASTERS[13] = "Player-1-D", "Player-1-E", "Player-1-F"
+local nm = UnitNameFromGUID
+UnitNameFromGUID = function(g) return ({ ["Player-1-D"] = "Dana", ["Player-1-E"] = "Eli", ["Player-1-F"] = "Fay" })[g] or nm(g) end
+EMOTES = {}
+step("three people buff at once", function() FIRE("UNIT_AURA", "player", { isFullUpdate = false, addedAuras = {
+  { isHelpful = true, auraInstanceID = 5, duration = 1800 }, { isHelpful = true, auraInstanceID = 6, duration = 1800 }, { isHelpful = true, auraInstanceID = 9, duration = 600 } } }) end)
+print("  right away:", table.concat(EMOTES, ", "), "queued", #SO.queue)
+step("5s later", function() T0 = T0 + 5; SO.drainTimer = nil; SO:Drain() end)
+print("  after 5s:", table.concat(EMOTES, ", "), "queued", #SO.queue)
+step("10s later", function() T0 = T0 + 5; SO.drainTimer = nil; SO:Drain() end)
+print("  after 10s:", table.concat(EMOTES, ", "), "queued", #SO.queue)
+step("same people again", function() T0 = T0 + 6; SO.drainTimer = nil; buff(5, 1800); buff(6, 1800) end)
+print("  repeats:", table.concat(EMOTES, ", "))
+SO.db.perMinute = 4
+step("cap per minute", function() T0 = T0 + 6; SO.drainTimer = nil; FIRE("UNIT_AURA", "player", { isFullUpdate = false, addedAuras = {
+  { isHelpful = true, auraInstanceID = 11, duration = 1800 }, { isHelpful = true, auraInstanceID = 12, duration = 1800 } } })
+  for i = 1, 3 do T0 = T0 + 6; SO.drainTimer = nil; SO:Drain() end end)
+print("  with cap 4/min:", table.concat(EMOTES, ", "), "queued", #SO.queue)
+SO.db.thankEveryone = false; SO.db.perMinute = 6
+time = realTime
+print("  emotes:", table.concat(EMOTES, ", "))
+EMOTES = {}
+step("wheel open", function() ROZZAui_EmoteWheel("down") end)
+step("point at top-right (Cheer)", function() CURX, CURY = 500 + 60, 500 + 100; SO.wheel.__scripts.OnUpdate(SO.wheel) end)
+print("  selected:", SO.sel and SO.WHEEL[SO.sel].label)
+step("release", function() ROZZAui_EmoteWheel("up") end)
+step("cancel in centre", function() CURX, CURY = 500, 500; ROZZAui_EmoteWheel("down"); SO.wheel.__scripts.OnUpdate(SO.wheel); ROZZAui_EmoteWheel("up") end)
+print("  emotes:", table.concat(EMOTES, ", "))
+step("social page", function() R.Hub:Open("social") end)
+step("settings scroll", function() R.Hub.pages.settings = nil; R.Hub:Open("settings") end)
+
+-- resolutions / header fit
+local function needW(win)
+  local who = win.who:GetWidth()
+  return 40 + who
+end
+for _, res in ipairs({ {1920,1080}, {1366,768}, {1024,768}, {800,600} }) do
+  UIParent.__w, UIParent.__h = res[1], res[2]
+  local fs = R:FitScale(860, 660)
+  local fits = 860 * fs <= res[1] and 660 * fs <= res[2]
+  print(string.format("  %dx%d hub scale %.2f fits=%s", res[1], res[2], fs, tostring(fits)))
+  if not fits then table.insert(ERRORS, "hub does not fit " .. res[1] .. "x" .. res[2]) end
+end
+UIParent.__w, UIParent.__h = 1920, 1080
+for _, cols in ipairs({ 4, 6, 8, 10 }) do
+  for _, nm in ipairs({ "Nero Wildleaves", "Theodore Thunderhoof-Longname" }) do
+    step("header cols=" .. cols .. " " .. nm, function()
+      R.modules.bags.db.columns = cols
+      R.Bags:Close(); R.Bags:Open(); R.Bags.who.text:SetText(nm); R.Bags:Refresh()
+      local f = R.Bags.frame
+      local need = 40 + R.Bags.who:GetWidth() + 10 + R.Bags.bagsChip:GetWidth() + R.Bags.bankChip:GetWidth() + R.Bags.mailChip:GetWidth() + 8 + 6+26+2+26+2+26+14
+      if f:GetWidth() < need - 0.5 then error(string.format("width %d < need %d", f:GetWidth(), need)) end
+    end)
+  end
+end
+R.modules.bags.db.columns = 10
+
+print("---- GOLD LEDGER ----")
+local GL = R.GoldLedger
+MONEY = 100000; GL.Reset()
+step("ah spend", function()
+  FIRE("AUCTION_HOUSE_SHOW"); MONEY = 90000; FIRE("PLAYER_MONEY"); MONEY = 89700; FIRE("PLAYER_MONEY")
+  Enum.AuctionStatus = { Sold = 1 }
+  C_AuctionHouse = { GetNumOwnedAuctions = function() return 3 end,
+    GetOwnedAuctionInfo = function(i)
+      return ({ { status = 1, buyoutAmount = 10000, quantity = 20, itemKey = { itemID = 50 }, itemLink = "|Hitem:50|h[Linen Cloth]|h" },
+                { status = 1, buyoutAmount = 8000, quantity = 1, itemKey = { itemID = 60 }, itemLink = "|Hitem:60|h[Woven Bracers]|h" },
+                { status = 0, buyoutAmount = 999, quantity = 1, itemKey = { itemID = 60 } } })[i]
+    end,
+    GetItemKeyInfo = function(k) return { isCommodity = k.itemID == 50 } end }
+  FIRE("OWNED_AUCTIONS_UPDATED"); FIRE("AUCTION_HOUSE_CLOSED")
+end)
+local inc = GL.Incoming(); print("  incoming", inc.sold, inc.soldN, "spent ah", GL.Session().spent.ah)
+step("vendor spend", function() FIRE("MERCHANT_SHOW"); MONEY = 89000; FIRE("PLAYER_MONEY"); FIRE("MERCHANT_CLOSED") end)
+step("sale message", function() FIRE("CHAT_MSG_SYSTEM", "A buyer has been found for your auction of Linen Cloth.") end)
+print("  pending", GL.Incoming().pending)
+-- mailbox with the bracers sale arrived
+INBOX = { {} }
+function GetInboxHeaderInfo(i) return nil, nil, "Auction House", "Auction successful", 7600 end
+function GetInboxInvoiceInfo(i) return "seller", "Woven Bracers" end
+step("mail arrives", function() FIRE("MAIL_SHOW") end)
+inc = GL.Incoming(); print("  after mail: sold", inc.sold, inc.soldN, "mail", inc.mail, "total", inc.total)
+step("collect", function() MONEY = 89000 + 7600; FIRE("PLAYER_MONEY"); INBOX = {}; FIRE("MAIL_INBOX_UPDATE"); FIRE("MAIL_CLOSED") end)
+inc = GL.Incoming(); local ses = GL.Session()
+print("  after collect: mail", inc.mail, "total", inc.total, "earned ah", ses.earned.ah, "earned mail", ses.earned.mail)
+step("strip text + tooltip", function()
+  local slot = R.Strip.slots and R.Strip.slots.gold or nil
+  local def
+  for _, d in pairs(R.Strip.defs or R.Strip.slots or {}) do if d.order == 10 then def = d end end
+  def = def or slot
+  print("  text:", (def.text():gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")))
+  local lines = {}; def.tooltip(lines)
+  for _, l in ipairs(lines) do
+    if type(l) == "table" then print("   ", ((l[1] or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")), "|", ((l[2] or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")))
+    else print("   ", (l:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))) end
+  end
+end)
+step("reload keeps session", function() FIRE("PLAYER_ENTERING_WORLD", false, true); assert(GL.Session().spent.ah == 10300) end)
+step("login resets", function() FIRE("PLAYER_ENTERING_WORLD", true, false); assert(GL.SpentTotal() == 0) end)
+print("ERRORS:", #ERRORS)
+for _, e in ipairs(ERRORS) do print("  ", e) end
+print("---- 0.6.1 ----")
+local TH = R.modules.threat
+LOG = {}
+step("dps update", function() TH:UpdateDps() end)
+print("  dps shown", TH.dpsFrame:IsShown(), "h", TH.dpsFrame:GetHeight())
+for _, l in ipairs(LOG) do print("   ", (l:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))) end
+issecretvalue = function(v) return v == 999 end
+DM.combatSources[1].amountPerSecond = 999
+LOG = {}
+step("dps secret value", function() TH:UpdateDps() end)
+for _, l in ipairs(LOG) do print("   ", l) end
+issecretvalue = nil
+step("dps test bars", function() TH:TestDps() end)
+step("threat page", function() R.Hub.pages.threat = nil; R.Hub:Open("threat") end)
+-- junk
+INV[1][5] = { id = 52, count = 3, q = 0 }
+MerchantFrame = NEWOBJ("Frame")
+step("merchant junk", function()
+  MerchantFrame.__shown = false
+  for _, t in ipairs(TICKERS) do for i = 1, 8 do if not t.dead then pcall(t.fn) end end end  -- let old runs finish
+  MerchantFrame.__shown = true
+  FIRE("MERCHANT_SHOW"); FLUSH()
+  local t = TICKERS[#TICKERS]; for i = 1, 8 do if not t.dead then t.fn() end end
+end)
+print("  sold:", table.concat(SOLD, ", "))
+
+-- resolutions / header fit
+local function needW(win)
+  local who = win.who:GetWidth()
+  return 40 + who
+end
+for _, res in ipairs({ {1920,1080}, {1366,768}, {1024,768}, {800,600} }) do
+  UIParent.__w, UIParent.__h = res[1], res[2]
+  local fs = R:FitScale(860, 660)
+  local fits = 860 * fs <= res[1] and 660 * fs <= res[2]
+  print(string.format("  %dx%d hub scale %.2f fits=%s", res[1], res[2], fs, tostring(fits)))
+  if not fits then table.insert(ERRORS, "hub does not fit " .. res[1] .. "x" .. res[2]) end
+end
+UIParent.__w, UIParent.__h = 1920, 1080
+for _, cols in ipairs({ 4, 6, 8, 10 }) do
+  for _, nm in ipairs({ "Nero Wildleaves", "Theodore Thunderhoof-Longname" }) do
+    step("header cols=" .. cols .. " " .. nm, function()
+      R.modules.bags.db.columns = cols
+      R.Bags:Close(); R.Bags:Open(); R.Bags.who.text:SetText(nm); R.Bags:Refresh()
+      local f = R.Bags.frame
+      local need = 40 + R.Bags.who:GetWidth() + 10 + R.Bags.bagsChip:GetWidth() + R.Bags.bankChip:GetWidth() + R.Bags.mailChip:GetWidth() + 8 + 6+26+2+26+2+26+14
+      if f:GetWidth() < need - 0.5 then error(string.format("width %d < need %d", f:GetWidth(), need)) end
+    end)
+  end
+end
+R.modules.bags.db.columns = 10
+
+print("---- GOLD LEDGER ----")
+local GL = R.GoldLedger
+MONEY = 100000; GL.Reset()
+step("ah spend", function()
+  FIRE("AUCTION_HOUSE_SHOW"); MONEY = 90000; FIRE("PLAYER_MONEY"); MONEY = 89700; FIRE("PLAYER_MONEY")
+  Enum.AuctionStatus = { Sold = 1 }
+  C_AuctionHouse = { GetNumOwnedAuctions = function() return 3 end,
+    GetOwnedAuctionInfo = function(i)
+      return ({ { status = 1, buyoutAmount = 10000, quantity = 20, itemKey = { itemID = 50 }, itemLink = "|Hitem:50|h[Linen Cloth]|h" },
+                { status = 1, buyoutAmount = 8000, quantity = 1, itemKey = { itemID = 60 }, itemLink = "|Hitem:60|h[Woven Bracers]|h" },
+                { status = 0, buyoutAmount = 999, quantity = 1, itemKey = { itemID = 60 } } })[i]
+    end,
+    GetItemKeyInfo = function(k) return { isCommodity = k.itemID == 50 } end }
+  FIRE("OWNED_AUCTIONS_UPDATED"); FIRE("AUCTION_HOUSE_CLOSED")
+end)
+local inc = GL.Incoming(); print("  incoming", inc.sold, inc.soldN, "spent ah", GL.Session().spent.ah)
+step("vendor spend", function() FIRE("MERCHANT_SHOW"); MONEY = 89000; FIRE("PLAYER_MONEY"); FIRE("MERCHANT_CLOSED") end)
+step("sale message", function() FIRE("CHAT_MSG_SYSTEM", "A buyer has been found for your auction of Linen Cloth.") end)
+print("  pending", GL.Incoming().pending)
+-- mailbox with the bracers sale arrived
+INBOX = { {} }
+function GetInboxHeaderInfo(i) return nil, nil, "Auction House", "Auction successful", 7600 end
+function GetInboxInvoiceInfo(i) return "seller", "Woven Bracers" end
+step("mail arrives", function() FIRE("MAIL_SHOW") end)
+inc = GL.Incoming(); print("  after mail: sold", inc.sold, inc.soldN, "mail", inc.mail, "total", inc.total)
+step("collect", function() MONEY = 89000 + 7600; FIRE("PLAYER_MONEY"); INBOX = {}; FIRE("MAIL_INBOX_UPDATE"); FIRE("MAIL_CLOSED") end)
+inc = GL.Incoming(); local ses = GL.Session()
+print("  after collect: mail", inc.mail, "total", inc.total, "earned ah", ses.earned.ah, "earned mail", ses.earned.mail)
+step("strip text + tooltip", function()
+  local slot = R.Strip.slots and R.Strip.slots.gold or nil
+  local def
+  for _, d in pairs(R.Strip.defs or R.Strip.slots or {}) do if d.order == 10 then def = d end end
+  def = def or slot
+  print("  text:", (def.text():gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")))
+  local lines = {}; def.tooltip(lines)
+  for _, l in ipairs(lines) do
+    if type(l) == "table" then print("   ", ((l[1] or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")), "|", ((l[2] or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")))
+    else print("   ", (l:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))) end
+  end
+end)
+step("reload keeps session", function() FIRE("PLAYER_ENTERING_WORLD", false, true); assert(GL.Session().spent.ah == 10300) end)
+step("login resets", function() FIRE("PLAYER_ENTERING_WORLD", true, false); assert(GL.SpentTotal() == 0) end)
+print("ERRORS:", #ERRORS)
+for _, e in ipairs(ERRORS) do print("  ", e) end
