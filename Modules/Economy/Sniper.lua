@@ -1,0 +1,445 @@
+-- Economy: auction house sniper.
+--
+-- Forever's auction house has no pages and no "newest first", so "watch the
+-- last page" isn't possible. Instead, while the auction house is open and
+-- watching is on, it browses the whole auction house every few seconds: one
+-- request gives the lowest buyout of every item listed, so a fresh cheap
+-- listing shows up as soon as it lowers that item's lowest price.
+--
+-- A find is:
+--   list     an item on your snipe list at or under your price
+--   vendor   a vendor pays more than the buyout (after your minimum profit)
+--   de       gear whose disenchant value, after the AH cut, beats the buyout
+-- Finds pop up beside the auction house with a Buy button. Buyouts only:
+--   gear         one click buys that auction at its buyout
+--   commodities  Buy asks the server for the exact total, Confirm buys it
+-- Nothing is ever bought without your clicks.
+local _, R = ...
+local P = R.Prices
+local IsSecret = R.IsSecret
+
+local S = {}
+R.Sniper = S
+
+local AH = C_AuctionHouse
+local function db() return R.modules.economy.db end
+
+local function SortsByPrice()
+  local order = Enum and Enum.AuctionHouseSortOrder and Enum.AuctionHouseSortOrder.Price or 0
+  return { { sortOrder = order, reverseSort = false } }
+end
+
+---------------------------------------------------------------------------
+-- Request queue: one auction house request at a time, only when the game's
+-- request throttle is ready. Our own requests are marked so a search you make
+-- yourself in the auction house pauses watching instead of being trampled.
+---------------------------------------------------------------------------
+S.queue = {}
+local ours = false
+local busyUntil = 0
+
+local function Ready()
+  if not S.open then return false end
+  if GetTime() < busyUntil then return false end
+  return not AH.IsThrottledMessageSystemReady or AH.IsThrottledMessageSystemReady()
+end
+
+function S.Send(kind, fn)
+  table.insert(S.queue, { kind = kind, fn = fn })
+  S.Pump()
+end
+
+local retrying = false
+function S.Pump()
+  if #S.queue == 0 then return end
+  if not Ready() then
+    -- not yet (our own spacing or the game's throttle): look again shortly
+    if S.open and not retrying then
+      retrying = true
+      C_Timer.After(0.5, function() retrying = false; S.Pump() end)
+    end
+    return
+  end
+  local job = table.remove(S.queue, 1)
+  ours = true
+  local ok, err = pcall(job.fn)
+  ours = false
+  busyUntil = GetTime() + 0.4
+  if not ok and R.db.debug then R:Print("sniper request failed: " .. tostring(err)) end
+  if #S.queue > 0 and not retrying then
+    retrying = true
+    C_Timer.After(0.5, function() retrying = false; S.Pump() end)
+  end
+end
+
+---------------------------------------------------------------------------
+-- Watching loop
+---------------------------------------------------------------------------
+S.finds = {}   -- key -> find
+S.order = {}   -- keys, newest first
+S.passes, S.items = 0, 0
+
+function S.Interval() return db().snipeInterval or 5 end
+
+S.loop = 0
+function S.SetWatching(v)
+  local was = S.watching
+  S.watching = v and true or false
+  db().snipeOn = S.watching
+  if S.watching and not was then
+    S.loop = S.loop + 1 -- one timer chain at a time
+    S.Tick(S.loop)
+  end
+  R:Fire("SNIPER_CHANGED")
+end
+
+function S.Tick(id)
+  if id ~= S.loop or not (S.open and S.watching) then return end
+  if S.pausedUntil and GetTime() < S.pausedUntil then
+    C_Timer.After(1, function() S.Tick(id) end)
+    return
+  end
+  if not S.inPass then
+    S.inPass = true
+    S.passStarted = GetTime()
+    S.Send("browse", function()
+      AH.SendBrowseQuery({ searchString = "", sorts = SortsByPrice(), filters = {}, itemClassFilters = {} })
+    end)
+  end
+  -- next pass: interval after this one started (and only once it's done)
+  C_Timer.After(S.Interval(), function()
+    if S.inPass and GetTime() - (S.passStarted or 0) > 30 then S.inPass = false end -- stuck: start again
+    S.Tick(id)
+  end)
+end
+
+-- Read browse results; ask for more until we have them all.
+function S.OnBrowse()
+  if not S.inPass then return end
+  local list = AH.GetBrowseResults and AH.GetBrowseResults() or {}
+  S.Check(list)
+  if AH.HasFullBrowseResults and not AH.HasFullBrowseResults() then
+    S.Send("more", function() AH.RequestMoreBrowseResults() end)
+  else
+    S.inPass = false
+    S.passes = S.passes + 1
+    S.items = #list
+    S.lastPass = GetTime()
+    R:Fire("SNIPER_CHANGED")
+  end
+end
+
+---------------------------------------------------------------------------
+-- What counts as a find
+---------------------------------------------------------------------------
+local function KeyOf(k) return k.itemID .. ":" .. (k.itemLevel or 0) .. ":" .. (k.itemSuffix or 0) end
+
+function S.ListMax(itemID)
+  local l = db().snipeList
+  return l and l[itemID]
+end
+
+-- Vendor and disenchant values, cached (the whole auction house is checked
+-- every few seconds, so these are worked out once per item, then reused)
+local sellCache, deCache = {}, {}
+local GetItemInfoInstant = (C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant
+local function SellOf(id)
+  local v = sellCache[id]
+  if v == nil then
+    v = P.Sell(id)
+    if v == nil then return nil end -- not loaded yet: try again next pass
+    sellCache[id] = v
+  end
+  return v
+end
+local function DEOf(id)
+  local c = deCache[id]
+  if c and GetTime() - c.t < 120 then return c.v end
+  local _, _, _, _, _, classID = GetItemInfoInstant(id)
+  local v = false
+  if classID == 2 or classID == 4 then v = R.Disenchant.Value(id) or false end -- weapons, armor
+  deCache[id] = { v = v, t = GetTime() }
+  return v
+end
+
+-- Returns reason, profit (per unit), worth (per unit) or nil
+function S.Judge(itemID, price)
+  local max = S.ListMax(itemID)
+  if max and price <= max then return "list", max - price, max end
+  local cut = P.Cut()
+  if db().snipeVendor then
+    local sell = SellOf(itemID)
+    if sell and sell > 0 and sell - price >= (db().snipeVendorMin or 10) then return "vendor", sell - price, sell end
+  end
+  if db().snipeDE and R.Disenchant then
+    local v = DEOf(itemID)
+    if v then
+      local net = v * (1 - cut)
+      if net - price >= (db().snipeDEMin or 100) then return "de", net - price, net end
+    end
+  end
+  return nil
+end
+
+function S.Check(list)
+  local now = GetTime()
+  for _, r in ipairs(list) do
+    local k = r.itemKey
+    local price = r.minPrice
+    if k and k.itemID and type(price) == "number" and price > 0 and not IsSecret(price)
+       and not (k.battlePetSpeciesID and k.battlePetSpeciesID > 0) then
+      local reason, profit, worth = S.Judge(k.itemID, price)
+      local key = KeyOf(k)
+      local f = S.finds[key]
+      if reason then
+        if not f or f.price ~= price then
+          local fresh = not f
+          f = f or { key = key, itemKey = k }
+          f.itemID, f.price, f.reason, f.profit, f.worth = k.itemID, price, reason, profit, worth
+          f.total, f.at = r.totalQuantity, now
+          f.state, f.quote, f.auctionID, f.qty = "new", nil, nil, nil
+          S.finds[key] = f
+          if fresh then
+            table.insert(S.order, 1, key)
+            if db().snipeSound ~= false then PlaySound(SOUNDKIT and SOUNDKIT.AUCTION_WINDOW_OPEN or 5274, "Master") end
+          end
+          S.Lookup(f)
+        end
+      elseif f and f.state ~= "bought" then
+        S.Drop(key) -- gone or no longer cheap
+      end
+    end
+  end
+  -- keep the list short: oldest finds go
+  while #S.order > 12 do S.finds[table.remove(S.order)] = nil end
+  R:Fire("SNIPER_CHANGED")
+end
+
+function S.Drop(key)
+  S.finds[key] = nil
+  for i, k in ipairs(S.order) do if k == key then table.remove(S.order, i) break end end
+  R:Fire("SNIPER_CHANGED")
+end
+
+function S.List()
+  local out = {}
+  for _, k in ipairs(S.order) do if S.finds[k] then table.insert(out, S.finds[k]) end end
+  return out
+end
+
+---------------------------------------------------------------------------
+-- Getting a find ready to buy: look up its listings
+---------------------------------------------------------------------------
+function S.IsCommodity(f)
+  if f.commodity ~= nil then return f.commodity end
+  local info = AH.GetItemKeyInfo and AH.GetItemKeyInfo(f.itemKey)
+  if info and info.isCommodity ~= nil then f.commodity = info.isCommodity
+  elseif AH.GetItemCommodityStatus then
+    local st = AH.GetItemCommodityStatus(f.itemID)
+    f.commodity = Enum and Enum.ItemCommodityStatus and st == Enum.ItemCommodityStatus.Commodity or false
+  else
+    f.commodity = false
+  end
+  return f.commodity
+end
+
+function S.Lookup(f)
+  f.state = "looking"
+  S.Send("search", function() AH.SendSearchQuery(f.itemKey, SortsByPrice(), true) end)
+end
+
+-- The most to pay per unit for this find
+local function Limit(f)
+  if f.reason == "list" then return f.worth end
+  if f.reason == "vendor" then return f.worth - (db().snipeVendorMin or 10) end
+  return f.worth - (db().snipeDEMin or 100)
+end
+
+function S.OnCommodityResults(itemID)
+  for _, f in pairs(S.finds) do
+    if f.itemID == itemID and f.state == "looking" then
+      local limit, qty, cost = Limit(f), 0, 0
+      for i = 1, (AH.GetNumCommoditySearchResults(itemID) or 0) do
+        local r = AH.GetCommoditySearchResultInfo(itemID, i)
+        if r and r.unitPrice and r.unitPrice <= limit then
+          local mine = r.numOwnerItems or 0
+          local n = (r.quantity or 0) - mine
+          if n > 0 then qty, cost = qty + n, cost + n * r.unitPrice end
+        elseif r and r.unitPrice and r.unitPrice > limit then
+          break
+        end
+      end
+      if f.reason == "list" and db().snipeListQty and db().snipeListQty[itemID] then
+        qty = math.min(qty, db().snipeListQty[itemID])
+      end
+      if qty > 0 then f.qty, f.cost, f.state = qty, cost, "ready" else S.Drop(f.key) end
+    end
+  end
+  R:Fire("SNIPER_CHANGED")
+end
+
+function S.OnItemResults(itemKey)
+  for _, f in pairs(S.finds) do
+    if f.state == "looking" and f.itemKey.itemID == (itemKey and itemKey.itemID) then
+      local limit, best
+      limit = Limit(f)
+      for i = 1, (AH.GetNumItemSearchResults(f.itemKey) or 0) do
+        local r = AH.GetItemSearchResultInfo(f.itemKey, i)
+        local each = r and r.buyoutAmount and (r.buyoutAmount / math.max(r.quantity or 1, 1))
+        if each and each <= limit and not r.containsOwnerItem and (not best or r.buyoutAmount < best.buyoutAmount) then
+          best = r
+        end
+      end
+      if best then
+        f.auctionID, f.buyout, f.qty, f.state = best.auctionID, best.buyoutAmount, best.quantity or 1, "ready"
+      else
+        S.Drop(f.key)
+      end
+    end
+  end
+  R:Fire("SNIPER_CHANGED")
+end
+
+---------------------------------------------------------------------------
+-- Buying (only from your clicks)
+---------------------------------------------------------------------------
+function S.Buy(f)
+  if f.state ~= "ready" then return end
+  if S.IsCommodity(f) then
+    S.pending = f
+    f.state = "quoting"
+    AH.StartCommoditiesPurchase(f.itemID, f.qty)
+  else
+    S.pending = f
+    f.state = "buying"
+    AH.PlaceBid(f.auctionID, f.buyout)
+  end
+  R:Fire("SNIPER_CHANGED")
+end
+
+function S.Confirm(f)
+  if f.state ~= "quoted" then return end
+  f.state = "buying"
+  AH.ConfirmCommoditiesPurchase(f.itemID, f.qty)
+  R:Fire("SNIPER_CHANGED")
+end
+
+function S.Cancel(f)
+  if f.state == "quoted" or f.state == "quoting" then
+    if AH.CancelCommoditiesPurchase then AH.CancelCommoditiesPurchase() end
+  end
+  S.pending = nil
+  S.Drop(f.key)
+end
+
+function S.OnQuote(unit, total)
+  local f = S.pending
+  if not f or f.state ~= "quoting" then return end
+  f.quote, f.quoteUnit = total, unit
+  -- price moved past the limit since the lookup: don't offer it
+  if unit and unit > Limit(f) then
+    if AH.CancelCommoditiesPurchase then AH.CancelCommoditiesPurchase() end
+    R:Print("sniper: " .. P.Name(f.itemID) .. " went up to " .. R.T.Money(unit) .. " each. Skipped.")
+    S.pending = nil
+    S.Drop(f.key)
+    return
+  end
+  f.state = "quoted"
+  R:Fire("SNIPER_CHANGED")
+end
+
+function S.Bought(ok)
+  local f = S.pending
+  S.pending = nil
+  if not f then return end
+  if ok then
+    f.state = "bought"
+    R:Print("sniper: bought " .. (f.qty or 1) .. "\195\151 " .. P.Name(f.itemID) .. " for " .. R.T.Money(f.quote or f.buyout or 0) .. ".")
+    C_Timer.After(3, function() S.Drop(f.key) end)
+  else
+    R:Print("sniper: couldn't buy " .. P.Name(f.itemID) .. " (someone may have beaten you to it).")
+    S.Drop(f.key)
+  end
+  R:Fire("SNIPER_CHANGED")
+end
+
+---------------------------------------------------------------------------
+-- Snipe list
+---------------------------------------------------------------------------
+function S.AddToList(itemID, maxEach, qty)
+  local d = db()
+  d.snipeList = d.snipeList or {}
+  d.snipeListQty = d.snipeListQty or {}
+  d.snipeList[itemID] = maxEach
+  d.snipeListQty[itemID] = qty
+  R:Fire("SNIPER_CHANGED")
+end
+
+function S.RemoveFromList(itemID)
+  local d = db()
+  if d.snipeList then d.snipeList[itemID] = nil end
+  if d.snipeListQty then d.snipeListQty[itemID] = nil end
+  R:Fire("SNIPER_CHANGED")
+end
+
+-- "1g 20s 5c", "50s", "75c", or a bare number in gold ("1.5" = 1g 50s)
+function S.ParseMoney(text)
+  if type(text) ~= "string" then return nil end
+  text = text:lower():gsub(",", ".")
+  local total, any = 0, false
+  for num, unit in text:gmatch("([%d%.]+)%s*([gsc]?)") do
+    local n = tonumber(num)
+    if n then
+      any = true
+      if unit == "s" then total = total + n * 100
+      elseif unit == "c" then total = total + n
+      else total = total + n * 10000 end
+    end
+  end
+  if not any then return nil end
+  return math.floor(total + 0.5)
+end
+
+---------------------------------------------------------------------------
+-- Events
+---------------------------------------------------------------------------
+function S.Init()
+  AH = AH or C_AuctionHouse
+  if S.inited or not AH then return end
+  S.inited = true
+  R:On("AUCTION_HOUSE_SHOW", function()
+    S.open = true
+    S.finds, S.order, S.queue = {}, {}, {}
+    if db().snipeOn then S.SetWatching(true) end
+    R:Fire("SNIPER_CHANGED")
+  end)
+  R:On("AUCTION_HOUSE_CLOSED", function()
+    S.open, S.inPass, S.pending = false, false, nil
+    S.watching = false -- db().snipeOn remembers it for next time
+    S.queue = {}
+    R:Fire("SNIPER_CHANGED")
+  end)
+  R:On("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED", S.OnBrowse)
+  R:On("AUCTION_HOUSE_BROWSE_RESULTS_ADDED", S.OnBrowse)
+  R:On("AUCTION_HOUSE_BROWSE_FAILURE", function() S.inPass = false end)
+  R:On("COMMODITY_SEARCH_RESULTS_UPDATED", S.OnCommodityResults)
+  R:On("ITEM_SEARCH_RESULTS_UPDATED", S.OnItemResults)
+  R:On("COMMODITY_PRICE_UPDATED", S.OnQuote)
+  R:On("COMMODITY_PRICE_UNAVAILABLE", function() if S.pending then S.Drop(S.pending.key); S.pending = nil end end)
+  R:On("COMMODITY_PURCHASE_SUCCEEDED", function() S.Bought(true) end)
+  R:On("COMMODITY_PURCHASE_FAILED", function() S.Bought(false) end)
+  R:On("AUCTION_HOUSE_PURCHASE_COMPLETED", function() S.Bought(true) end)
+  R:On("AUCTION_HOUSE_THROTTLED_SYSTEM_READY", S.Pump)
+  R:On("AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED", function()
+    busyUntil = GetTime() + 5 -- the server dropped one: back off
+    if R.db.debug then R:Print("sniper: the auction house dropped a request; slowing down.") end
+  end)
+  -- a search you make yourself in the auction house pauses watching for 20s
+  for _, fn in ipairs({ "SendBrowseQuery", "SendSearchQuery", "SendSellSearchQuery" }) do
+    if AH[fn] then
+      hooksecurefunc(AH, fn, function()
+        if not ours then S.pausedUntil = GetTime() + 20 end
+      end)
+    end
+  end
+end

@@ -21,6 +21,8 @@ local M = R:NewModule("economy", {
     flagMin = 10,       -- copper profit per item before an item gets a buy flag
     priceSource = "auctioneer", -- "auctioneer" | "goldwright"
     disenchant = true,  -- disenchant estimates on tooltips and in crafting
+    snipeOn = false, snipeInterval = 5, snipeVendor = true, snipeVendorMin = 10,
+    snipeDE = true, snipeDEMin = 100, snipeSound = true, snipePanel = true, snipeList = {}, snipeListQty = {},
     shopMargin = 10,    -- % taken off disenchant value for the shopping list
     deMatPrice = "market", -- "market" | "lowest": how disenchant mats are valued
     buy = {},
@@ -48,6 +50,7 @@ local function ImportVendorValue(db)
 end
 
 function M:OnEnable(db)
+  if R.SniperUI then R.SniperUI.Init() end
   if db.panelOffset == 44 then db.panelOffset = 64 end -- 0.1 sat on the profession tabs
   ImportVendorValue(db)
   -- 0.3 kept recipes per character only; move them to the shared store

@@ -1,0 +1,246 @@
+-- Economy: sniper panel beside the auction house, and the Sniper tab.
+local _, R = ...
+local T, W, P = R.T, R.W, R.Prices
+local S = R.Sniper
+local E = {} -- this file's bits
+R.SniperUI = E
+
+local function db() return R.modules.economy.db end
+
+local TAG = { list = { "gold", "LIST" }, vendor = { "vendor", "VENDOR" }, de = { "de", "DISENCHANT" } }
+
+---------------------------------------------------------------------------
+-- Panel beside the auction house
+---------------------------------------------------------------------------
+local ROWS, ROW_H, WIDTH = 8, 46, 300
+
+function E.BuildPanel()
+  if E.panel or not AuctionHouseFrame then return end
+  local f = W.Frame(AuctionHouseFrame, WIDTH, 92 + ROWS * ROW_H, "bg", "line")
+  f:SetPoint("TOPLEFT", AuctionHouseFrame, "TOPRIGHT", 6, 0)
+  f:SetFrameStrata("HIGH")
+
+  local title = W.Caps(f, "Sniper"); T.SetColor(title, "gold"); title:SetPoint("TOPLEFT", 12, -12)
+  f.state = W.Text(f, "", 11, "muted"); f.state:SetPoint("TOPLEFT", 12, -30); f.state:SetPoint("RIGHT", -12, 0)
+  f.toggle = W.Button(f, "Start watching", "primary", function()
+    S.SetWatching(not S.watching)
+  end, 120)
+  f.toggle:SetHeight(24); f.toggle:SetPoint("TOPRIGHT", -10, -8)
+
+  f.rows = {}
+  for i = 1, ROWS do
+    local r = W.Frame(f, WIDTH - 20, ROW_H - 4, "raised", "lineSoft")
+    r:SetPoint("TOPLEFT", 10, -52 - (i - 1) * ROW_H)
+    r.icon = r:CreateTexture(nil, "ARTWORK"); r.icon:SetSize(30, 30); r.icon:SetPoint("LEFT", 6, 0)
+    r.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    r.name = W.Text(r, "", 12, "text", "bold"); r.name:SetPoint("TOPLEFT", r.icon, "TOPRIGHT", 8, 1); r.name:SetPoint("RIGHT", -96, 0)
+    r.info = W.Text(r, "", 11, "muted"); r.info:SetPoint("BOTTOMLEFT", r.icon, "BOTTOMRIGHT", 8, 0); r.info:SetPoint("RIGHT", -96, 0)
+    r.buy = W.Button(r, "Buy", "primary", function() if r.find then E.OnBuy(r.find) end end, 80)
+    r.buy:SetHeight(26); r.buy:SetPoint("RIGHT", -6, 0)
+    r.x = W.IconButton(r, "close", 16, function() if r.find then S.Cancel(r.find) end end, "Dismiss")
+    r.x:SetPoint("TOPRIGHT", -2, -2)
+    r:SetScript("OnEnter", function(self)
+      if not self.find then return end
+      GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+      GameTooltip:SetItemByID(self.find.itemID)
+      GameTooltip:Show()
+    end)
+    r:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    r:Hide()
+    f.rows[i] = r
+  end
+  f.empty = W.Text(f, "", 12, "muted", "regular", "CENTER"); f.empty:SetPoint("TOP", 0, -90); f.empty:SetWidth(WIDTH - 40); f.empty:SetWordWrap(true)
+  E.panel = f
+  f:SetShown(db().snipePanel ~= false)
+end
+
+function E.OnBuy(find)
+  if find.state == "ready" then S.Buy(find)
+  elseif find.state == "quoted" then S.Confirm(find) end
+end
+
+local function Each(f)
+  return T.Money(f.price) .. (f.qty and f.qty > 1 and T.Hex("muted", " each") or "")
+end
+
+function E.Refresh()
+  local f = E.panel
+  if not f then return end
+  f.toggle:SetLabel(S.watching and "Stop" or "Start watching")
+  if not S.open then
+    f.state:SetText("")
+  elseif S.watching then
+    local paused = S.pausedUntil and GetTime() < S.pausedUntil
+    f.state:SetText(paused and T.Hex("warn", "Paused while you search") or
+      (T.Hex("gain", "Watching") .. T.Hex("muted", ", every " .. S.Interval() .. "s" ..
+        (S.passes > 0 and (", " .. S.items .. " items checked") or ""))))
+  else
+    f.state:SetText(T.Hex("dim", "Not watching"))
+  end
+  local list = S.List()
+  for i, r in ipairs(f.rows) do
+    local find = list[i]
+    r.find = find
+    if find then
+      r.icon:SetTexture(P.Icon(find.itemID))
+      r.name:SetText(P.Name(find.itemID))
+      local tag = TAG[find.reason] or TAG.list
+      local qty = find.qty and find.qty > 1 and (find.qty .. "\195\151 ") or ""
+      local line = T.Hex(tag[1], tag[2]) .. "  " .. qty .. Each(find)
+      if find.profit and find.profit > 0 then line = line .. "  " .. T.Signed(find.profit) .. (qty ~= "" and T.Hex("muted", " ea") or "") end
+      r.info:SetText(line)
+      local st = find.state
+      if st == "ready" then
+        r.buy:SetLabel(S.IsCommodity(find) and "Buy" or ("Buy " .. T.Money(find.buyout or find.price)))
+        r.buy:Enable()
+      elseif st == "quoted" then
+        r.buy:SetLabel("Confirm " .. T.Money(find.quote or 0)); r.buy:Enable()
+      elseif st == "looking" or st == "new" then
+        r.buy:SetLabel("..."); r.buy:Disable()
+      elseif st == "quoting" or st == "buying" then
+        r.buy:SetLabel("Buying"); r.buy:Disable()
+      elseif st == "bought" then
+        r.buy:SetLabel("Bought"); r.buy:Disable()
+      end
+      r:Show()
+    else
+      r:Hide()
+    end
+  end
+  if #list == 0 then
+    f.empty:SetText(S.watching and "Nothing yet. Finds show up here with a Buy button." or
+      "Start watching to check the auction house every few seconds for your snipe list, vendor profit and disenchant profit.")
+    f.empty:Show()
+  else
+    f.empty:Hide()
+  end
+end
+
+---------------------------------------------------------------------------
+-- Sniper tab (Economy page)
+---------------------------------------------------------------------------
+local STEPS_MONEY = { 0, 1, 5, 10, 25, 50, 100, 500, 1000, 5000, 10000, 50000 }
+local STEPS_SEC = { 3, 5, 10, 15, 30, 60 }
+
+function E.BuildTab(host)
+  local scroll, tab = W.Scroll(host)
+  scroll:SetAllPoints()
+  tab:SetWidth((host:GetWidth() and host:GetWidth() > 0) and host:GetWidth() or 690)
+  local PAD, y = 18, -16
+
+  local intro = W.Text(tab, "While the auction house is open and watching is on, ROZZAui checks every item's lowest buyout every few seconds. "
+    .. "Finds pop up beside the auction house with a Buy button. Buyouts only, never bids, and nothing is bought without your click.", 11, "muted")
+  intro:SetPoint("TOPLEFT", PAD, y); intro:SetPoint("RIGHT", tab, "RIGHT", -PAD, 0); intro:SetWordWrap(true)
+  y = y - 46
+
+  local function row(label, desc)
+    local r = W.Frame(tab, 10, 52, "raised", "lineSoft")
+    r:SetPoint("TOPLEFT", PAD, y); r:SetPoint("TOPRIGHT", -PAD, y)
+    W.Text(r, label, 12, "text", "bold"):SetPoint("TOPLEFT", 12, -10)
+    local d = W.Text(r, desc, 11, "muted"); d:SetPoint("TOPLEFT", 12, -28); d:SetPoint("RIGHT", -250, 0)
+    y = y - 60
+    return r
+  end
+  local function stepper(r, key, steps, default, fmt, x)
+    local function idx() for i, v in ipairs(steps) do if v >= (db()[key] or default) then return i end end return #steps end
+    local st = W.Stepper(r, idx, function(i) db()[key] = steps[i]; R:Fire("SNIPER_CHANGED") end, 1, 1, #steps, function(i) return fmt(steps[i]) end)
+    st:SetWidth(110); st:SetPoint("RIGHT", x or -12, 0)
+  end
+  local money = function(v) return v == 0 and "any" or T.Money(v) end
+
+  local r1 = row("Check every", "How often the whole auction house is checked while you watch.")
+  stepper(r1, "snipeInterval", STEPS_SEC, 5, function(v) return v .. " sec" end)
+  local r2 = row("Vendor profit", "Flag anything a vendor pays at least this much more for than its buyout.")
+  W.Toggle(r2, function() return db().snipeVendor end, function(v) db().snipeVendor = v end):SetPoint("RIGHT", -12, 0)
+  stepper(r2, "snipeVendorMin", STEPS_MONEY, 10, money, -66)
+  local r3 = row("Disenchant profit", "Flag gear whose disenchant value, after the AH cut, beats its buyout by this much.")
+  W.Toggle(r3, function() return db().snipeDE end, function(v) db().snipeDE = v end):SetPoint("RIGHT", -12, 0)
+  stepper(r3, "snipeDEMin", STEPS_MONEY, 100, money, -66)
+  local r4 = row("Sound", "A chime when something new turns up.")
+  W.Toggle(r4, function() return db().snipeSound ~= false end, function(v) db().snipeSound = v end):SetPoint("RIGHT", -12, 0)
+  local r5 = row("Show the sniper beside the auction house", "")
+  W.Toggle(r5, function() return db().snipePanel ~= false end, function(v)
+    db().snipePanel = v; if E.panel then E.panel:SetShown(v) end
+  end):SetPoint("RIGHT", -12, 0)
+
+  -- snipe list
+  y = y - 6
+  W.Caps(tab, "Snipe list"):SetPoint("TOPLEFT", PAD, y); y = y - 20
+  local add = W.Frame(tab, 10, 52, "raised", "lineSoft")
+  add:SetPoint("TOPLEFT", PAD, y); add:SetPoint("TOPRIGHT", -PAD, y)
+  y = y - 60
+  local function field(w, hint)
+    local b = CreateFrame("EditBox", nil, add, "BackdropTemplate")
+    W.Skin(b, "field", "lineSoft"); b:SetSize(w, 26); b:SetAutoFocus(false)
+    b:SetFontObject(T.Font("regular", 12)); b:SetTextInsets(8, 8, 0, 0)
+    b.hint = W.Text(b, hint, 12, "dim"); b.hint:SetPoint("LEFT", 8, 0)
+    b:SetScript("OnTextChanged", function(s) s.hint:SetShown(s:GetText() == "") end)
+    b:SetScript("OnEscapePressed", function(s) s:ClearFocus() end)
+    return b
+  end
+  local item = field(230, "Shift-click an item, or its ID")
+  item:SetPoint("LEFT", 10, 0)
+  local price = field(110, "Max each: 1g 50s")
+  price:SetPoint("LEFT", item, "RIGHT", 6, 0)
+  local qty = field(70, "Qty")
+  qty:SetPoint("LEFT", price, "RIGHT", 6, 0)
+  E.itemBox = item
+  local addBtn = W.Button(add, "Add", "primary", function()
+    local id = tonumber((item.link or item:GetText()):match("item:(%d+)") or item:GetText():match("^%s*(%d+)%s*$"))
+    local max = S.ParseMoney(price:GetText())
+    if not id or not max then R:Print("sniper: pick an item (Shift-click it) and a price, like 1g 50s.") return end
+    S.AddToList(id, max, tonumber(qty:GetText()))
+    item:SetText(""); item.link = nil; price:SetText(""); qty:SetText("")
+    tab.list:SetItems(E.ListItems())
+  end, 70)
+  addBtn:SetHeight(26); addBtn:SetPoint("RIGHT", -10, 0)
+
+  local list = W.List(tab, 34, function(r)
+    r.icon = r:CreateTexture(nil, "ARTWORK"); r.icon:SetSize(22, 22); r.icon:SetPoint("LEFT", 8, 0)
+    r.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    r.name = W.Text(r, "", 12, "text"); r.name:SetPoint("LEFT", r.icon, "RIGHT", 8, 0); r.name:SetPoint("RIGHT", -230, 0)
+    r.max = W.Text(r, "", 12, "text", "bold", "RIGHT"); r.max:SetWidth(110); r.max:SetPoint("RIGHT", -110, 0)
+    r.qty = W.Text(r, "", 11, "muted", "regular", "RIGHT"); r.qty:SetWidth(60); r.qty:SetPoint("RIGHT", -40, 0)
+    r.x = W.IconButton(r, "close", 18, function() if r.item then S.RemoveFromList(r.item.id); list:SetItems(E.ListItems()) end end, "Remove")
+    r.x:SetPoint("RIGHT", -8, 0)
+  end, function(r, it)
+    r.icon:SetTexture(P.Icon(it.id))
+    r.name:SetText(P.Name(it.id))
+    r.max:SetText(T.Hex("muted", "up to ") .. T.Money(it.max))
+    r.qty:SetText(it.qty and ("max " .. it.qty) or "")
+  end)
+  list:SetPoint("TOPLEFT", PAD, y)
+  list:SetPoint("RIGHT", tab, "RIGHT", -PAD, 0)
+  list:SetHeight(34 * 8)
+  tab.list = list
+  scroll:SetContentHeight(-y + 34 * 8 + 20)
+
+  function host:Fill() list:SetItems(E.ListItems()) end
+end
+
+function E.ListItems()
+  local out = {}
+  for id, max in pairs(db().snipeList or {}) do
+    table.insert(out, { id = id, max = max, qty = db().snipeListQty and db().snipeListQty[id] })
+  end
+  table.sort(out, function(a, b) return P.Name(a.id) < P.Name(b.id) end)
+  return out
+end
+
+---------------------------------------------------------------------------
+-- Wiring
+---------------------------------------------------------------------------
+function E.Init()
+  S.Init()
+  R:Listen("SNIPER_CHANGED", function() E.Refresh() end)
+  R:On("AUCTION_HOUSE_SHOW", function() E.BuildPanel(); E.Refresh() end)
+  C_Timer.NewTicker(1, function() if E.panel and E.panel:IsVisible() then E.Refresh() end end)
+  -- Shift-click an item into the snipe list box
+  hooksecurefunc("ChatEdit_InsertLink", function(link)
+    local b = E.itemBox
+    if b and b:HasFocus() and type(link) == "string" and link:find("item:") then
+      b.link = link
+      b:SetText(link)
+    end
+  end)
+end

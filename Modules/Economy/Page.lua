@@ -533,12 +533,12 @@ end
 ---------------------------------------------------------------------------
 function Page:Build(page)
   local tabs = {}
-  local bar = W.Tabs(page, { "Craft profit", "Deals", "Shopping", "Vendor prices", "Options" }, function(i)
+  local bar = W.Tabs(page, { "Craft profit", "Deals", "Shopping", "Sniper", "Vendor prices", "Options" }, function(i)
     for j, t in ipairs(tabs) do t:SetShown(i == j) end
     if tabs[i] and tabs[i].Fill then tabs[i]:Fill() end
   end)
   bar:SetPoint("TOPLEFT"); bar:SetPoint("TOPRIGHT")
-  for i, build in ipairs({ BuildCraft, BuildDeals, BuildShopping, BuildVendor, BuildOptions }) do
+  for i, build in ipairs({ BuildCraft, BuildDeals, BuildShopping, function(t) R.SniperUI.BuildTab(t) end, BuildVendor, BuildOptions }) do
     local t = CreateFrame("Frame", nil, page)
     t:SetPoint("TOPLEFT", bar, "BOTTOMLEFT"); t:SetPoint("BOTTOMRIGHT")
     build(t)
