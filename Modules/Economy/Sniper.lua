@@ -419,6 +419,7 @@ function S.Bought(ok)
   S.pending = nil
   if not f then return end
   if ok then
+    S.Tag(f)
     f.state = "bought"
     R:Print("sniper: bought " .. (f.qty or 1) .. "\195\151 " .. P.Name(f.itemID) .. " for " .. R.T.Money(f.quote or f.buyout or 0) .. ".")
     C_Timer.After(3, function() S.Drop(f.key) end)
@@ -476,6 +477,46 @@ function S.OnError(err)
 end
 
 ---------------------------------------------------------------------------
+-- Tags: what each bought item was bought for, shown on its tooltip so you
+-- don't disenchant something meant for a vendor (or the other way round).
+-- A tag goes once you no longer have that item (after it reached your bags),
+-- or after two weeks.
+---------------------------------------------------------------------------
+local TAG_DAYS = 14
+
+local function Tags()
+  R.db.snipeTags = R.db.snipeTags or {}
+  return R.db.snipeTags
+end
+
+function S.Tag(f)
+  local t = Tags()
+  local old = t[f.itemID]
+  local n = (f.qty or 1) + ((old and old.reason == f.reason and old.n) or 0)
+  local each = f.cost and f.qty and f.qty > 0 and (f.cost / f.qty) or f.buyout or f.price
+  t[f.itemID] = { reason = f.reason, n = n, each = math.floor((each or 0) + 0.5), worth = f.worth, at = time() }
+end
+
+function S.TagFor(itemID)
+  local tag = itemID and Tags()[itemID]
+  if not tag then return nil end
+  if time() - (tag.at or 0) > TAG_DAYS * 86400 then Tags()[itemID] = nil return nil end
+  return tag
+end
+
+-- Drop tags for items you no longer have (only once they've been in your bags,
+-- since bought items wait in the mail first).
+function S.SweepTags()
+  local count = (C_Item and C_Item.GetItemCount) or GetItemCount
+  for id, tag in pairs(Tags()) do
+    local have = count(id, true) or 0
+    if have > 0 then tag.seen = true
+    elseif tag.seen then Tags()[id] = nil end
+    if time() - (tag.at or 0) > TAG_DAYS * 86400 then Tags()[id] = nil end
+  end
+end
+
+---------------------------------------------------------------------------
 -- Snipe list
 ---------------------------------------------------------------------------
 function S.AddToList(itemID, maxEach, qty)
@@ -520,6 +561,11 @@ function S.Init()
   if S.inited or not AH then return end
   S.inited = true
   S.SoundBack() -- left changed by a crash mid-watch
+  R:On("BAG_UPDATE_DELAYED", function()
+    if S.sweepPending then return end
+    S.sweepPending = true
+    C_Timer.After(2, function() S.sweepPending = false; S.SweepTags() end)
+  end)
   R:On("PLAYER_LOGOUT", S.SoundBack)
   R:On("AUCTION_HOUSE_SHOW", function()
     S.open = true

@@ -102,6 +102,22 @@ local function Add(tooltip, data)
   local sell, maxStack = P.Sell(itemID)
   if sell == nil then return end
 
+  -- bought by the sniper: say what for, before anything else
+  local tag = R.Sniper and R.Sniper.TagFor(itemID)
+  if tag then
+    local what = tag.reason == "vendor" and T.Hex("vendor", "bought to VENDOR")
+      or tag.reason == "de" and T.Hex("de", "bought to DISENCHANT")
+      or T.Hex("gold", "bought from your snipe list")
+    tooltip:AddLine(" ")
+    tooltip:AddDoubleLine(T.Hex("gold", "ROZZAsnipe: ") .. what,
+      T.Hex("muted", "paid ") .. T.Money(tag.each or 0) .. (tag.n and tag.n > 1 and T.Hex("muted", " each") or ""))
+    if tag.reason == "vendor" and tag.worth then
+      tooltip:AddLine(T.Hex("muted", "Vendor pays " .. T.Money(tag.worth) .. " each"))
+    elseif tag.reason == "de" and tag.worth then
+      tooltip:AddLine(T.Hex("muted", "Disenchant worth ~" .. T.Money(math.floor(tag.worth)) .. " each, after the AH cut"))
+    end
+  end
+
   local count = StackCount(tooltip, data)
   local full = (IsShiftKeyDown() and maxStack > 1 and maxStack ~= count) and maxStack or nil
   local buy, est = P.Buy(itemID)
