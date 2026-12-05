@@ -428,6 +428,31 @@ step("stop stops", function()
   print("  requests after stop:", #SENT - n, "queue", #Sx.queue); assert(#SENT - n == 0)
   Sx.SetWatching(true)
 end)
+step("lookup goes first and holds browse until answered", function()
+  Sx.pausedUntil = nil
+  local realSearch = C_AuctionHouse.SendSearchQuery
+  local held = {}
+  C_AuctionHouse.SendSearchQuery = function(k) table.insert(SENT, "search " .. k.itemID); table.insert(held, k) end -- answer later
+  Sx.queue, Sx.awaitUntil = {}, 0
+  local n = #SENT
+  Sx.queue = { { kind = "more", fn = function() table.insert(SENT, "more") end } } -- browse traffic already waiting...
+  local f = { key = "t99", itemID = 60, itemKey = { itemID = 60 }, reason = "de", worth = 500, price = 40 }
+  Sx.finds.t99 = f; table.insert(Sx.order, f.key)
+  Sx.Lookup(f)                                                 -- ...the lookup jumps it
+  for i = 1, 2 do CLK = CLK + 1; FLUSH() end                   -- 2s in, no answer yet
+  local after = {}; for i = n + 1, #SENT do after[#after + 1] = SENT[i] end
+  print("  sent while waiting:", table.concat(after, ", "), "queue", #Sx.queue)
+  assert(after[#after] == "search 60" and #Sx.queue >= 1, "browse must wait for the lookup's answer")
+  FIRE("ITEM_SEARCH_RESULTS_UPDATED", held[1]); flush()
+  print("  after answer:", f.state, "queue", #Sx.queue, "last sent", SENT[#SENT])
+  assert(f.state == "ready" and SENT[#SENT] == "more")
+  -- no answer at all: asked once more, then dropped
+  f.state, f.since = "new", nil; Sx.Lookup(f); flush()
+  for i = 1, 12 do CLK = CLK + 1; Sx.Watchdog(); FLUSH() end
+  print("  unanswered: tries", f.lookTries, "still listed", Sx.finds.t99 ~= nil)
+  assert(Sx.finds.t99 == nil and f.lookTries == 2)
+  C_AuctionHouse.SendSearchQuery = realSearch; Sx.awaitUntil = 0
+end)
 step("own search pauses", function() C_AuctionHouse.SendSearchQuery({ itemID = 1 }) ; print("  paused:", Sx.pausedUntil ~= nil) end)
 step("sniper tab", function() R.Hub.pages.economy = nil; R.Hub:Open("economy"); R.Hub.pages.economy.bar:Select(4) end)
 step("watching sound", function()

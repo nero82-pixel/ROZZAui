@@ -38,15 +38,38 @@ S.queue = {}
 local ours = false
 local busyUntil = 0
 
+-- A find's lookup (its listings) waits for nothing else, and nothing is sent
+-- while its answer is on the way: a browse request sent meanwhile makes the
+-- server drop the search, and the find sat on "Checking" until it timed out.
+local LOOKUP_WAIT = 2.5
+S.awaitUntil = 0
+
 local function Ready()
   if not S.open then return false end
   if GetTime() < busyUntil then return false end
+  if GetTime() < S.awaitUntil then return false end -- a lookup's answer is on the way
   return not AH.IsThrottledMessageSystemReady or AH.IsThrottledMessageSystemReady()
 end
 
 function S.Send(kind, fn)
-  table.insert(S.queue, { kind = kind, fn = fn })
+  if kind == "search" then
+    -- ahead of browse traffic, behind other lookups
+    local at = 1
+    while S.queue[at] and S.queue[at].kind == "search" do at = at + 1 end
+    table.insert(S.queue, at, { kind = kind, fn = fn })
+  else
+    table.insert(S.queue, { kind = kind, fn = fn })
+  end
   S.Pump()
+end
+
+-- a lookup answered: let the queue move on straight away
+function S.Answered()
+  if S.awaitUntil > 0 then
+    S.awaitUntil = 0
+    busyUntil = math.min(busyUntil, GetTime() + 0.1)
+    S.Pump()
+  end
 end
 
 local retrying = false
@@ -56,7 +79,7 @@ function S.Pump()
     -- not yet (our own spacing or the game's throttle): look again shortly
     if S.open and not retrying then
       retrying = true
-      C_Timer.After(0.5, function() retrying = false; S.Pump() end)
+      C_Timer.After(0.25, function() retrying = false; S.Pump() end)
     end
     return
   end
@@ -65,10 +88,11 @@ function S.Pump()
   local ok, err = pcall(job.fn)
   ours = false
   busyUntil = GetTime() + 0.4
+  if ok and job.kind == "search" then S.awaitUntil = GetTime() + LOOKUP_WAIT end
   if not ok and R.db.debug then R:Print("sniper request failed: " .. tostring(err)) end
   if #S.queue > 0 and not retrying then
     retrying = true
-    C_Timer.After(0.5, function() retrying = false; S.Pump() end)
+    C_Timer.After(0.25, function() retrying = false; S.Pump() end)
   end
 end
 
@@ -127,7 +151,7 @@ function S.SetWatching(v)
     -- stop now: drop queued requests and the check in progress; finds stay
     -- on screen (you can still buy them) but stop changing
     S.loop = S.loop + 1
-    S.queue, S.inPass = {}, false
+    S.queue, S.inPass, S.awaitUntil = {}, false, 0
   end
   R:Fire("SNIPER_CHANGED")
 end
@@ -257,7 +281,7 @@ function S.Check(list)
           f.itemID, f.price, f.reason, f.profit, f.worth = k.itemID, price, reason, profit, worth
           f.total, f.at = r.totalQuantity, now
           f.seenPass = S.passes
-          f.state, f.quote, f.auctionID, f.qty = "new", nil, nil, nil
+          f.state, f.quote, f.auctionID, f.qty, f.lookTries = "new", nil, nil, nil, nil
           S.finds[key] = f
           if fresh then
             table.insert(S.order, 1, key)
@@ -341,6 +365,7 @@ local function Limit(f)
 end
 
 function S.OnCommodityResults(itemID)
+  S.Answered()
   for _, f in pairs(S.finds) do
     if f.itemID == itemID and f.state == "looking" then
       -- cheapest units first, while each is under the limit, up to your
@@ -356,7 +381,7 @@ function S.OnCommodityResults(itemID)
         if n > 0 then qty, cost = qty + n, cost + n * r.unitPrice end
         if n < avail then break end -- out of budget or quantity
       end
-      if qty > 0 then f.qty, f.cost, f.state = qty, cost, "ready" else S.Drop(f.key) end
+      if qty > 0 then f.qty, f.cost, f.state, f.lookTries = qty, cost, "ready", nil else S.Drop(f.key) end
     end
   end
   R:Fire("SNIPER_CHANGED")
@@ -366,8 +391,11 @@ end
 -- full buyout. (The auction house groups identical auctions, and their
 -- "quantity" is how many there are, not a stack: don't divide by it.)
 function S.OnItemResults(itemKey)
+  S.Answered()
   for _, f in pairs(S.finds) do
-    if f.state == "looking" and f.itemKey.itemID == (itemKey and itemKey.itemID) then
+    if f.state == "looking" and f.itemKey.itemID == (itemKey and itemKey.itemID)
+       and not ((AH.GetNumItemSearchResults(f.itemKey) or 0) == 0
+         and AH.HasFullItemSearchResults and not AH.HasFullItemSearchResults(f.itemKey)) then -- more on the way
       local limit, budget, best = Limit(f), S.Budget(), nil
       for i = 1, (AH.GetNumItemSearchResults(f.itemKey) or 0) do
         local r = AH.GetItemSearchResultInfo(f.itemKey, i)
@@ -386,6 +414,7 @@ function S.OnItemResults(itemKey)
         end
         f.avail = avail
         f.auctionID, f.buyout, f.qty, f.cost, f.state = best.auctionID, best.buyoutAmount, 1, best.buyoutAmount, "ready"
+        f.lookTries = nil
         f.price = best.buyoutAmount
         f.profit = f.worth - best.buyoutAmount
       else
@@ -491,7 +520,7 @@ function S.Retry(f)
   S.Lookup(f, true)
 end
 
-local LIMITS = { looking = 10, quoting = 8, quoted = 30, buying = 10 }
+local LIMITS = { looking = 4, quoting = 8, quoted = 30, buying = 10 }
 
 function S.Watchdog()
   local now = GetTime()
@@ -500,7 +529,9 @@ function S.Watchdog()
     if limit and f.since and now - f.since > limit then
       local name = P.Name(f.itemID)
       if f.state == "looking" then
-        S.Drop(f.key) -- listings never came back: likely gone
+        -- no answer: ask once more, straight away, then give up (likely gone)
+        f.lookTries = (f.lookTries or 0) + 1
+        if f.lookTries < 2 then S.Lookup(f, true) else S.Drop(f.key) end
       elseif f.state == "quoting" then
         if AH.CancelCommoditiesPurchase then pcall(AH.CancelCommoditiesPurchase) end
         R:Print("sniper: no price came back for " .. name .. ". Checking again.")
@@ -729,7 +760,7 @@ function S.Init()
     R:Fire("SNIPER_CHANGED")
   end)
   R:On("AUCTION_HOUSE_CLOSED", function()
-    S.open, S.inPass, S.pending = false, false, nil
+    S.open, S.inPass, S.pending, S.awaitUntil = false, false, nil, 0
     S.watching = false -- db().snipeOn remembers it for next time
     S.SoundBack()
     S.queue = {}
