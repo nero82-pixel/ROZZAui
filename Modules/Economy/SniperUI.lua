@@ -57,12 +57,24 @@ function E.BuildPanel()
         for _, m in ipairs(o.mats) do
           local qty = m.min == m.max and tostring(m.min) or (m.min .. "\226\128\147" .. m.max)
           local right = m.price and T.Money(math.floor(m.price + 0.5)) or T.Hex("dim", "no price")
-          if m.price and m.was and math.abs(m.price - m.was) >= 1 then
-            right = right .. T.Hex("dim", "  was ") .. T.Money(m.was)
+          if m.price and m.base and math.abs(m.price - m.base) >= 1 then
+            local down = m.price < m.base
+            right = right .. T.Hex(down and "loss" or "gain", down and " \226\134\147" or " \226\134\145")
+              .. T.Hex("dim", (m.avg7 and "  7-day " or "  was ")) .. T.Money(math.floor(m.base + 0.5))
           end
           GameTooltip:AddDoubleLine(P.Name(m.id) .. T.Hex("muted", "  " .. qty .. " \195\151 " .. m.chance .. "%"), right, 0.85, 0.85, 0.85, 1, 1, 1)
         end
-        if o.since then GameTooltip:AddLine(T.Hex("dim", "\"was\" = when you set Disenchant, " .. (R.GoldLedger and R.GoldLedger.Ago(o.since) or ""))) end
+        if o.drop then
+          local pct = math.floor(math.abs(o.drop) * 100 + 0.5)
+          local line = (o.drop > 0 and ("Mats " .. pct .. "% lower") or (o.drop < 0 and ("Mats " .. pct .. "% higher") or "Mats steady"))
+            .. " than " .. (o.trendFrom == "7-day average" and "their 7-day average" or "when you added it")
+          GameTooltip:AddLine(" ")
+          GameTooltip:AddLine(o.falling and T.Hex("warn", line) or T.Hex("muted", line))
+          if o.falling and o.worst then
+            GameTooltip:AddLine(T.Hex("dim", "Biggest fall: " .. P.Name(o.worst.id) .. ", " .. math.floor(o.worst.drop * 100 + 0.5) .. "%"))
+          end
+        end
+        if o.since and not (o.trendFrom == "7-day average") then GameTooltip:AddLine(T.Hex("dim", "\"was\" = when you set Disenchant, " .. (R.GoldLedger and R.GoldLedger.Ago(o.since) or ""))) end
       end
       GameTooltip:AddLine(" ")
       GameTooltip:AddLine("Right-click to dismiss", 0.6, 0.6, 0.6)
@@ -134,14 +146,14 @@ function E.Refresh()
         table.insert(extras, T.Hex("muted", "all " .. count .. ": ") .. (all >= 0 and ("+" .. T.Money(math.floor(all), "gain")) or (T.Hex("loss", "\226\136\146") .. T.Money(-all, "loss"))))
       end
       r.info:SetText(table.concat(first, sep) .. (#extras > 0 and ("\n" .. table.concat(extras, sep)) or ""))
-      -- warning tint: what it's worth now has dropped below your snipe max
-      local edge = (o and o.under) and T.c.warn or T.c.lineSoft
+      -- warning tint: the disenchant mats are falling
+      local edge = (o and o.falling) and T.c.warn or T.c.lineSoft
       r:SetBackdropBorderColor(edge[1], edge[2], edge[3], 1)
       if o then
         local per = o.worth - eachNow
         r.profit:SetText(per >= 0.5 and ("+" .. T.Money(math.floor(per))) or (T.Hex("loss", "\226\136\146") .. T.Money(-per, "loss")))
         local what = o.what == "DE" and "DE" or o.what
-        if o.under then r.profitNote:SetText(T.Hex("warn", what .. " below max"))
+        if o.falling then r.profitNote:SetText(T.Hex("warn", "mats falling \226\134\147" .. math.floor(o.drop * 100 + 0.5) .. "%"))
         else r.profitNote:SetText(what .. " profit each") end
       elseif find.reason == "list" then
         -- how far under your price (each)

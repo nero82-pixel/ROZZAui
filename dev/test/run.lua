@@ -1312,6 +1312,37 @@ step("snipe list: reasons, outlook, warning", function()
     end
   end
   assert(shown, "find not shown")
+  -- mat trend: re-adding just now took fresh prices: steady, not falling
+  o = S2.Outlook(60)
+  print("  trend just added:", o.trendFrom, "drop", o.drop and math.floor(o.drop * 100), "falling", o.falling)
+  assert(o.drop and math.abs(o.drop) < 0.01 and not o.falling and o.trendFrom == "when added")
+  -- main mat falls 30% since added: falling
+  local mid = o.main.id; local keep = GWDATA[mid].mv
+  GWDATA[mid].mv = math.floor(keep * 0.7); GWDATA[mid].min = GWDATA[mid].mv
+  o = S2.Outlook(60)
+  print("  trend after fall:", o.trendFrom, "drop", math.floor(o.drop * 100 + 0.5), "falling", o.falling)
+  assert(o.falling and o.trendFrom == "when added")
+  GWDATA[mid].mv = keep; GWDATA[mid].min = keep
+  -- Goldwright 7-day average well above today's price: falling
+  for _, m in ipairs(o.mats) do if GWDATA[m.id] then GWDATA[m.id].avg7 = (GWDATA[m.id].mv or 1) * 1.5 end end
+  o = S2.Outlook(60)
+  print("  trend vs 7-day:", o.trendFrom, "drop", math.floor(o.drop * 100 + 0.5), "falling", o.falling, "worst", R.Prices.Name(o.worst.id))
+  assert(o.falling and o.trendFrom == "7-day average" and o.drop > 0.3)
+  R.SniperUI.Refresh()
+  for _, r in ipairs(R.SniperUI.panel.rows) do
+    if r.find == f then
+      local note = plain(r.profitNote:GetText())
+      print("   falling row note:", note)
+      assert(note:find("mats falling"), "no falling note")
+      r.__scripts.OnEnter(r)
+    end
+  end
+  -- 7-day average at today's price: steady, ordinary note
+  for _, m in ipairs(o.mats) do if GWDATA[m.id] then GWDATA[m.id].avg7 = GWDATA[m.id].mv end end
+  o = S2.Outlook(60); assert(not o.falling)
+  R.SniperUI.Refresh()
+  for _, r in ipairs(R.SniperUI.panel.rows) do if r.find == f then print("   steady row note:", plain(r.profitNote:GetText())); assert(plain(r.profitNote:GetText()) == "DE profit each") end end
+  for _, m in ipairs(o.mats) do if GWDATA[m.id] then GWDATA[m.id].avg7 = nil end end
   S2.Drop("60")
   S2.SetWhy(60, "vendor"); assert(S2.Why(60) == "vendor" and not (E.snipeAdded or {})[60])
   S2.SetWhy(60, "want"); assert(S2.Why(60) == "want" and E.snipeWhy[60] == nil and S2.Outlook(60) == nil)

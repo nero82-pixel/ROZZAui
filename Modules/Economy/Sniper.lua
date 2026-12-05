@@ -670,6 +670,40 @@ function S.RemoveFromList(itemID)
   R:Fire("SNIPER_CHANGED")
 end
 
+-- Are the disenchant mats falling? Compares what the mats are worth now with
+-- what they'd be worth at their 7-day average (Goldwright), or, without one,
+-- at the prices when you put the item on your list. Sets on o:
+--   drop     how much lower the mats are now, 0.12 = 12% (nil: nothing to compare)
+--   falling  drop is at least S.FALL_PCT
+--   trendFrom "7-day average" | "when added"
+--   worst    the mat that fell most (m.base = its price then)
+S.FALL_PCT = 10
+function S.MatTrend(o)
+  local now, base, compared, used7 = 0, 0, false, false
+  local gw = P.Source and P.Source() == "goldwright" and P.GWSide
+  for _, m in ipairs(o.mats or {}) do
+    if m.price then
+      local weight = m.chance / 100 * (m.min + m.max) / 2
+      local side = gw and P.GWSide(m.id)
+      local avg7 = side and type(side.avg7) == "number" and side.avg7 > 0 and side.avg7 or nil
+      m.avg7 = avg7
+      m.base = avg7 or m.was
+      if avg7 then used7 = true end
+      if m.base then compared = true end
+      now = now + weight * m.price
+      base = base + weight * (m.base or m.price)
+      if m.base and m.base > 0 then
+        m.drop = (m.base - m.price) / m.base
+        if not o.worst or m.drop > o.worst.drop then o.worst = m end
+      end
+    end
+  end
+  if not compared or base <= 0 then return end
+  o.drop = (base - now) / base
+  o.falling = o.drop * 100 >= S.FALL_PCT
+  o.trendFrom = used7 and "7-day average" or "when added"
+end
+
 -- What a snipe-list item is worth to you right now, for its reason:
 --   { why, worth = per unit after the AH cut (or vendor price), what = "DE" | "vendor" | "market",
 --     max = your snipe max, under = worth < max (your max no longer pays),
@@ -695,6 +729,7 @@ function S.Outlook(itemID)
       if not o.main or m.value > o.main.value then o.main = m end
     end
     o.since = added and added.at
+    S.MatTrend(o)
   elseif why == "vendor" then
     local sell = P.Sell(itemID)
     if not sell or sell <= 0 then return nil end

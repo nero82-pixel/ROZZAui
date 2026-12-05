@@ -2,7 +2,7 @@
 
 ROZZAui is Myles's all-in-one, modular addon for **World of Warcraft: Forever** (WoW's Forever realms, run on the modern "Mainline" client: interface 16001/16000). It replaces most of his other addons with one simple, good-looking, non-intrusive UI that grows a module at a time. This file is everything a new session needs to carry on.
 
-Version at handoff: **0.10.16**, local only, not pushed yet (`## Version:` in `ROZZAui.toc`).
+Version at handoff: **0.10.17**, local only, not pushed yet (`## Version:` in `ROZZAui.toc`).
 
 ---
 
@@ -142,6 +142,8 @@ The mock is not the game. Anything secure (clicks, macros, buying, marking) has 
 **0.10.15** (local): Myles saw finds sit on "Checking" for 10–15 s, so they'd sold by the time Buy showed. Likely cause: browse requests (next pass, more pages) were sent while a find's lookup (`SendSearchQuery`) was waiting for its answer, and the server dropped the search; the watchdog then dropped the find after 10 s and the next pass found it again. Now lookups jump ahead of browse traffic, nothing else is sent until the lookup answers (or 2.5 s), the queue moves on the moment it answers, an unanswered lookup is re-asked once at 4 s and dropped after the second, and an empty first item-search answer with more to come is waited for, not treated as "gone". Needs his in-game check: how long "Checking" lasts now.
 
 **0.10.16** (local): the sniper always starts stopped when the auction house opens, and closing the auction house stops watching (sound settings put back). `snipeOn` is no longer carried between visits; Myles wants it only on when he presses Start watching.
+
+**0.10.17** (local): sniper finds no longer warn "DE below max" (Myles: "profit is profit", he decides on the profit shown). Instead, Disenchant-reason finds warn when the mats are falling: `S.MatTrend` compares the mats' value now with their Goldwright 7-day average (`avg7`), or without one with the prices snapshotted when added; 10% or more lower (`S.FALL_PCT`) gives an orange border and "mats falling ↓N%" instead of "DE profit each". Hover shows each mat now vs 7-day/was with ↑/↓, the overall % and the biggest faller. The "below your max" orange stays on the Sniper tab's snipe list only. Threshold may need tuning after he's used it.
 
 Still open, check in game:
 11. **Buffs mouse wheel** probably never fires: the button only listens for `LeftButtonUp` (`Buffs.lua:179`) and a wheel binding only sends a key-down. The key binding should work. Test the wheel and the key separately.
