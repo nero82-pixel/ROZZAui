@@ -201,6 +201,44 @@ for _, e in ipairs(list or {}) do
   for _, o in ipairs(e.others) do print("      other", P.Name(o.id), o.qty, o.each) end
   print("  ", P.Name(e.id), "max", string.format("%.1f", e.max), "ah", e.ah, "room", e.room and string.format("%.1f", e.room), "via", e.via.name, e.via.char, "qty", e.qty, "steps", #e.steps)
 end
+step("shopping: buys an in-between mat when that's cheaper than making it", function()
+  -- Medium Hide -> Cured Medium Hide (+ salt); Shoulders also need 4 Medium Leather,
+  -- which can be made from 3 Light Leather each (90c) but costs 20c on the AH
+  ITEMS[9101] = { "Medium Hide", 10, 20 }; CLASS[9101] = { 7, 6, "" }
+  ITEMS[9102] = { "Cured Medium Hide", 20, 20 }; CLASS[9102] = { 7, 6, "" }
+  ITEMS[9103] = { "Salt", 1, 20 }; CLASS[9103] = { 7, 11, "" }
+  ITEMS[9104] = { "Medium Leather", 15, 20 }; CLASS[9104] = { 7, 6, "" }
+  ITEMS[9105] = { "Test Shoulders", 30, 1, 2, 14, 4 }; CLASS[9105] = { 4, 2, "INVTYPE_SHOULDER" }
+  -- (the mock's disenchant value is ~66c, so keep the other mats small)
+  GWDATA[9101] = { mv = 10, min = 10, units = 50 }
+  GWDATA[9104] = { mv = 4, min = 4, units = 50 }     -- 4c to buy; making it takes 3 Light Leather at 25c+
+  E.buy[9103] = 1
+  all["Test Leatherworker"] = { Leatherworking = {
+    [301] = { n = "Cured Medium Hide", o = 9102, a = 1, b = 1, m = { { 9101, 1 }, { 9103, 1 } } },
+    [302] = { n = "Medium Leather", o = 9104, a = 1, b = 1, m = { { 72, 3 } } },
+    [303] = { n = "Test Shoulders", o = 9105, a = 1, b = 1, m = { { 9102, 1 }, { 9104, 4 }, { 71, 1 } } } } }
+  R.Shopping.Build(true)
+  local e = R.Shopping.For(9101)
+  assert(e and e.via.out == 9105, "no Medium Hide row via the shoulders")
+  local names = {}
+  for _, o in ipairs(e.others) do names[#names + 1] = P.Name(o.id) .. " x" .. o.qty end
+  local steps = {}
+  for _, s in ipairs(e.steps) do steps[#steps + 1] = P.Name(s.id) end
+  print("  medium hide: others", table.concat(names, ", "), "| makes", table.concat(steps, ", "), "| max", math.floor(e.max))
+  local boughtML, madeML = false, false
+  for _, o in ipairs(e.others) do if o.id == 9104 and o.qty == 4 then boughtML = true end end
+  for _, s in ipairs(e.steps) do if s.id == 9104 then madeML = true end end
+  assert(boughtML and not madeML, "Medium Leather should be bought (20c), not made from Light Leather (90c)")
+  -- Medium Leather dearer than making it: made instead
+  local keepLL = GWDATA[72]
+  GWDATA[9104] = { mv = 500, min = 500, units = 50 }; GWDATA[72] = { mv = 1, min = 1, units = 60 }
+  R.Shopping.Build(true); e = R.Shopping.For(9101)
+  madeML = false; for _, s in ipairs(e and e.steps or {}) do if s.id == 9104 then madeML = true end end
+  print("  medium leather at 5s, light leather 1c: made", madeML)
+  assert(madeML)
+  GWDATA[72] = keepLL
+  all["Test Leatherworker"] = nil; R.Shopping.Build(true)
+end)
 step("shopping tab", function() R.Hub.pages.economy = nil; R.Hub:Open("economy"); R.Hub.pages.economy.bar:Select(3) end)
 step("row tooltip", function()
   local pg = R.Hub.pages.economy; local t = pg.tabs[3]

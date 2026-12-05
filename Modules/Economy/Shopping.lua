@@ -7,7 +7,8 @@
 --
 -- Bolts, cured hides and other in-between mats you can make yourself are
 -- traced back to the raw cloth or leather (Bolt of Linen Cloth = 2 Linen Cloth).
--- Thread, dyes, salt and the rest are priced at the cheapest place to buy them.
+-- Every other mat is bought or made, whichever is cheaper (thread, dyes and
+-- salt at the cheapest place to buy them).
 local _, R = ...
 local P, Rec = R.Prices, R.Recipes
 local Shop = {}
@@ -45,28 +46,58 @@ local function Producers()
   return out
 end
 
--- Flatten a recipe's mats: an in-between mat you can make from raw cloth or
--- leather is replaced by what goes into it. Returns { [id] = qty }, steps text.
-local function Flatten(rec, producers)
-  local flat, steps = {}, {}
-  local function add(id, qty, depth)
-    local pr = producers[id]
-    if depth < 3 and pr then -- bolts count as cloth too: trace them back to raw cloth
-      local leadsToRaw = false
-      for _, m in ipairs(pr.rec.m or {}) do
-        if Shop.IsRaw(m[1]) or producers[m[1]] then leadsToRaw = true end
-      end
-      if leadsToRaw then
-        local made = ((pr.rec.a or 1) + (pr.rec.b or pr.rec.a or 1)) / 2
-        table.insert(steps, { id = id, qty = qty, char = pr.char, prof = pr.prof })
-        for _, m in ipairs(pr.rec.m or {}) do add(m[1], m[2] * qty / made, depth + 1) end
-        return
-      end
-    end
-    flat[id] = (flat[id] or 0) + qty
+-- What a craft costs, for one shopping-list row (one cloth or leather, the
+-- "target"). Every other mat is bought or made, whichever is cheaper; an
+-- in-between mat is always made when that's how the target goes into the
+-- craft (Cured Medium Hide from Medium Hide). So Medium Leather you'd rather
+-- buy isn't turned into Light Leather and Ruined Leather Scraps.
+-- acc = { x = target units used, cost = everything else, buys = { [id] = { id, qty, each } },
+--         steps = { made first }, ok = false if something has no price }
+local function NewAcc() return { x = 0, cost = 0, buys = {}, steps = {}, ok = true } end
+local function Merge(a, b)
+  a.x, a.cost, a.ok = a.x + b.x, a.cost + b.cost, a.ok and b.ok
+  for id, bq in pairs(b.buys) do
+    local t = a.buys[id]
+    if t then t.qty = t.qty + bq.qty else a.buys[id] = { id = id, qty = bq.qty, each = bq.each } end
   end
-  for _, m in ipairs(rec.m or {}) do add(m[1], m[2], 0) end
-  return flat, steps
+  for _, s in ipairs(b.steps) do table.insert(a.steps, s) end
+end
+
+local function Cost(id, qty, target, producers, depth)
+  local acc = NewAcc()
+  if id == target then acc.x = qty return acc end
+  local make
+  local pr = depth < 3 and producers[id]
+  if pr then
+    make = NewAcc()
+    local made = ((pr.rec.a or 1) + (pr.rec.b or pr.rec.a or 1)) / 2
+    table.insert(make.steps, { id = id, qty = qty, char = pr.char, prof = pr.prof })
+    for _, m in ipairs(pr.rec.m or {}) do Merge(make, Cost(m[1], m[2] * qty / made, target, producers, depth + 1)) end
+    if make.ok and make.x > 0 then return make end -- the target goes in this way: make it
+  end
+  local each = Rec.MatPrice(id)
+  local buy = each and each * qty
+  if make and make.ok and (not buy or make.cost < buy) then return make end -- cheaper to make
+  if buy then
+    acc.cost, acc.buys[id] = buy, { id = id, qty = qty, each = each }
+  else
+    acc.ok = false
+  end
+  return acc
+end
+
+-- Every cloth or leather a craft could use, made-into-something included
+local function Raws(rec, producers)
+  local seen, out = {}, {}
+  local function walk(id, depth)
+    if seen[id] then return end
+    seen[id] = true
+    if Shop.IsRaw(id) then table.insert(out, id) end
+    local pr = depth < 3 and producers[id]
+    if pr then for _, m in ipairs(pr.rec.m or {}) do walk(m[1], depth + 1) end end
+  end
+  for _, m in ipairs(rec.m or {}) do walk(m[1], 0) end
+  return out
 end
 
 -- Build the list. Cached for 30 seconds.
@@ -86,35 +117,20 @@ function Shop.Build(force)
           if de and info then
             local made = ((rec.a or 1) + (rec.b or rec.a or 1)) / 2
             local deOut = de * made * (1 - cut) * (1 - margin)
-            local flat, steps = Flatten(rec, producers)
-            -- price every mat; skip the recipe if a non-raw mat has no price
-            local priced, ok = {}, true
-            for id, qty in pairs(flat) do
-              local each = Rec.MatPrice(id)
-              if not each and not Shop.IsRaw(id) then ok = false end
-              priced[id] = { id = id, qty = qty, each = each }
-            end
-            if ok then
-              for id, me in pairs(priced) do
-                if Shop.IsRaw(id) then
-                  local others, list2, complete = 0, {}, true
-                  for oid, o in pairs(priced) do
-                    if oid ~= id then
-                      if not o.each then complete = false break end
-                      others = others + o.each * o.qty
-                      table.insert(list2, o)
-                    end
-                  end
-                  if complete then
-                    local max = (deOut - others) / me.qty
-                    if max > 0 and (not best[id] or max > best[id].max) then
-                      best[id] = {
-                        id = id, max = max, qty = me.qty, deOut = deOut, de = de, made = made,
-                        others = list2, steps = steps, unverified = info.unverified,
-                        via = { char = char, prof = prof, name = rec.n or P.Name(rec.o), out = rec.o },
-                      }
-                    end
-                  end
+            for _, id in ipairs(Raws(rec, producers)) do
+              local acc = NewAcc()
+              for _, m in ipairs(rec.m or {}) do Merge(acc, Cost(m[1], m[2], id, producers, 0)) end
+              if acc.ok and acc.x > 0 then
+                local max = (deOut - acc.cost) / acc.x
+                if max > 0 and (not best[id] or max > best[id].max) then
+                  local others = {}
+                  for _, o in pairs(acc.buys) do table.insert(others, o) end
+                  table.sort(others, function(a, b) return a.each * a.qty > b.each * b.qty end)
+                  best[id] = {
+                    id = id, max = max, qty = acc.x, deOut = deOut, de = de, made = made,
+                    others = others, steps = acc.steps, unverified = info.unverified,
+                    via = { char = char, prof = prof, name = rec.n or P.Name(rec.o), out = rec.o },
+                  }
                 end
               end
             end

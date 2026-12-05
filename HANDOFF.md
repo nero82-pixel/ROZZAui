@@ -2,7 +2,7 @@
 
 ROZZAui is Myles's all-in-one, modular addon for **World of Warcraft: Forever** (WoW's Forever realms, run on the modern "Mainline" client: interface 16001/16000). It replaces most of his other addons with one simple, good-looking, non-intrusive UI that grows a module at a time. This file is everything a new session needs to carry on.
 
-Version at handoff: **0.10.17**, local only, not pushed yet (`## Version:` in `ROZZAui.toc`).
+Version at handoff: **0.10.18** (0.10.17 is on GitHub; 0.10.18 local only) (`## Version:` in `ROZZAui.toc`).
 
 ---
 
@@ -144,6 +144,8 @@ The mock is not the game. Anything secure (clicks, macros, buying, marking) has 
 **0.10.16** (local): the sniper always starts stopped when the auction house opens, and closing the auction house stops watching (sound settings put back). `snipeOn` is no longer carried between visits; Myles wants it only on when he presses Start watching.
 
 **0.10.17** (local): sniper finds no longer warn "DE below max" (Myles: "profit is profit", he decides on the profit shown). Instead, Disenchant-reason finds warn when the mats are falling: `S.MatTrend` compares the mats' value now with their Goldwright 7-day average (`avg7`), or without one with the prices snapshotted when added; 10% or more lower (`S.FALL_PCT`) gives an orange border and "mats falling ↓N%" instead of "DE profit each". Hover shows each mat now vs 7-day/was with ↑/↓, the overall % and the biggest faller. The "below your max" orange stays on the Sniper tab's snipe list only. Threshold may need tuning after he's used it.
+
+**0.10.18** (local): disenchant Shopping list no longer makes every in-between mat it can. Myles's Medium Hide row (Hillman's Shoulders) was turning Medium Leather into Light Leather into Ruined Leather Scraps when buying Medium Leather was cheaper. `Shopping.lua` now works out each row per target cloth/leather: an in-between mat is made when that's how the target goes in (Cured Medium Hide from Medium Hide), otherwise bought or made, whichever is cheaper (`Cost`, `Raws`). Pushing to GitHub works from this PC now (signed in via Git Credential Manager).
 
 Still open, check in game:
 11. **Buffs mouse wheel** probably never fires: the button only listens for `LeftButtonUp` (`Buffs.lua:179`) and a wheel binding only sends a key-down. The key binding should work. Test the wheel and the key separately.
