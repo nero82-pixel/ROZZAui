@@ -226,21 +226,50 @@ function CP:Refresh()
   end
   self.buyHead:ClearAllPoints(); self.buyHead:SetPoint("TOPLEFT", PAD, top)
 
-  -- mats
+  -- mats; a mat that's cheaper to make gets its ingredients listed under it
+  -- (each with where to buy it), then what buying it outright would cost
   local y = top - 18
-  for i, m in ipairs(e.mats) do
-    local r = Row(i)
+  local used = 0
+  local function money(each, src) return (src == "vendorE" or src == "avg") and ("~" .. T.Money(each)) or T.Money(each) end
+  local function place(indent, h)
+    used = used + 1
+    local r = Row(used)
     r:ClearAllPoints()
-    r:SetPoint("TOPLEFT", PAD, y); r:SetPoint("TOPRIGHT", -PAD, y)
-    r.itemID, r.make, r.buy = m.id, m.make, m.buy
-    r.icon:SetTexture(P.Icon(m.id))
-    r.name:SetText(m.qty .. "\195\151 " .. P.Name(m.id))
-    r.tag:Set(SRC_TAG[m.src] or "none")
-    r.price:SetText((m.src == "vendorE" or m.src == "avg") and ("~" .. T.Money(m.each)) or T.Money(m.each))
+    r:SetPoint("TOPLEFT", PAD + indent, y); r:SetPoint("TOPRIGHT", -PAD, y)
+    r:SetHeight(h)
+    local sz = indent > 0 and 16 or 20
+    r.icon:SetSize(sz, sz)
+    r.name:SetFontObject(T.Font("regular", indent > 0 and 11 or 12))
+    r.price:SetFontObject(T.Font("regular", indent > 0 and 11 or 12))
+    T.SetColor(r.name, indent > 0 and "soft" or "text")
+    r.sep:SetShown(indent == 0)
+    r.itemID, r.make, r.buy = nil, nil, nil
+    y = y - h
     r:Show()
-    y = y - 28
+    return r
   end
-  for i = #e.mats + 1, #self.rows do self.rows[i]:Hide() end
+  local function addMat(m, indent)
+    local r = place(indent, indent > 0 and 22 or 28)
+    r.itemID, r.make, r.buy = m.id, m.make, m.buy or (m.make and m.make.buy)
+    r.icon:SetTexture(P.Icon(m.id)); r.icon:Show()
+    r.name:SetText(m.qty .. "\195\151 " .. P.Name(m.id))
+    r.tag:Set(SRC_TAG[m.src] or "none"); r.tag:Show()
+    r.price:SetText(money(m.each, m.src))
+    if m.make then
+      for _, sub in ipairs(m.make.mats) do addMat(sub, indent + 18) end
+      local buy, buySrc = m.make.buy, m.make.buySrc
+      local b = place(indent + 18, 22)
+      b.icon:Hide()
+      b.name:SetText(T.Hex("muted", buy and ("or buy the " .. P.Name(m.id)) or ("no " .. P.Name(m.id) .. " for sale")))
+      if buy then b.tag:Set(SRC_TAG[buySrc] or "none"); b.tag:Show(); b.price:SetText(T.Hex("muted", money(buy, buySrc)))
+      else b.tag:Hide(); b.price:SetText("") end
+      if m.make.made and m.make.made > 1 then
+        b.name:SetText(b.name:GetText() .. T.Hex("dim", "  (makes " .. m.make.made .. ")"))
+      end
+    end
+  end
+  for _, m in ipairs(e.mats) do addMat(m, 0) end
+  for i = used + 1, #self.rows do self.rows[i]:Hide() end
 
   local n = 0
   local function line(left, right, bold, gapBefore)

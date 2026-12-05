@@ -146,16 +146,16 @@ function Rec.MatCost(id, depth)
     local made = ((pr.rec.a or 1) + (pr.rec.b or pr.rec.a or 1)) / 2
     local total, mats = 0, {}
     for _, m in ipairs(pr.rec.m) do
-      local e2, s2 = Rec.MatCost(m[1], depth + 1)
+      local e2, s2, mk2 = Rec.MatCost(m[1], depth + 1)
       if not e2 then total = nil break end
       total = total + e2 * m[2]
-      table.insert(mats, { id = m[1], qty = m[2], each = e2, src = s2 })
+      table.insert(mats, { id = m[1], qty = m[2], each = e2, src = s2, make = mk2 })
     end
     if total then
       local makeEach = total / made
       -- a little cheaper isn't worth the extra crafting: needs to save 1c or more
       if not each or makeEach < each - 0.5 then
-        return makeEach, "craft", { char = pr.char, prof = pr.prof, made = made, mats = mats }
+        return makeEach, "craft", { char = pr.char, prof = pr.prof, made = made, mats = mats, buy = each, buySrc = src }
       end
     end
   end
@@ -180,8 +180,10 @@ function Rec.Evaluate(rec)
     if src == "vendorE" or src == "avg" then e.approx = true end
     e.matsCost = e.matsCost + each * qty
     e.matsOwn = e.matsOwn + (sell or 0) * qty
+    local buy, buySrc
+    if make then buy, buySrc = Rec.MatPrice(id) end
     table.insert(e.mats, { id = id, qty = qty, each = each, src = src, sell = sell, make = make,
-      buy = make and (Rec.MatPrice(id)) or nil })
+      buy = buy, buySrc = buySrc })
   end
 
   if rec.o then

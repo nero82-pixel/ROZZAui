@@ -245,6 +245,19 @@ step("shopping: buys an in-between mat when that's cheaper than making it", func
   local cured = ev.mats[1]
   assert(cured.id == 9102 and cured.src == "craft" and math.floor(cured.each) == 11 and cured.buy == 544, "cured hide should be crafted")
   assert(ev.mats[2].src == "ah", "medium leather 4c on the AH beats 3 light leather")
+  -- the panel lists what goes into the crafted mat, then the buying price
+  RECIPES[9303] = { name = "Test Shoulders", out = 9105, mats = { { 9102, 1 }, { 9104, 4 }, { 71, 1 } } }
+  R.CraftPanel:Show(9303, ProfessionsFrame)
+  local shown = {}
+  local function plain(s) return ((s or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
+  for _, r in ipairs(R.CraftPanel.rows) do
+    if r:IsShown() then
+      local t = plain(r.name:GetText()) .. " [" .. (r.tag:IsShown() and r.tag.text:GetText() or "-") .. "] " .. plain(r.price:GetText())
+      shown[#shown + 1] = t; print("   panel row:", t)
+    end
+  end
+  assert(#shown == 6, "expected 3 mats + 2 ingredients + buy line")
+  assert(shown[2]:find("Medium Hide %[AH%]") and shown[3]:find("Salt %[VENDOR%]") and shown[4]:find("or buy the Cured Medium Hide %[AH%]"))
   -- cheaper on the AH than making it: bought
   GWDATA[9102] = { mv = 5, min = 5, units = 10 }
   ev = R.Recipes.Evaluate(all["Test Leatherworker"].Leatherworking[303])
