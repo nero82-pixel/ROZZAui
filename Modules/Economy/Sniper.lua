@@ -759,11 +759,11 @@ function S.Init()
     busyUntil = GetTime() + 5 -- the server dropped one: back off
     if R.db.debug then R:Print("sniper: the auction house dropped a request; slowing down.") end
   end)
-  -- a search you make yourself in the auction house pauses watching for 20s
+  -- a search you make yourself in the auction house pauses watching for 10s
   for _, fn in ipairs({ "SendBrowseQuery", "SendSearchQuery", "SendSellSearchQuery" }) do
     if AH[fn] then
       hooksecurefunc(AH, fn, function()
-        if not ours then S.pausedUntil = GetTime() + 20 end
+        if not ours then S.pausedUntil = GetTime() + 10 end
       end)
     end
   end

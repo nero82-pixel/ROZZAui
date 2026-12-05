@@ -115,48 +115,34 @@ function E.Refresh()
       local count = (find.avail and find.avail > 1) and find.avail or n -- how many at this price
       local eachNow = math.floor(each + 0.5)
       local tagText = T.Hex(tag[1], tag[2])
+      -- two short lines: what/price/how many, then how far under your max (and the total).
+      -- Disenchant value and each mat's price are in the hover tooltip.
+      local sep = T.Hex("muted", "  \194\183  ")
+      local first = { tagText .. "  " .. priceText }
+      if find.avail and find.avail > 1 then table.insert(first, T.Hex("muted", find.avail .. " at this price")) end
       local extras = {}
       if find.reason == "list" then
         local why = S.Why(find.itemID)
-        if why ~= "want" then tagText = tagText .. T.Hex("muted", ": ") .. T.Hex(tag[1], S.WHY_LABEL[why]) end
-        table.insert(extras, T.Hex("muted", "your max ") .. T.Money(find.worth or 0))
+        if why ~= "want" then first[1] = tagText .. T.Hex("muted", ": ") .. T.Hex(tag[1], S.WHY_LABEL[why]) .. "  " .. priceText end
+        local under = (find.worth or 0) - eachNow
+        table.insert(extras, under > 0 and (T.Money(under) .. T.Hex("muted", " under your max")) or T.Hex("muted", "at your max"))
       end
       if find.reason == "vendor" and find.worth then table.insert(extras, T.Hex("muted", "vendor pays ") .. T.Money(find.worth)) end
       if find.reason == "de" and find.worth then table.insert(extras, T.Hex("muted", "disenchant ~") .. T.Money(math.floor(find.worth))) end
-      if find.avail and find.avail > 1 then table.insert(extras, T.Hex("muted", find.avail .. " at this price")) end
-      -- third line, snipe-list items with a reason: what it's worth now, and the mat that matters
-      local third
-      if o then
-        local parts = {}
-        local label = o.what == "DE" and "disenchant ~" or (o.what == "vendor" and "vendor pays " or "market ~")
-        table.insert(parts, T.Hex("muted", label) .. T.Money(math.floor(o.worth)) .. (o.what ~= "vendor" and T.Hex("dim", " after cut") or ""))
-        local m = o.main
-        if m and m.price then
-          local s = P.Name(m.id) .. " " .. T.Money(math.floor(m.price + 0.5))
-          if m.was and math.abs(m.price - m.was) >= 1 then
-            -- dearer mats make the disenchant worth more: up is good here
-            s = s .. (m.price > m.was and T.Hex("gain", " \226\134\145") or T.Hex("loss", " \226\134\147"))
-              .. T.Hex("dim", " was ") .. T.Money(m.was)
-          end
-          table.insert(parts, s)
-        end
-        third = table.concat(parts, T.Hex("muted", "  \194\183  "))
-        if count > 1 then
-          local all = (o.worth - eachNow) * count
-          table.insert(extras, T.Hex("muted", "all " .. count .. ": ") .. (all >= 0 and ("+" .. T.Money(math.floor(all), "gain")) or (T.Hex("loss", "\226\136\146") .. T.Money(-all, "loss"))))
-        end
+      if o and count > 1 then
+        local all = (o.worth - eachNow) * count
+        table.insert(extras, T.Hex("muted", "all " .. count .. ": ") .. (all >= 0 and ("+" .. T.Money(math.floor(all), "gain")) or (T.Hex("loss", "\226\136\146") .. T.Money(-all, "loss"))))
       end
-      r.info:SetText(tagText .. "   " .. priceText
-        .. (#extras > 0 and ("\n" .. table.concat(extras, T.Hex("muted", "  \194\183  "))) or "")
-        .. (third and ("\n" .. third) or ""))
+      r.info:SetText(table.concat(first, sep) .. (#extras > 0 and ("\n" .. table.concat(extras, sep)) or ""))
       -- warning tint: what it's worth now has dropped below your snipe max
       local edge = (o and o.under) and T.c.warn or T.c.lineSoft
       r:SetBackdropBorderColor(edge[1], edge[2], edge[3], 1)
       if o then
         local per = o.worth - eachNow
         r.profit:SetText(per >= 0.5 and ("+" .. T.Money(math.floor(per))) or (T.Hex("loss", "\226\136\146") .. T.Money(-per, "loss")))
-        if o.under then r.profitNote:SetText(T.Hex("warn", o.what .. " now under your max"))
-        else r.profitNote:SetText((o.what == "DE" and "disenchant" or o.what) .. " profit, each") end
+        local what = o.what == "DE" and "DE" or o.what
+        if o.under then r.profitNote:SetText(T.Hex("warn", what .. " below max"))
+        else r.profitNote:SetText(what .. " profit each") end
       elseif find.reason == "list" then
         -- how far under your price (each)
         local under = (find.worth or 0) - eachNow
@@ -261,7 +247,7 @@ function E.BuildTab(host)
   end
   local item = field(200, "Shift-click or drag an item here")
   item:SetPoint("LEFT", 10, 0)
-  local price = field(100, "Max each: 1g 50s")
+  local price = field(130, "Max each: 1g 50s")
   price:SetPoint("LEFT", item, "RIGHT", 6, 0)
   local qty = field(56, "Qty")
   qty:SetPoint("LEFT", price, "RIGHT", 6, 0)
@@ -276,7 +262,7 @@ function E.BuildTab(host)
   local function paintWhy() why:SetLabel(T.Hex("muted", "Why: ") .. S.WHY_LABEL[E.addWhy]) end
   why:SetScript("OnClick", function() E.addWhy = nextWhy(E.addWhy); db().snipeLastWhy = E.addWhy; paintWhy() end)
   why:SetScript("OnEnter", function(s) W.Tip(s, "Why it's on your list", {
-    "Disenchant: finds show the disenchant value now and the main mat's price, and which way it has moved.",
+    "Disenchant: finds show the disenchant profit; hover a find for each mat's price now and when you added it.",
     "Vendor: what a vendor pays.  Resell on AH: the market value.",
     "Click to change.  Click the reason in the list below to change it there." }) end)
   why:SetScript("OnLeave", function() GameTooltip:Hide() end)
