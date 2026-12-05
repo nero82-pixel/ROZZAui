@@ -8,11 +8,17 @@ Version at handoff: **0.10.13** (`## Version:` in `ROZZAui.toc`).
 
 ## 1. Read this first: where the latest code is
 
-GitHub `main` and Myles's PC have 0.10.12 (pushed 5 Dec 2026). **0.10.13 is committed locally only: not pushed, not installed** (waiting on Myles's OK). Install path:
+GitHub `main` has **0.10.13** (pushed 5 Dec 2026; the "latest" release zip was rebuilt and the build passed). The repo moved to `https://github.com/nero82-pixel/ROZZAui` (the old lower-case URL still redirects). Myles is installing 0.10.13 from the release zip; until he confirms, his PC may still have 0.10.12.
+
+Next session (local, on his PC "Gaming"): pull `main`, read this file, then copy straight into the install folder:
 
 ```
 C:\Program Files (x86)\World of Warcraft\_forever_\Interface\AddOns\ROZZAui\
 ```
+
+Earlier sessions ran in the cloud and couldn't reach his PC, so installs went via GitHub. A local session can copy changed files straight in (keep the folder layout from `ROZZAui.toc`).
+
+**Next up:** Myles tests 0.10.13 in game (see the "Done in 0.10.13" list in section 8 for what to check), then works through the still-open items 11–18, and 28 once he's checked the Greater Mystic Essence sale invoice.
 
 Work from the repo. The Buffs module and the Target finder went out before Myles finished testing them in game, so treat both as unconfirmed until he reports back.
 
