@@ -101,17 +101,58 @@ local function BuildCraft(tab)
   empty:SetPoint("CENTER", 0, 0)
   tab.empty = empty
 
+  -- whose professions: any of your characters (yours first), click for the next one
+  local who = W.Button(chips, "", "secondary", nil, 160)
+  who:SetHeight(22); who:SetPoint("LEFT", 0, 0)
+  who:SetScript("OnEnter", function(s) W.Tip(s, "Whose recipes", { "Every character's professions, whoever you're logged in as.", "Click for the next character." }) end)
+  who:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  tab.who = who
+
+  -- characters with recipes saved, you first, then by name
+  local function Crafters()
+    local me, out = R.BagData.Me(), {}
+    for char, profs in pairs(Rec.All()) do
+      profs[""] = nil -- saved under an empty name by 0.6.1; reopening that profession saves it properly
+      local any = false
+      for _, list in pairs(profs) do if next(list) then any = true end end
+      if any then table.insert(out, char) end
+    end
+    table.sort(out, function(a, b)
+      if (a == me) ~= (b == me) then return a == me end
+      return a < b
+    end)
+    return out
+  end
+  -- the character being looked at (you, unless you picked another)
+  function tab:Char()
+    local list = Crafters()
+    local pick = db().craftChar
+    for _, c in ipairs(list) do if c == pick then return pick, list end end
+    return list[1], list
+  end
+  who:SetScript("OnClick", function()
+    local cur, list = tab:Char()
+    for i, c in ipairs(list) do
+      if c == cur then db().craftChar = list[i % #list + 1] break end
+    end
+    db().profession = nil
+    tab:Fill()
+  end)
+  function tab:Recipes() local c = self:Char(); return c and Rec.All()[c] or {} end
+
   function tab:Chips()
     for _, c in ipairs(self.chips) do c:Hide() end
+    local char, crafters = self:Char()
+    who:SetShown(#crafters > 1) -- one character: nothing to pick
+    if char then who:SetLabel(char .. (char == R.BagData.Me() and T.Hex("muted", " (you)") or "")) end
     local profs = {}
-    local store = Rec.Store()
-    store[""] = nil -- saved under an empty name by 0.6.1; reopening that profession saves it properly
+    local store = self:Recipes()
     for prof, list in pairs(store) do
       if next(list) then table.insert(profs, prof) end
     end
     table.sort(profs)
-    if not db().profession or not Rec.Store()[db().profession] then db().profession = profs[1] end
-    local cx = 0
+    if not db().profession or not store[db().profession] then db().profession = profs[1] end
+    local cx = #crafters > 1 and 168 or 0
     for i, prof in ipairs(profs) do
       local c = self.chips[i] or W.Chip(chips, prof)
       self.chips[i] = c
@@ -127,7 +168,7 @@ local function BuildCraft(tab)
 
   function tab:Fill()
     self:Chips()
-    local recipes = Rec.Store()[db().profession] or {}
+    local recipes = self:Recipes()[db().profession] or {}
     local items, pending = {}, false
     for id, rec in pairs(recipes) do
       local e = Rec.Evaluate(rec)

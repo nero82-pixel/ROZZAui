@@ -160,6 +160,24 @@ step("craft profit tab with DE", function()
   R.modules.economy.db.profession = "Tailoring"
   R.Hub.pages.economy = nil; R.Hub:Open("economy"); R.Hub.pages.economy.bar:Select(1)
 end)
+step("craft profit: an alt's professions, from this character", function()
+  local all = R.Recipes.All()
+  all["Zed Altfellow"] = { Leatherworking = { [901] = { n = "Light Leather Bracers", o = 73, a = 1, b = 1, m = { { 50, 2 } } } } }
+  local tab = R.Hub.pages.economy.tabs[1]
+  R.modules.economy.db.craftChar = nil
+  tab:Fill()
+  local me = R.BagData.Me()
+  print("  showing", (tab:Char()), "who shown", tab.who:IsShown(), "profession", R.modules.economy.db.profession)
+  assert(tab:Char() == me and tab.who:IsShown())
+  tab.who.__scripts.OnClick(tab.who)
+  local names = {}
+  for _, it in ipairs(tab.list.items or {}) do names[#names + 1] = it.name end
+  print("  after click:", (tab:Char()), R.modules.economy.db.profession, "recipes:", table.concat(names, ", "))
+  assert(tab:Char() == "Zed Altfellow" and R.modules.economy.db.profession == "Leatherworking")
+  tab.who.__scripts.OnClick(tab.who)
+  assert(tab:Char() == me, "click again: back to you")
+  all["Zed Altfellow"] = nil; R.modules.economy.db.craftChar = nil; R.modules.economy.db.profession = "Tailoring"
+end)
 step("auctioneer DE route", function()
   E.priceSource = "auctioneer"
   local e = R.Recipes.Evaluate({ o = 60, a = 1, b = 1, m = { { 50, 3 } } })
