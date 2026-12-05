@@ -756,12 +756,15 @@ function S.Init()
   R:On("AUCTION_HOUSE_SHOW", function()
     S.open = true
     S.finds, S.order, S.queue = {}, {}, {}
-    if db().snipeOn then S.SetWatching(true) end
+    -- always starts stopped: watching only when you press Start watching
+    S.watching, db().snipeOn = false, false
     R:Fire("SNIPER_CHANGED")
   end)
   R:On("AUCTION_HOUSE_CLOSED", function()
+    if S.watching then S.SetWatching(false) end -- closing the auction house stops watching
+    db().snipeOn = false
     S.open, S.inPass, S.pending, S.awaitUntil = false, false, nil, 0
-    S.watching = false -- db().snipeOn remembers it for next time
+    S.watching = false
     S.SoundBack()
     S.queue = {}
     R:Fire("SNIPER_CHANGED")

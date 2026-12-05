@@ -2,7 +2,7 @@
 
 ROZZAui is Myles's all-in-one, modular addon for **World of Warcraft: Forever** (WoW's Forever realms, run on the modern "Mainline" client: interface 16001/16000). It replaces most of his other addons with one simple, good-looking, non-intrusive UI that grows a module at a time. This file is everything a new session needs to carry on.
 
-Version at handoff: **0.10.15**, local only, not pushed yet (`## Version:` in `ROZZAui.toc`).
+Version at handoff: **0.10.16**, local only, not pushed yet (`## Version:` in `ROZZAui.toc`).
 
 ---
 
@@ -140,6 +140,8 @@ The mock is not the game. Anything secure (clicks, macros, buying, marking) has 
 **0.10.14** (local, from Myles's 0.10.13 test): money input, gold tooltip and farm confirmed working; alt shift-click does nothing with chat closed (expected: it links into an open chat box or the snipe item box). Snipe add-row price box widened (hint overflowed); own-search pause cut from 20 s to 10 s; sniper find rows tidied to two lines (price and how many, then how far under your max and the total), the mat price line dropped (it's in the hover tooltip), right note shortened to "DE profit each" / "DE below max". Local repo on his PC: `Documents\GitHub\ROZZAui`; git is GitHub Desktop's (`%LOCALAPPDATA%\GitHubDesktop\app-*\resources\app\git\cmd\git.exe`). Don't rewrite files with PowerShell 5.1 `Get-Content`/`Set-Content` (it mangles UTF-8 and adds a BOM).
 
 **0.10.15** (local): Myles saw finds sit on "Checking" for 10–15 s, so they'd sold by the time Buy showed. Likely cause: browse requests (next pass, more pages) were sent while a find's lookup (`SendSearchQuery`) was waiting for its answer, and the server dropped the search; the watchdog then dropped the find after 10 s and the next pass found it again. Now lookups jump ahead of browse traffic, nothing else is sent until the lookup answers (or 2.5 s), the queue moves on the moment it answers, an unanswered lookup is re-asked once at 4 s and dropped after the second, and an empty first item-search answer with more to come is waited for, not treated as "gone". Needs his in-game check: how long "Checking" lasts now.
+
+**0.10.16** (local): the sniper always starts stopped when the auction house opens, and closing the auction house stops watching (sound settings put back). `snipeOn` is no longer carried between visits; Myles wants it only on when he presses Start watching.
 
 Still open, check in game:
 11. **Buffs mouse wheel** probably never fires: the button only listens for `LeftButtonUp` (`Buffs.lua:179`) and a wheel binding only sends a key-down. The key binding should work. Test the wheel and the key separately.
