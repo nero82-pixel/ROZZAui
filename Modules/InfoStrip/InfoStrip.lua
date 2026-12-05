@@ -49,7 +49,7 @@ function M:OnEnable()
     text = function()
       local money = GetMoney()
       local diff = money - GL.Session().start
-      local s = T.Hex("goldText", "") .. T.Money(money)
+      local s = T.Money(money, "goldText")
       if math.abs(diff) >= 1 then s = s .. "   " .. T.Hex("muted", "Session ") .. T.Signed(diff) end
       local due = GL.Incoming().total
       if due > 0 then s = s .. "   " .. T.Hex("muted", "AH due ") .. T.Hex("gain", "+") .. T.Money(due) end
@@ -78,7 +78,8 @@ function M:OnEnable()
       -- auction house: spent vs waiting on
       local inc = GL.Incoming()
       local ahSpent = ses.spent.ah or 0
-      if ahSpent >= 1 or inc.total > 0 or inc.pending > 0 then
+      local ahGot = ses.earned.ah or 0
+      if ahSpent >= 1 or ahGot >= 1 or inc.total > 0 or inc.pending > 0 then
         table.insert(lines, " ")
         table.insert(lines, T.Hex("gold", "Auction house"))
         table.insert(lines, { "Spent this session", ahSpent >= 1 and (T.Hex("loss", "\226\136\146") .. T.Money(ahSpent)) or T.Hex("dim", "nothing") })
@@ -93,9 +94,15 @@ function M:OnEnable()
         end
         if inc.total > 0 then
           table.insert(lines, { "Waiting on", T.Hex("gain", "+") .. T.Money(inc.total) })
-          local net = inc.total - ahSpent
-          table.insert(lines, { net >= 0 and "Incoming profit" or "Short by", T.Signed(net) })
         end
+        -- one plain answer: where you stand on the AH once everything due arrives
+        -- (what you've collected and what's still due, minus what you've spent)
+        local net = ahGot + inc.total - ahSpent
+        table.insert(lines, { T.Hex("text", "AH net this session"), T.Signed(net) })
+        local parts = { "spent " .. T.Money(ahSpent) }
+        if ahGot >= 1 then table.insert(parts, "collected " .. T.Money(ahGot)) end
+        if inc.total > 0 then table.insert(parts, "still due " .. T.Money(inc.total)) end
+        table.insert(lines, T.Hex("dim", "   " .. table.concat(parts, ", ")))
         local seen = GL.Ago(inc.soldAt)
         if seen then table.insert(lines, { T.Hex("dim", "Your auctions read " .. seen .. ", after the " .. math.floor((R.Prices and R.Prices.Cut and R.modules.economy and R.Prices.Cut() or 0.05) * 100) .. "% cut") }) end
       end
@@ -114,7 +121,7 @@ function M:OnEnable()
           dueAll = dueAll + due
           table.insert(lines, { CharName(c), T.Money(money) .. (due > 0 and ("  " .. T.Hex("muted", "+") .. T.Money(due) .. T.Hex("muted", " due")) or "") })
         end
-        table.insert(lines, { T.Hex("gold", "All characters"), T.Hex("goldText", "") .. T.Money(total) })
+        table.insert(lines, { T.Hex("gold", "All characters"), T.Money(total, "goldText") })
         if dueAll > 0 then table.insert(lines, { T.Hex("muted", "   AH money due, all characters"), T.Hex("gain", "+") .. T.Money(dueAll) }) end
       else
         table.insert(lines, " ")

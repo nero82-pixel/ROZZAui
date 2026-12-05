@@ -134,7 +134,10 @@ end
 function Hub:Open(id)
   self:Build()
   local entries = self:Entries()
-  local m = (id and (R.modules[id] or (id == "settings" and R.Settings))) or entries[1]
+  local m = id and (R.modules[id] or (id == "settings" and R.Settings))
+  -- a module with no page, or one that's switched off, has nothing to show
+  if m and m ~= R.Settings and not (m.BuildPage and R:IsEnabled(m.id)) then m = nil end
+  m = m or entries[1]
   if not m then return end
   for pid, page in pairs(self.pages) do page:SetShown(pid == m.id) end
   local page = self.pages[m.id]

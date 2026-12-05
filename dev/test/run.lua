@@ -1220,5 +1220,152 @@ step("strip text + tooltip", function()
 end)
 step("reload keeps session", function() FIRE("PLAYER_ENTERING_WORLD", false, true); assert(GL.Session().spent.ah == 10300) end)
 step("login resets", function() FIRE("PLAYER_ENTERING_WORLD", true, false); assert(GL.SpentTotal() == 0) end)
+print("---- 0.10.13 FIXES ----")
+local function plain(t) return ((t or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
+step("money parsing", function()
+  local S2 = R.Sniper
+  local cases = { ["1g 50s"] = 15000, ["1g 50"] = 15000, ["2g5"] = 20500, ["3s 20"] = 320, ["1.5"] = 15000, ["75c"] = 75, ["11s"] = 1100 }
+  for t, want in pairs(cases) do assert(S2.ParseMoney(t) == want, t .. " = " .. tostring(S2.ParseMoney(t))) end
+  for _, t in ipairs({ "5c 3", "1g 2g", "abc", "" }) do assert(S2.ParseMoney(t) == nil, t) end
+end)
+step("money in a colour", function()
+  local t = R.T.Money(15020, "gain")
+  assert(plain(t) == "1g 50s 20c", plain(t))
+  assert(t:find("|cff5FD39A1|r", 1, true), t)
+end)
+step("/rozza on a page-less or switched-off module", function()
+  R.Hub:Open("economy")
+  SlashCmdList.ROZZAUI("infostrip")
+  assert(R.Hub.current == "economy", "opened " .. tostring(R.Hub.current))
+  R.Hub:Open("infostrip"); assert(R.Hub.current ~= "infostrip")
+  R.db.enabled.nodes = false; R.Hub:Open("nodes"); assert(R.Hub.current ~= "nodes"); R.db.enabled.nodes = nil
+end)
+step("combat-hide applies at once", function()
+  R.db.ui.dockTucked = false
+  R.db.ui.hideInCombat = true; R.Dock:SetCombat(true); assert(not R.Dock.frame:IsShown())
+  R.Dock:SetCombat(false); assert(R.Dock.frame:IsShown())
+end)
+step("snipe list: reasons, outlook, warning", function()
+  local S2 = R.Sniper
+  local E = R.modules.economy.db
+  E.priceSource = "goldwright"
+  GWDATA[10940] = { mv = 25, min = 20, units = 900 }; GWDATA[10938] = { mv = 120, min = 100, units = 30 }
+  S2.AddToList(60, 30, 4, "de")
+  assert(S2.Why(60) == "de")
+  local o = S2.Outlook(60)
+  assert(o and o.what == "DE" and o.worth > 0 and o.main, "no outlook")
+  print("  DE now", math.floor(o.worth), "main", R.Prices.Name(o.main.id), o.main.price, "was", o.main.was, "under max 30:", o.under)
+  local mainID = o.main.id
+  GWDATA[mainID] = GWDATA[mainID] or { mv = o.main.price, min = o.main.price, units = 30 }
+  GWDATA[mainID].mv = o.main.price + 50; GWDATA[mainID].min = o.main.price + 50 -- the main mat gets dearer
+  o = S2.Outlook(60)
+  print("  after rise: DE", math.floor(o.worth), "main", R.Prices.Name(o.main.id), o.main.price, "was", o.main.was)
+  assert(o.main.was and o.main.price > o.main.was)
+  S2.AddToList(60, 99999, nil, "de"); assert(S2.Outlook(60).under, "no warning") -- max above its worth
+  S2.AddToList(60, 30, 4, "de")
+  local f = { key = "60", itemID = 60, itemKey = { itemID = 60 }, reason = "list", worth = 30, price = 25, buyout = 25, cost = 25, qty = 1, avail = 3, state = "ready" }
+  S2.finds["60"] = f; table.insert(S2.order, 1, "60")
+  S2.open = true
+  R.SniperUI.Refresh()
+  local shown
+  for _, r in ipairs(R.SniperUI.panel.rows) do
+    if r.find == f then
+      shown = true
+      print("   row:", (plain(r.info:GetText()):gsub("\n", " / ")), "|", plain(r.profit:GetText()), plain(r.profitNote:GetText()))
+      r.__scripts.OnEnter(r)
+    end
+  end
+  assert(shown, "find not shown")
+  S2.Drop("60")
+  S2.SetWhy(60, "vendor"); assert(S2.Why(60) == "vendor" and not (E.snipeAdded or {})[60])
+  S2.SetWhy(60, "want"); assert(S2.Why(60) == "want" and E.snipeWhy[60] == nil and S2.Outlook(60) == nil)
+end)
+step("snipe tab: reason button and remove (x)", function()
+  local S2 = R.Sniper
+  local E = R.modules.economy.db
+  S2.AddToList(60, 30, nil, "de")
+  R.Hub.pages.economy = nil; R.Hub:Open("economy"); R.Hub.pages.economy.bar:Select(4)
+  local host = R.Hub.pages.economy.tabs[4]
+  host:Fill()
+  local list
+  for k = 1, 10 do local n, v = debug.getupvalue(host.Fill, k); if n == "list" then list = v end end
+  assert(list, "no list")
+  for i, it in ipairs(list.items) do if it.id == 60 then list.offset = i - 1 end end
+  list:Refresh()
+  local row
+  for _, r in ipairs(list.rows) do local it = rawget(r, "item"); if type(it) == "table" and it.id == 60 then row = r end end
+  assert(row, "no row for 60")
+  print("   list row:", plain(row.name:GetText()), "|", plain(row.why.label:GetText()))
+  row.why.__scripts.OnClick(row.why); assert(S2.Why(60) == "vendor", S2.Why(60))
+  row.x.__scripts.OnClick(row.x)
+  assert(not (E.snipeList or {})[60], "not removed")
+end)
+step("gold tooltip: AH net line", function()
+  local GL = R.GoldLedger
+  local ses = GL.Session(); ses.spent.ah = 58736; ses.earned.ah = 8107
+  local c = GL.Char(); c.sold = { { name = "Soul Dust", net = 18592, qty = 1 } }; c.mail, c.mailN = 0, 0
+  local def; for _, d in ipairs(R.Strip.slots) do if d.id == "gold" then def = d end end
+  local lines = {}; def.tooltip(lines)
+  local found
+  for _, l in ipairs(lines) do
+    local left = type(l) == "table" and plain(l[1]) or plain(l)
+    if left:find("Short by") or left:find("Incoming profit") then error("old line still there") end
+    if left == "AH net this session" then found = plain(l[2]); print("   AH net:", found) end
+    if left:find("spent ") then print("   ", left) end
+  end
+  assert(found and found:find("3g 20s 37c"), tostring(found))
+end)
+step("farm: unequipped gear and disenchants aren't loot", function()
+  local F = R.modules.farm
+  local savedScan, savedGT = R.BagData.Scan, GetTime
+  local now = 500000
+  GetTime = function() return now end
+  local bag = { { id = 500, count = 1 } }
+  local wasOpen = {}
+  for _, n in ipairs({ "MerchantFrame", "AuctionHouseFrame" }) do if _G[n] and _G[n]:IsShown() then wasOpen[n] = true; _G[n]:Hide() end end
+  R.BagData.Scan = function() return bag end
+  F:Start()
+  now = now + 100
+  bag = { { id = 500, count = 1 }, { id = 501, count = 1 } }
+  FIRE("PLAYER_EQUIPMENT_CHANGED", 5, true); F:OnBags()
+  assert(not R.char.farm.items[501], "gear counted")
+  now = now + 100
+  FIRE("UNIT_SPELLCAST_SUCCEEDED", "player", "x", 13262)
+  bag = { { id = 500, count = 1 }, { id = 501, count = 1 }, { id = 10940, count = 3 } }
+  F:OnBags()
+  assert(not R.char.farm.items[10940], "disenchant counted")
+  now = now + 100
+  bag = { { id = 500, count = 1 }, { id = 501, count = 1 }, { id = 10940, count = 3 }, { id = 10, count = 2 } }
+  F:OnBags()
+  local open = {}
+  for _, n in ipairs({ "MerchantFrame", "MailFrame", "TradeFrame", "AuctionHouseFrame", "AuctionFrame", "ProfessionsFrame", "TradeSkillFrame", "CraftFrame", "GuildBankFrame", "BankFrame" }) do
+    if _G[n] and _G[n].IsShown and _G[n]:IsShown() then open[#open + 1] = n end
+  end
+  R.BagData.Scan, GetTime = savedScan, savedGT
+  for n in pairs(wasOpen) do _G[n]:Show() end
+  assert(R.char.farm.items[10] == 2, "real loot not counted; running " .. tostring(F:Running()) .. " atBank " .. tostring(R.Bags.atBank) .. " open " .. table.concat(open, ","))
+  F:Stop()
+end)
+step("sniper keeps a find you're buying past the 12 cap", function()
+  local S2 = R.Sniper
+  S2.finds, S2.order = {}, {}
+  for i = 1, 12 do local k = "k" .. i; S2.finds[k] = { key = k, itemID = 1000 + i, state = "ready", price = 10, cost = 10, qty = 1 }; table.insert(S2.order, 1, k) end
+  S2.finds.k1.state = "buying" -- the oldest
+  S2.finds.k13 = { key = "k13", itemID = 1013, state = "ready", price = 10, cost = 10, qty = 1 }; table.insert(S2.order, 1, "k13")
+  S2.Check({})
+  assert(S2.finds.k1, "dropped the one being bought"); assert(not S2.finds.k2 and #S2.order == 12, "#order " .. #S2.order)
+  S2.finds, S2.order = {}, {}
+end)
+step("bag free cell avoids profession bags", function()
+  local saved = C_Container.GetContainerNumFreeSlots
+  C_Container.GetContainerNumFreeSlots = function(bag) return 2, bag == 0 and 32 or 0 end -- backpack pretends to be a herb bag
+  R.Bags:Open()
+  C_Container.GetContainerNumFreeSlots = saved
+  R.Bags:Close()
+end)
+step("alt item shift-click", function()
+  local b = R.Bags:Cached(1); b.entry = { id = 10, link = "|Hitem:10|h[x]|h" }
+  b.__scripts.OnClick(b)
+end)
 print("ERRORS:", #ERRORS)
 for _, e in ipairs(ERRORS) do print("  ", e) end

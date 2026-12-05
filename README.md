@@ -15,11 +15,14 @@ If you do use the source ZIP, rename the folder from `ROZZAui-main` to `ROZZAui`
 | Module | What it does | Replaces |
 |---|---|---|
 | Economy | Vendor sell/buy and AH prices on tooltips (Auctioneer or Goldwright, your choice), craft profit panel beside the professions window, Craft profit and Deals tabs, buy flags, disenchant estimates with Goldwright | VendorValue, Craft Flip Forever, BlazeDisenchant |
+| Sniper (in Economy) | Watches the AH while it's open for items under vendor price, worth disenchanting, or on your snipe list; one-click buying. Each snipe-list item has a reason (Disenchant, Vendor, Resell), and finds show what it's worth now and how its main mat price has moved | |
 | Bags | One bag sorted by type, matching bank window, bag slots, alts' bags/bank/mail, Stack and Fill bank buttons, item counts on tooltips | BagSmith, BankStack |
 | Farming | Farm sessions valued as vendor, AH, or crafted by one of your characters; history | Playfulls (farm sessions) |
 | Map nodes | Herb and ore spots you gather, pinned on the world map | Playfulls Nodes |
 | Threat | Small threat meter in combat | ForeverThreat |
-| Social | Thanks people who buff you (once per 30s), emote wheel on the ` key | TFTB, EmoteForever |
+| Social | Thanks people who buff you (limits you set: per person, every N seconds, or "thank everyone" spaced out), emote wheel on the ` key | TFTB, EmoteForever |
+| Buffs | Missing-buff reminder: click, key or mouse wheel to cast it on yourself (out of combat only); big proc alerts | |
+| Target finder | Type names, press Find (from a macro on your bar) to target and mark the nearest match | |
 | Info strip | Gold (all characters), session gain, bags, durability, AH scan age | minimap buttons |
 
 AH prices come from Auctioneer or Goldwright (both optional; pick one in Economy > Options). Disenchant estimates are adapted from [BlazeDisenchant](https://github.com/Blazeflack/BlazeDisenchant) (MIT, see `Modules/Economy/Disenchant-LICENSE.txt`). Each module can be turned off in Settings.

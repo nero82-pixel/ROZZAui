@@ -270,8 +270,18 @@ function S.Check(list)
       end
     end
   end
-  -- keep the list short: oldest finds go
-  while #S.order > 12 do S.finds[table.remove(S.order)] = nil end
+  -- keep the list short: oldest finds go, but never one you're in the middle of buying
+  local BUSY = { quoting = true, quoted = true, buying = true }
+  local i = #S.order
+  while #S.order > 12 and i >= 1 do
+    local key = S.order[i]
+    local f = S.finds[key]
+    if not (f and (BUSY[f.state] or f == S.pending)) then
+      S.finds[key] = nil
+      table.remove(S.order, i)
+    end
+    i = i - 1
+  end
   R:Fire("SNIPER_CHANGED")
 end
 
@@ -565,37 +575,136 @@ end
 ---------------------------------------------------------------------------
 -- Snipe list
 ---------------------------------------------------------------------------
-function S.AddToList(itemID, maxEach, qty)
+-- Why an item is on the list. It changes what a find shows (disenchant value
+-- and mat prices, vendor price, or market value), not whether it's found.
+S.WHY = {
+  { id = "want", label = "Just want it" },
+  { id = "de", label = "Disenchant" },
+  { id = "vendor", label = "Vendor" },
+  { id = "resell", label = "Resell on AH" },
+}
+S.WHY_LABEL = {}
+for _, w in ipairs(S.WHY) do S.WHY_LABEL[w.id] = w.label end
+
+function S.Why(itemID)
+  local w = db().snipeWhy and db().snipeWhy[itemID]
+  return S.WHY_LABEL[w or ""] and w or "want"
+end
+
+-- Remember what the disenchant mats cost now, so a find can show which way
+-- they've moved since. Taken when the reason is set (or first priced).
+local function SnapshotMats(itemID)
+  local d = db()
+  d.snipeAdded = d.snipeAdded or {}
+  if not R.Disenchant then return false end
+  local _, info = R.Disenchant.Value(itemID)
+  if not (info and info.results) then return false end
+  local mats = {}
+  for i, r in ipairs(info.results) do
+    if info.prices[i] then mats[r.itemID] = math.floor(info.prices[i] + 0.5) end
+  end
+  if not next(mats) then return false end
+  d.snipeAdded[itemID] = { at = time(), mats = mats }
+  return true
+end
+
+function S.SetWhy(itemID, why)
+  local d = db()
+  d.snipeWhy = d.snipeWhy or {}
+  d.snipeWhy[itemID] = (why ~= "want") and why or nil
+  if why == "de" then
+    if not (d.snipeAdded and d.snipeAdded[itemID]) then SnapshotMats(itemID) end
+  elseif d.snipeAdded then
+    d.snipeAdded[itemID] = nil
+  end
+  R:Fire("SNIPER_CHANGED")
+end
+
+function S.AddToList(itemID, maxEach, qty, why)
   local d = db()
   d.snipeList = d.snipeList or {}
   d.snipeListQty = d.snipeListQty or {}
   d.snipeList[itemID] = maxEach
   d.snipeListQty[itemID] = qty
-  R:Fire("SNIPER_CHANGED")
+  if d.snipeAdded then d.snipeAdded[itemID] = nil end -- fresh start for the mat prices
+  S.SetWhy(itemID, why or "want")
 end
 
 function S.RemoveFromList(itemID)
   local d = db()
   if d.snipeList then d.snipeList[itemID] = nil end
   if d.snipeListQty then d.snipeListQty[itemID] = nil end
+  if d.snipeWhy then d.snipeWhy[itemID] = nil end
+  if d.snipeAdded then d.snipeAdded[itemID] = nil end
   R:Fire("SNIPER_CHANGED")
 end
 
--- "1g 20s 5c", "50s", "75c", or a bare number in gold ("1.5" = 1g 50s)
+-- What a snipe-list item is worth to you right now, for its reason:
+--   { why, worth = per unit after the AH cut (or vendor price), what = "DE" | "vendor" | "market",
+--     max = your snipe max, under = worth < max (your max no longer pays),
+--     mats = { { id, chance, min, max, price, was, value } }, main = the mat that matters most }
+-- nil for "Just want it", or when there's no price to go on.
+function S.Outlook(itemID)
+  local why = S.Why(itemID)
+  local max = S.ListMax(itemID)
+  local o = { why = why, max = max }
+  if why == "de" then
+    if not R.Disenchant then return nil end
+    local total, info = R.Disenchant.Value(itemID)
+    if not total then return nil end
+    local added = db().snipeAdded and db().snipeAdded[itemID]
+    if not added then SnapshotMats(itemID); added = db().snipeAdded and db().snipeAdded[itemID] end
+    o.worth, o.what, o.unverified = total * (1 - P.Cut()), "DE", info.unverified
+    o.mats = {}
+    for i, r in ipairs(info.results) do
+      local m = { id = r.itemID, chance = r.chance, min = r.minQuantity, max = r.maxQuantity, price = info.prices[i],
+        was = added and added.mats and added.mats[r.itemID] }
+      m.value = (m.price or 0) * r.chance / 100 * (r.minQuantity + r.maxQuantity) / 2
+      table.insert(o.mats, m)
+      if not o.main or m.value > o.main.value then o.main = m end
+    end
+    o.since = added and added.at
+  elseif why == "vendor" then
+    local sell = P.Sell(itemID)
+    if not sell or sell <= 0 then return nil end
+    o.worth, o.what = sell, "vendor"
+  elseif why == "resell" then
+    local mv = P.AHAvg(itemID)
+    if not mv then return nil end
+    o.worth, o.what = mv * (1 - P.Cut()), "market"
+  else
+    return nil
+  end
+  o.under = max ~= nil and o.worth < max
+  return o
+end
+
+-- "1g 20s 5c", "50s", "75c", or a bare number in gold ("1.5" = 1g 50s).
+-- A bare number after a unit is the next unit down: "1g 50" = 1g 50s,
+-- "3s 20" = 3s 20c. Anything it can't read (a bare number after copper,
+-- two of the same unit, other text) gives nil rather than a wrong price.
+local UNIT = { g = 10000, s = 100, c = 1 }
+local NEXT = { g = "s", s = "c" }
 function S.ParseMoney(text)
   if type(text) ~= "string" then return nil end
-  text = text:lower():gsub(",", ".")
-  local total, any = 0, false
-  for num, unit in text:gmatch("([%d%.]+)%s*([gsc]?)") do
+  text = text:lower():gsub(",", "."):gsub("^%s+", ""):gsub("%s+$", "")
+  if text == "" then return nil end
+  local total, last, used, pos = 0, nil, {}, 1
+  while pos <= #text do
+    local s1, e1, num, unit = text:find("^%s*([%d%.]+)%s*([gsc]?)", pos)
+    if not s1 then return nil end -- something that isn't a number or g/s/c
     local n = tonumber(num)
-    if n then
-      any = true
-      if unit == "s" then total = total + n * 100
-      elseif unit == "c" then total = total + n
-      else total = total + n * 10000 end
+    if not n then return nil end
+    if unit == "" then
+      if last == nil then unit = "g"           -- "1.5" on its own: gold
+      else unit = NEXT[last] end               -- "1g 50": silver
+      if not unit then return nil end          -- "5c 3": no unit below copper
     end
+    if used[unit] then return nil end
+    used[unit], last = true, unit
+    total = total + n * UNIT[unit]
+    pos = e1 + 1
   end
-  if not any then return nil end
   return math.floor(total + 0.5)
 end
 

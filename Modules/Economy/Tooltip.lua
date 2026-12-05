@@ -192,7 +192,7 @@ local function Add(tooltip, data)
     local s = R.Shopping.For(itemID)
     if s then
       local good = ah and ahSrc == "ah" and ah <= s.max
-      tooltip:AddDoubleLine(T.Hex("de", "Disenchant buy-under"), (good and T.Hex("gain", "") or "") .. T.Money(s.max) .. T.Hex("muted", " each"))
+      tooltip:AddDoubleLine(T.Hex("de", "Disenchant buy-under"), T.Money(s.max, good and "gain" or nil) .. T.Hex("muted", " each"))
       tooltip:AddLine(T.Hex("muted", "craft " .. s.via.name .. ", disenchant it"), 1, 1, 1, true)
     end
   end

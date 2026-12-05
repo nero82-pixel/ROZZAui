@@ -100,7 +100,9 @@ function Win:Cached(i)
   end)
   b:SetScript("OnLeave", function() GameTooltip:Hide() end)
   b:SetScript("OnClick", function(s)
-    if s.entry and s.entry.link and IsModifiedClick("CHATLINK") then ChatEdit_InsertLink(s.entry.link) end
+    -- the game's own handler: chat links, dressing room, and ROZZAui's snipe box
+    -- (ChatEdit_InsertLink may not exist on Forever)
+    if s.entry and s.entry.link and HandleModifiedItemClick then pcall(HandleModifiedItemClick, s.entry.link) end
   end)
   self.cached[i] = b
   return b
@@ -426,6 +428,21 @@ end
 ---------------------------------------------------------------------------
 -- Layout
 ---------------------------------------------------------------------------
+-- The free slot to show as the "Free" cell: one in an ordinary bag if there is
+-- one (a herb, mining or reagent bag only takes its own kind of item).
+local function DropSlot(free)
+  local family = {}
+  for _, fs in ipairs(free) do
+    local bag = fs[1]
+    if family[bag] == nil then
+      local _, f = C_Container.GetContainerNumFreeSlots(bag)
+      family[bag] = (type(f) == "number" and not R.IsSecret(f)) and f or 0
+    end
+    if family[bag] == 0 then return fs end
+  end
+  return free[1]
+end
+
 local function SortItems(items)
   for _, e in ipairs(items) do
     e.catOrder = D.CAT_ORDER[e.cat] or 99
@@ -567,8 +584,9 @@ function Win:Refresh()
   if freeCount and freeCount > 0 then
     header("Free", nil); cat = "Free"
     local btn
-    if live and free[1] then
-      btn = Pool.secure[free[1][1]] and Pool.secure[free[1][1]][free[1][2]]
+    local fs = live and DropSlot(free)
+    if fs then
+      btn = Pool.secure[fs[1]] and Pool.secure[fs[1]][fs[2]]
       if btn then Blank(btn, tostring(freeCount)) end
     else
       ci = ci + 1

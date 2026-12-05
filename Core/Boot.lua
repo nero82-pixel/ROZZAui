@@ -61,7 +61,14 @@ SlashCmdList.ROZZAUI = function(msg)
     R.db.ui.dockY, R.db.ui.stripX, R.db.ui.stripY, R.db.ui.hub = -196, 0, -12, {}
     R:Print("positions reset. /reload to apply.")
   elseif R.modules[msg] then
-    R.Hub:Open(msg)
+    local m = R.modules[msg]
+    if not m.BuildPage then
+      R:Print(m.name .. " has no page of its own. Its settings are in /rozza settings.")
+    elseif not R:IsEnabled(msg) then
+      R:Print(m.name .. " is turned off. Turn it on in /rozza settings, then reload.")
+    else
+      R.Hub:Open(msg)
+    end
   else
     R:Print("/rozza  open  |  /rozza settings  |  /rozza economy  |  /rozza reset (positions)  |  /rozza debug")
   end

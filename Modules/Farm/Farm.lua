@@ -103,7 +103,25 @@ local function Blocked()
 end
 local function Block(_, on)
   -- opening or closing any of them: ignore bag changes for a moment either side
-  blockUntil = GetTime() + (on and 0.5 or 1.5)
+  blockUntil = math.max(blockUntil, GetTime() + (on and 0.5 or 1.5))
+end
+
+-- Not loot either: gear you take off goes into your bags, and so do the
+-- results of disenchanting, milling and prospecting, or of a craft made
+-- without the professions window open.
+local BREAK_DOWN = { [13262] = true, [51005] = true, [31252] = true } -- Disenchant, Milling, Prospecting
+local brokeAt = 0
+local function OnPlayerSpell(unit, _, spellID)
+  if unit ~= "player" or not spellID or R.IsSecret(spellID) then return end
+  local craft = false
+  if C_TradeSkillUI and C_TradeSkillUI.GetRecipeInfo then
+    local ok, info = pcall(C_TradeSkillUI.GetRecipeInfo, spellID)
+    craft = ok and type(info) == "table" and info.learned and true or false
+  end
+  if BREAK_DOWN[spellID] or craft then
+    brokeAt = GetTime()
+    blockUntil = math.max(blockUntil, GetTime() + 3)
+  end
 end
 
 function M:OnBags()
@@ -459,6 +477,10 @@ function M:OnEnable()
     R:On(p[1], function() Block(p[3], true) end)
     R:On(p[2], function() Block(p[3], false) end)
   end
+  R:On("PLAYER_EQUIPMENT_CHANGED", function() Block("gear", false) end)
+  R:On("UNIT_SPELLCAST_SUCCEEDED", OnPlayerSpell)
+  -- disenchant results come through the loot window: block as it closes too
+  R:On("LOOT_CLOSED", function() if GetTime() - brokeAt < 10 then Block("loot", false) end end)
   R:Listen("RECIPES_UPDATED", function() V:Invalidate() end)
 
   self:BuildTracker()

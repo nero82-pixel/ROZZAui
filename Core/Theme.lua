@@ -78,18 +78,20 @@ end
 ---------------------------------------------------------------------------
 local G, S, C = "|cffE0B25Ag|r", "|cffC9CDD3s|r", "|cffD08A55c|r"
 
-function T.Money(copper)
+-- color (optional): a theme colour name for the numbers, e.g. T.Money(v, "gain")
+function T.Money(copper, color)
   if copper == nil then return T.Hex("dim", "—") end
   copper = math.floor(math.abs(copper) + 0.5)
   local g = math.floor(copper / 10000)
   local s = math.floor(copper / 100) % 100
   local c = copper % 100
+  local function n(v) return (color and T.c[color]) and T.Hex(color, tostring(v)) or tostring(v) end
   if g > 0 then
-    return g .. G .. (s > 0 and (" " .. s .. S) or "") .. (c > 0 and (" " .. c .. C) or "")
+    return n(g) .. G .. (s > 0 and (" " .. n(s) .. S) or "") .. (c > 0 and (" " .. n(c) .. C) or "")
   elseif s > 0 then
-    return s .. S .. (c > 0 and (" " .. c .. C) or "")
+    return n(s) .. S .. (c > 0 and (" " .. n(c) .. C) or "")
   end
-  return c .. C
+  return n(c) .. C
 end
 
 -- "+14c" in green, "−9c" in red. approx adds "~".

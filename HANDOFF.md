@@ -2,13 +2,13 @@
 
 ROZZAui is Myles's all-in-one, modular addon for **World of Warcraft: Forever** (WoW's Forever realms, run on the modern "Mainline" client: interface 16001/16000). It replaces most of his other addons with one simple, good-looking, non-intrusive UI that grows a module at a time. This file is everything a new session needs to carry on.
 
-Version at handoff: **0.10.12** (`## Version:` in `ROZZAui.toc`).
+Version at handoff: **0.10.13** (`## Version:` in `ROZZAui.toc`).
 
 ---
 
 ## 1. Read this first: where the latest code is
 
-GitHub `main` is up to date with 0.10.12 (pushed 5 Dec 2026), and the same build is installed on Myles's PC:
+GitHub `main` and Myles's PC have 0.10.12 (pushed 5 Dec 2026). **0.10.13 is committed locally only: not pushed, not installed** (waiting on Myles's OK). Install path:
 
 ```
 C:\Program Files (x86)\World of Warcraft\_forever_\Interface\AddOns\ROZZAui\
@@ -124,34 +124,20 @@ The mock is not the game. Anything secure (clicks, macros, buying, marking) has 
 5. DPS meter: `C_DamageMeter` field names were never verified.
 6. Ideas offered but not asked for: minimap pins for map nodes.
 
-### Code review to-do (from the 0.10.12 review; Myles is testing, work through one by one when he says go)
+### Code review to-do (from the 0.10.12 review)
 
-Confirmed bugs:
-7. **Snipe list ✕ (remove) errors**: `SniperUI.lua:238` uses `list` inside its own `local list = W.List(...)`, so it's a nil global there. Declare `local list` first.
-8. **Money parsing**: `Sniper.ParseMoney` (`Sniper.lua:585`) reads a bare number as gold even after a unit: "1g 50" = 51g, "2g5" = 7g. That's the snipe max price, so it can overpay. Treat a trailing bare number as the next unit down, or reject it.
-9. **Shift-click on an alt's item in the bag window**: `Window.lua:103` calls `ChatEdit_InsertLink` without checking it exists (Forever may not have it). Guard it like `SniperUI.lua` does / use `ChatFrameUtil.InsertLink`.
-10. **Colour highlights that never show**: `T.Hex(colour, "")` closes the colour at once. Affects the green "good price" on the disenchant buy-under line (`Tooltip.lua:195`) and the gold tint in the info strip (`InfoStrip.lua:52`, `:117`).
+**Done in 0.10.13** (tests pass; still needs Myles's in-game check): 7 snipe-list ✕ remove; 8 money parsing ("1g 50" = 1g 50s, "2g5" = 2g 5s, "5c 3" rejected); 9 shift-click on an alt's item (now `HandleModifiedItemClick`, pcall'd); 10 `T.Money(copper, colour)` tints the digits (disenchant buy-under line, info strip gold); 19 `/rozza <id>` explains page-less or switched-off modules, and the hub won't open them; 20 farm ignores gear you take off and the results of Disenchant/Milling/Prospecting or a learned recipe (3 s, plus loot windows within 10 s); 21 bag "Free" cell prefers an ordinary bag; 22 the 12-find cap keeps finds being quoted/bought; 23 combat-hide toggle applies at once; 25 README module table; 26 gold tooltip now says "AH net this session" with "spent, collected, still due" under it; 27 snipe-list reasons (see below).
+24 checked: BlazeDisenchant has the same rule (its `Data.lua:82`), so it's carried over as intended. No change.
 
-Check in game:
+27 as built: the Sniper tab's add row has a "Why:" button (Just want it / Disenchant / Vendor / Resell on AH; remembers the last one), and each list row has a reason button you click to change it, plus "DE ~X" (or vendor/market) after the name, in warning colour when it's below your max. Picking Disenchant snapshots the mats' prices (`snipeAdded`). A list find shows the reason in its tag, your max, how many at that price and the profit for all of them, then "disenchant ~X after cut · <main mat> price ↑/↓ was Y"; the border turns warning colour and the profit goes red when DE value is under the price. Hovering the find lists every mat with chance, price now and then. Not built: the optional "follow DE value" auto-max.
+
+Still open, check in game:
 11. **Buffs mouse wheel** probably never fires: the button only listens for `LeftButtonUp` (`Buffs.lua:179`) and a wheel binding only sends a key-down. The key binding should work. Test the wheel and the key separately.
 12. **Farm performance**: the tracker, the strip and the page tick every second and each re-runs the whole session's valuation (every item, every recipe using it, every mat, disenchant estimate, each a price lookup; with Auctioneer that's QueryImage each time). Cache per-item values for ~30 s.
 13. **Sniper overwrites the AH Browse list** every few seconds (own searches only pause it 20 s), and a search Myles makes during a pass gets read as the pass's results.
-14. **AH errors blamed on a sniper buy**: any `AUCTION_HOUSE_SHOW_ERROR` while a buy is pending counts as that buy failing (`Sniper.lua:640`), e.g. an error from posting.
+14. **AH errors blamed on a sniper buy**: any `AUCTION_HOUSE_SHOW_ERROR` while a buy is pending counts as that buy failing (`Sniper.lua`), e.g. an error from posting.
 15. **DPS bar lengths**: `Threat.lua:343` scales bars with `maxAmount` (total) but fills them with `amountPerSecond`; bars would look nearly empty. Field names are unverified anyway (item 5).
 16. **Finder nameplate check** (`Finder.lua:236`) tests `UnitExists`/`UnitIsDead` without the secret-value guard Threat uses; could error if those are secret.
 17. Event handler errors only show with `/rozza debug` on: have Myles turn it on while testing Buffs and the finder.
-18. Sniper sound settings left changed by a crash are only restored when the Economy module starts (`Sniper.lua:609`); with Economy off, music/effects stay off.
-
-Smaller:
-19. `/rozza infostrip` shows "This page hit an error" (no page); `/rozza <id>` also opens pages of disabled modules.
-20. Farm counts unequipped gear, and crafting/disenchanting with the professions window closed, as loot.
-21. Bag window "Free" cell can be a profession-bag slot, so dropping a normal item there fails.
-22. Sniper's 12-find cap can drop a find that's mid-purchase.
-23. "Hide dock + strip in combat" toggle only applies at the next combat.
-24. `Disenchant.lua:86`: uncommon weapons at levels 21–30 give Greater Magic Essence. Check against BlazeDisenchant that this is intended.
-25. `README.md` is out of date: module table is missing Buffs, Target finder and Sniper; Social still says "once per 30s".
-
-New requests from Myles:
-26. **Gold tooltip "Short by" is unclear** (`InfoStrip.lua:96`). It's AH money due minus AH spend this session, so "Short by" plus a minus sign reads as a double negative. It also leaves out AH sales already collected this session, and "due" can include older sales. Replace with one line, e.g. `AH net this session −3g 20s 37c (spent 5g 87s, collected 81s, still due 1g 85s)`.
-27. **Snipe list: why each item is on it.** When adding, pick a reason (Disenchant / Vendor / Resell on AH / Just want it; existing entries default to "Just want it"). When a Disenchant item pops up, show: disenchant value after cut vs price and profit each; the main mat's price now with an up/down arrow since the item was added (e.g. "Soul Dust 4s 50c ▲ (was 3s 90c)"); total profit if buying all listed at that price; a warning tint if DE value has dropped below the snipe max. Optional: "follow DE value" so the max moves with mat prices. Example: Hillman's Leather Shoulders at 11s, profit depends on Soul Dust 3s 90c → 4s 50c.
+18. Sniper sound settings left changed by a crash are only restored when the Economy module starts; with Economy off, music/effects stay off.
 28. **AH "Waiting on" is 5% below the AH window's Incoming Amounts** (1g 85s 92c vs 1g 95s 71c = exactly 95%). `Ledger.lua:111` takes the 5% cut off "Incoming Amount", assuming it's gross. **Waiting on Myles:** when the Greater Mystic Essence sale mail arrives, does the invoice say 22s 92c (cut already taken: remove the extra cut in `ReadOwned` and fix the "after the 5% cut" note) or about 21s 77c (ROZZAui is right: just make the wording clearer)?

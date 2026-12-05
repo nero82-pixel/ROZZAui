@@ -98,7 +98,12 @@ function Settings:BuildPage(outer)
     tg:HookScript("OnClick", refresh)
     refresh()
   end
-  toggleBox(3, "Hide dock + strip in combat", "hideInCombat")
+  toggleBox(3, "Hide dock + strip in combat", "hideInCombat", function()
+    -- apply now, not at the next fight
+    local inCombat = InCombatLockdown() and true or false
+    if R.Dock.frame then R.Dock:SetCombat(inCombat) end
+    if R.Strip.frame then R.Strip:SetCombat(inCombat) end
+  end)
   toggleBox(4, "Tuck dock to a thin tab", "dockTucked", function() R.Dock:Apply() end)
 
   -- keep separate
