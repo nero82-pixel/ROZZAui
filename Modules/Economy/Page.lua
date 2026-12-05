@@ -64,7 +64,7 @@ local function BuildCraft(tab)
       if not it then return end
       local lines = {}
       for _, m in ipairs(it.e.mats) do
-        local tag = ({ vendor = "vendor", vendorE = "vendor ~est", ah = "AH", avg = "AH avg", none = "no price" })[m.src]
+        local tag = ({ vendor = "vendor", vendorE = "vendor ~est", ah = "AH", avg = "AH avg", craft = "craft it", none = "no price" })[m.src]
         table.insert(lines, { m.qty .. "\195\151 " .. P.Name(m.id) .. T.Hex("muted", "  " .. tag), T.Money(m.each * m.qty) })
       end
       table.insert(lines, { "Mats cost", T.Money(it.e.matsCost) })

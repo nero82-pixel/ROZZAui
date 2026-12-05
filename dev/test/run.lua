@@ -237,7 +237,21 @@ step("shopping: buys an in-between mat when that's cheaper than making it", func
   print("  medium leather at 5s, light leather 1c: made", madeML)
   assert(madeML)
   GWDATA[72] = keepLL
-  all["Test Leatherworker"] = nil; R.Shopping.Build(true)
+  -- craft panel: Cured Medium Hide on the AH at 5s 44c, made from Medium Hide (10c) + Salt (1c): craft it
+  GWDATA[9102] = { mv = 544, min = 544, units = 10 }; GWDATA[9104] = { mv = 4, min = 4, units = 50 }
+  R.Recipes.producers = nil
+  local ev = R.Recipes.Evaluate(all["Test Leatherworker"].Leatherworking[303])
+  for _, m in ipairs(ev.mats) do print("  craft panel mat:", P.Name(m.id), m.src, math.floor(m.each), "buy", m.buy) end
+  local cured = ev.mats[1]
+  assert(cured.id == 9102 and cured.src == "craft" and math.floor(cured.each) == 11 and cured.buy == 544, "cured hide should be crafted")
+  assert(ev.mats[2].src == "ah", "medium leather 4c on the AH beats 3 light leather")
+  -- cheaper on the AH than making it: bought
+  GWDATA[9102] = { mv = 5, min = 5, units = 10 }
+  ev = R.Recipes.Evaluate(all["Test Leatherworker"].Leatherworking[303])
+  print("  cured hide at 5c:", ev.mats[1].src)
+  assert(ev.mats[1].src == "ah")
+  GWDATA[9102] = nil
+  all["Test Leatherworker"] = nil; R.Recipes.producers = nil; R.Shopping.Build(true)
 end)
 step("shopping tab", function() R.Hub.pages.economy = nil; R.Hub:Open("economy"); R.Hub.pages.economy.bar:Select(3) end)
 step("row tooltip", function()

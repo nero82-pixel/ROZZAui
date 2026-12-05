@@ -95,7 +95,8 @@ end
 -- Evaluate a recipe with current prices.
 -- Mats are priced at the cheapest place to BUY them: vendor buy price or the
 -- cheapest AH listing. Returns:
---   mats[]      { id, qty, each, src }   src: vendor | vendorE | ah | avg | none
+--   mats[]      { id, qty, each, src, make, buy }   src: vendor | vendorE | ah | avg | craft | none
+--               (craft: cheaper made by one of your characters; make = how, buy = buying price)
 --   matsCost    total to buy one craft's mats
 --   matsOwn     total vendor-sell value of the mats (if you already own them)
 --   qty         average items made
@@ -117,6 +118,51 @@ function Rec.MatPrice(id)
   return nil
 end
 
+-- outputID -> { rec, char, prof }: everything your characters can make.
+-- Rebuilt when recipes change.
+function Rec.Producers()
+  if Rec.producers then return Rec.producers end
+  local out = {}
+  for char, profs in pairs(Rec.All()) do
+    for prof, list in pairs(profs) do
+      for _, rec in pairs(list) do
+        if rec.o and not out[rec.o] then out[rec.o] = { rec = rec, char = char, prof = prof } end
+      end
+    end
+  end
+  Rec.producers = out
+  return out
+end
+R:Listen("RECIPES_UPDATED", function() Rec.producers = nil end)
+
+-- What one unit of a mat costs: bought (vendor or AH) or made by one of your
+-- characters from mats priced the same way, whichever is cheaper.
+-- Returns each, src (as MatPrice, or "craft"), make = { char, prof, mats = { {id, qty, each, src} } } or nil.
+function Rec.MatCost(id, depth)
+  depth = depth or 0
+  local each, src = Rec.MatPrice(id)
+  local pr = depth < 3 and Rec.Producers()[id]
+  if pr and pr.rec.m and #pr.rec.m > 0 then
+    local made = ((pr.rec.a or 1) + (pr.rec.b or pr.rec.a or 1)) / 2
+    local total, mats = 0, {}
+    for _, m in ipairs(pr.rec.m) do
+      local e2, s2 = Rec.MatCost(m[1], depth + 1)
+      if not e2 then total = nil break end
+      total = total + e2 * m[2]
+      table.insert(mats, { id = m[1], qty = m[2], each = e2, src = s2 })
+    end
+    if total then
+      local makeEach = total / made
+      -- a little cheaper isn't worth the extra crafting: needs to save 1c or more
+      if not each or makeEach < each - 0.5 then
+        return makeEach, "craft", { char = pr.char, prof = pr.prof, made = made, mats = mats }
+      end
+    end
+  end
+  if each then return each, src end
+  return nil
+end
+
 function Rec.Evaluate(rec)
   local db = R.modules.economy.db
   local e = { mats = {}, matsCost = 0, matsOwn = 0 }
@@ -126,7 +172,7 @@ function Rec.Evaluate(rec)
     local id, qty = mat[1], mat[2]
     local sell = P.Sell(id)
     if sell == nil then e.pending = true end
-    local each, src = Rec.MatPrice(id)
+    local each, src, make = Rec.MatCost(id)
     if not each then
       each, src = sell or 0, "none"
       e.missing = true
@@ -134,7 +180,8 @@ function Rec.Evaluate(rec)
     if src == "vendorE" or src == "avg" then e.approx = true end
     e.matsCost = e.matsCost + each * qty
     e.matsOwn = e.matsOwn + (sell or 0) * qty
-    table.insert(e.mats, { id = id, qty = qty, each = each, src = src, sell = sell })
+    table.insert(e.mats, { id = id, qty = qty, each = each, src = src, sell = sell, make = make,
+      buy = make and (Rec.MatPrice(id)) or nil })
   end
 
   if rec.o then

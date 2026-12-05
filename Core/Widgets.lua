@@ -152,6 +152,7 @@ local TAGS = {
   avg     = { "goldBg", "goldSoft", "AH AVG" },
   vendor  = { "vendorBg", "vendor", "VENDOR" },
   vendorE = { "vendorBg", "vendor", "VENDOR ~EST" },
+  craft   = { "goldBg", "gold", "CRAFT" },
   de      = { "deBg", "de", "DE" },
   none    = { "lossBg", "loss", "NO PRICE" },
   best    = { "gold", "bg", "BEST" },

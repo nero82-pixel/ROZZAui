@@ -5,7 +5,7 @@ local CP = {}
 R.CraftPanel = CP
 
 local WIDTH, PAD = 300, 12
-local SRC_TAG = { vendor = "vendor", vendorE = "vendorE", ah = "ah", avg = "avg", none = "none" }
+local SRC_TAG = { vendor = "vendor", vendorE = "vendorE", ah = "ah", avg = "avg", craft = "craft", none = "none" }
 
 ---------------------------------------------------------------------------
 -- Build
@@ -108,6 +108,17 @@ local function Row(i)
     if self.itemID then
       GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
       GameTooltip:SetItemByID(self.itemID)
+      local mk = self.make
+      if mk then
+        -- cheaper to make than to buy: what goes into it
+        GameTooltip:AddLine(" ")
+        GameTooltip:AddDoubleLine("|cffE0B25ACheaper to make|r", T.Hex("muted", mk.char .. ", " .. mk.prof))
+        for _, m in ipairs(mk.mats) do
+          GameTooltip:AddDoubleLine(T.Hex("muted", "  " .. m.qty .. "\195\151 " .. P.Name(m.id)), T.Money(math.floor(m.each * m.qty + 0.5)))
+        end
+        if mk.made and mk.made > 1 then GameTooltip:AddLine(T.Hex("dim", "makes " .. mk.made .. " at a time")) end
+        if self.buy then GameTooltip:AddDoubleLine(T.Hex("muted", "Buying it instead"), T.Money(math.floor(self.buy + 0.5))) end
+      end
       GameTooltip:Show()
     end
   end)
@@ -221,7 +232,7 @@ function CP:Refresh()
     local r = Row(i)
     r:ClearAllPoints()
     r:SetPoint("TOPLEFT", PAD, y); r:SetPoint("TOPRIGHT", -PAD, y)
-    r.itemID = m.id
+    r.itemID, r.make, r.buy = m.id, m.make, m.buy
     r.icon:SetTexture(P.Icon(m.id))
     r.name:SetText(m.qty .. "\195\151 " .. P.Name(m.id))
     r.tag:Set(SRC_TAG[m.src] or "none")
