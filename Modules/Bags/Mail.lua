@@ -69,7 +69,229 @@ function Mail:ScanInbox()
   R:Fire("MAIL_RECORD_CHANGED")
 end
 
+---------------------------------------------------------------------------
+-- Who to send to: a list beside the mail window while you type in To:.
+-- Your own characters, your friends (character and Battle.net), and your
+-- Battle.net friends' other characters. Battle.net only ever shows the one
+-- character a friend is playing, so ROZZAui remembers every character it
+-- sees them on (account-wide, in R.db.friendAlts[battleTag]).
+---------------------------------------------------------------------------
+local T, W = R.T, R.W
+local MAX_ROWS = 10
+
+local function Plain(v) return type(v) == "string" and v ~= "" and not R.IsSecret(v) and v or nil end
+local function Server(guid)
+  guid = Plain(guid)
+  return guid and guid:match("^Player%-(%d+)%-")
+end
+local function SameServer(guid)
+  local s = Server(guid)
+  return not s or ("S" .. s) == D.GroupKey()
+end
+local function SameGame(info)
+  local p = info and info.wowProjectID
+  return not (p and WOW_PROJECT_ID and not R.IsSecret(p) and p ~= WOW_PROJECT_ID)
+end
+
+local function FriendAlts()
+  R.db.friendAlts = R.db.friendAlts or {}
+  return R.db.friendAlts
+end
+
+-- Each Battle.net friend's game accounts, as (index, info) pairs
+local function GameAccounts(i)
+  local out = {}
+  if not C_BattleNet then return out end
+  local n = C_BattleNet.GetFriendNumGameAccounts and C_BattleNet.GetFriendNumGameAccounts(i) or 0
+  if n and not R.IsSecret(n) and n > 0 and C_BattleNet.GetFriendGameAccountInfo then
+    for j = 1, n do out[#out + 1] = C_BattleNet.GetFriendGameAccountInfo(i, j) end
+  else
+    local acc = C_BattleNet.GetFriendAccountInfo and C_BattleNet.GetFriendAccountInfo(i)
+    if acc and acc.gameAccountInfo then out[1] = acc.gameAccountInfo end
+  end
+  return out
+end
+
+local function IsWoW(g)
+  local c = g and Plain(g.clientProgram)
+  return c == nil or c == (BNET_CLIENT_WOW or "WoW")
+end
+
+-- Note which characters Battle.net friends are on right now
+function Mail:LearnFriends()
+  if not (BNGetNumFriends and C_BattleNet and C_BattleNet.GetFriendAccountInfo) then return end
+  local total = BNGetNumFriends()
+  if type(total) ~= "number" or R.IsSecret(total) then return end
+  local db, now = FriendAlts(), time()
+  for i = 1, total do
+    local acc = C_BattleNet.GetFriendAccountInfo(i)
+    local tag = acc and Plain(acc.battleTag)
+    if tag then
+      for _, g in ipairs(GameAccounts(i)) do
+        local name = Plain(g.characterName)
+        if name and IsWoW(g) and SameGame(g) then
+          db[tag] = db[tag] or {}
+          db[tag][name] = { seen = now, guid = Plain(g.playerGuid), realm = Plain(g.realmName) }
+        end
+      end
+    end
+  end
+end
+
+-- Everyone worth suggesting: { name, note, online, label }
+function Mail:People()
+  local list, seen, me = {}, {}, D.Me()
+  local function add(name, note, online, label)
+    name = Plain(name)
+    if not name or name == me or name == UnitName("player") or seen[name:lower()] then return end
+    seen[name:lower()] = #list + 1
+    list[#list + 1] = { name = name, note = note, online = online, label = label }
+  end
+  -- your own characters
+  for _, c in ipairs(D.Characters()) do add(c.name, "your alt") end
+  -- Battle.net friends on a character now
+  local online, tags = {}, {}
+  if BNGetNumFriends and C_BattleNet and C_BattleNet.GetFriendAccountInfo then
+    local total = BNGetNumFriends()
+    if type(total) == "number" and not R.IsSecret(total) then
+      for i = 1, total do
+        local acc = C_BattleNet.GetFriendAccountInfo(i)
+        local tag = acc and Plain(acc.battleTag)
+        if tag then
+          tags[tag] = true
+          for _, g in ipairs(GameAccounts(i)) do
+            local name = Plain(g.characterName)
+            if name and IsWoW(g) and SameGame(g) and SameServer(g.playerGuid) and g.isOnline ~= false then
+              online[name] = true
+              add(name, tag:match("^[^#]+"), true, tag:match("^[^#]+"))
+            end
+          end
+        end
+      end
+    end
+  end
+  -- character friends
+  if C_FriendList and C_FriendList.GetNumFriends and C_FriendList.GetFriendInfoByIndex then
+    local n = C_FriendList.GetNumFriends()
+    if type(n) == "number" and not R.IsSecret(n) then
+      for i = 1, n do
+        local f = C_FriendList.GetFriendInfoByIndex(i)
+        if f then add(f.name, "friend", f.connected == true and not R.IsSecret(f.connected)) end
+      end
+    end
+  end
+  -- Battle.net friends' other characters (only friends still on your list)
+  for tag, chars in pairs(FriendAlts()) do
+    if tags[tag] or not next(tags) then
+      local who = tag:match("^[^#]+")
+      local names = {}
+      for name, c in pairs(chars) do
+        if not online[name] and SameServer(c.guid) then names[#names + 1] = name end
+      end
+      table.sort(names)
+      for _, name in ipairs(names) do add(name, who .. "'s alt", false, who) end
+    end
+  end
+  return list
+end
+
+-- People whose name (any word of it) or friend's name starts with what's typed
+function Mail:Matches(typed)
+  typed = (typed or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
+  local out = {}
+  for _, p in ipairs(self:People()) do
+    local name = p.name:lower()
+    if name == typed then return {} end -- already typed in full
+    local hit = typed == ""
+    if not hit then
+      for word in (name .. " " .. (p.label or "")):lower():gmatch("%S+") do
+        if word:sub(1, #typed) == typed then hit = true; break end
+      end
+      if not hit and name:sub(1, #typed) == typed then hit = true end
+    end
+    if hit then
+      out[#out + 1] = p
+      if #out >= MAX_ROWS then break end
+    end
+  end
+  return out
+end
+
+function Mail:BuildSuggest()
+  if self.sug then return self.sug end
+  local f = W.Frame(UIParent, 230, 30, "bg", "line")
+  f:SetFrameStrata("DIALOG")
+  f:SetPoint("TOPLEFT", MailFrame or SendMailNameEditBox, "TOPRIGHT", 4, -24)
+  f.head = W.Text(f, "Send to", 11, "muted", "bold"); f.head:SetPoint("TOPLEFT", 10, -8)
+  f.rows = {}
+  for i = 1, MAX_ROWS do
+    local r = CreateFrame("Button", nil, f)
+    r:SetHeight(20)
+    r:SetPoint("TOPLEFT", 4, -24 - (i - 1) * 20); r:SetPoint("RIGHT", -4, 0)
+    r.hl = W.Fill(r, "raised2", nil, "BACKGROUND"); r.hl:SetAllPoints(); r.hl:Hide()
+    r.name = W.Text(r, "", 12, "text"); r.name:SetPoint("LEFT", 6, 0); r.name:SetPoint("RIGHT", -90, 0)
+    r.name:SetWordWrap(false)
+    r.note = W.Text(r, "", 10, "muted", nil, "RIGHT"); r.note:SetPoint("RIGHT", -6, 0); r.note:SetWidth(86)
+    r.note:SetWordWrap(false)
+    r:SetScript("OnEnter", function(s) s.hl:Show() end)
+    r:SetScript("OnLeave", function(s) s.hl:Hide() end)
+    r:SetScript("OnClick", function(s) Mail:Pick(s.person) end)
+    f.rows[i] = r
+  end
+  f:Hide()
+  self.sug = f
+  return f
+end
+
+function Mail:Pick(p)
+  local box = SendMailNameEditBox
+  if not (p and box) then return end
+  box:SetText(p.name)
+  if self.sug then self.sug:Hide() end
+  if SendMailSubjectEditBox then SendMailSubjectEditBox:SetFocus() end
+end
+
+function Mail:Suggest()
+  local box = SendMailNameEditBox
+  if not box then return end
+  local f = self:BuildSuggest()
+  local visible = (not SendMailFrame or SendMailFrame:IsVisible()) and box:HasFocus()
+  local list = visible and self:Matches(box:GetText()) or {}
+  if #list == 0 then f:Hide(); return end
+  for i, r in ipairs(f.rows) do
+    local p = list[i]
+    r.person = p
+    if p then
+      r.name:SetText((p.online and T.Hex("gain", "\226\151\143 ") or "") .. p.name)
+      r.note:SetText(p.note or "")
+      r:Show()
+    else
+      r:Hide()
+    end
+  end
+  f:SetHeight(30 + #list * 20)
+  f:Show()
+end
+
+function Mail:HookSuggest()
+  local box = SendMailNameEditBox
+  if self.hooked or not box then return end
+  self.hooked = true
+  box:HookScript("OnTextChanged", function() Mail:Suggest() end)
+  box:HookScript("OnEditFocusGained", function() Mail:LearnFriends(); Mail:Suggest() end)
+  -- wait a moment so a click on the list lands before it hides
+  box:HookScript("OnEditFocusLost", function() C_Timer.After(0.2, function() Mail:Suggest() end) end)
+  if SendMailFrame then SendMailFrame:HookScript("OnHide", function() if Mail.sug then Mail.sug:Hide() end end) end
+end
+
 function Mail:Enable()
+  local learn = function() pcall(Mail.LearnFriends, Mail) end
+  R:On("BN_FRIEND_INFO_CHANGED", learn)
+  R:On("BN_FRIEND_ACCOUNT_ONLINE", learn)
+  R:On("FRIENDLIST_UPDATE", learn)
+  R:On("PLAYER_ENTERING_WORLD", function() C_Timer.After(5, learn) end)
+  R:On("MAIL_SHOW", function() learn(); Mail:HookSuggest() end)
+  R:On("MAIL_CLOSED", function() if Mail.sug then Mail.sug:Hide() end end)
   if type(SendMail) == "function" then
     hooksecurefunc("SendMail", function(recipient) pcall(Mail.OnSend, Mail, recipient) end)
   end

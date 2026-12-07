@@ -813,6 +813,49 @@ step("tooltip with mail", function() TIP_FN(GameTooltip, { id = 50 }) end)
 for _, l in ipairs(LOG) do if l:find("Owned") or l:find("Bags") or l:find("Mail") then print("   ", (l:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))) end end
 step("mail view alt", function() local B = R.Bags; B:Open(); B.char = "Alty"; B:SetView("mail") end)
 print("  alt mail cells", #R.Bags.cells)
+print("---- MAIL: who to send to ----")
+do
+  SendMailFrame = CreateFrame("Frame", "SendMailFrame")
+  local box = CreateFrame("EditBox", "SendMailNameEditBox", SendMailFrame)
+  box.HasFocus = function(s) return s.__focus end
+  SendMailSubjectEditBox = CreateFrame("EditBox", "SendMailSubjectEditBox", SendMailFrame)
+  -- Bob (Battle.net) is on Bobby Strongarm now; Bob was on Bobina Quickfoot before
+  local BN = { { battleTag = "Bob#1234", gameAccountInfo = { clientProgram = "WoW", characterName = "Bobby Strongarm",
+    playerGuid = "Player-6925-0001", isOnline = true } } }
+  BNGetNumFriends = function() return #BN end
+  C_BattleNet = { GetFriendAccountInfo = function(i) return BN[i] end }
+  C_FriendList = { GetNumFriends = function() return 1 end,
+    GetFriendInfoByIndex = function() return { name = "Carla Fenwick", connected = false } end }
+  R.db.friendAlts = { ["Bob#1234"] = { ["Bobina Quickfoot"] = { seen = 1, guid = "Player-6925-0002" } },
+                      ["Gone#1"] = { ["Old Pal"] = { seen = 1 } } }
+  local function rows()
+    local out = {}
+    local f = R.BagMail.sug
+    if not (f and f:IsShown()) then return out end
+    for _, r in ipairs(f.rows) do
+      if r:IsShown() then out[#out + 1] = ((r.name:GetText() .. " | " .. r.note:GetText()):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
+    end
+    return out
+  end
+  step("mail show hooks the To box", function() FIRE("MAIL_SHOW") end)
+  step("focus, nothing typed", function() box.__focus = true; box.__scripts.OnEditFocusGained(box) end)
+  local all = rows()
+  for _, t in ipairs(all) do print("   ", t) end
+  local text = table.concat(all, "\n")
+  assert(text:find("Alty | your alt") and text:find("Bobby Strongarm | Bob") and text:find("Carla Fenwick | friend")
+    and text:find("Bobina Quickfoot | Bob's alt"), "own alts, friends and friends' alts")
+  assert(not text:find("Old Pal"), "no longer a friend")
+  assert(R.db.friendAlts["Bob#1234"]["Bobby Strongarm"], "learned Bob's current character")
+  step("type bob", function() box:SetText("bob"); box.__scripts.OnTextChanged(box) end)
+  local b = rows(); print("  typed bob:", table.concat(b, " / "))
+  assert(#b == 2)
+  step("type quick", function() box:SetText("quick"); box.__scripts.OnTextChanged(box) end)
+  b = rows(); assert(#b == 1 and b[1]:find("Bobina"), "surname matches")
+  step("pick it", function() R.BagMail.sug.rows[1]:GetScript("OnClick")(R.BagMail.sug.rows[1]) end)
+  print("  To:", box:GetText(), "list shown", R.BagMail.sug:IsShown())
+  assert(box:GetText() == "Bobina Quickfoot" and not R.BagMail.sug:IsShown())
+  BNGetNumFriends, C_BattleNet, C_FriendList = nil, nil, nil
+end
 print("---- THREAT ----")
 local TM = R.modules.threat
 LOG = {}

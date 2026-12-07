@@ -2,7 +2,7 @@
 
 ROZZAui is Myles's all-in-one, modular addon for **World of Warcraft: Forever** (WoW's Forever realms, run on the modern "Mainline" client: interface 16001/16000). It replaces most of his other addons with one simple, good-looking, non-intrusive UI that grows a module at a time. This file is everything a new session needs to carry on.
 
-Version at handoff: **0.10.24** (on GitHub) (`## Version:` in `ROZZAui.toc`).
+Version at handoff: **0.10.25** (0.10.24 is on GitHub; 0.10.25 local only) (`## Version:` in `ROZZAui.toc`).
 
 ---
 
@@ -158,6 +158,8 @@ The mock is not the game. Anything secure (clicks, macros, buying, marking) has 
 **0.10.23** (local): new **Flight timer** module (`Modules/Flight/Flight.lua`, new `.toc` line: needs a full WoW restart). No page or dock button, just its Settings card. Hooks `TakeTaxiNode(slot)` (destination `TaxiNodeName`, origin = the node `TaxiNodeGetType` calls CURRENT, falling back to `C_TaxiMap.GetAllTaxiNodes`), times from `UnitOnTaxi` true to false, saves `R.db.flightTimes["From > To"] = { secs, at }` account-wide. First flight on a route counts up; later ones count down with a progress line. Draggable bar (`pos`), survives /reload mid-flight (`R.char.flight`). Unverified on Forever: that `TakeTaxiNode`, `TaxiNodeGetType` and the CURRENT node work there.
 
 **0.10.24** (local): craft panel mat rows now show the whole amount and its cost (qty × each), so the top-level rows add up to "Mats cost". Ingredients of a made mat are scaled to how many you need (2 Bolts of Silk = 8 Silk Cloth), and "or buy N× X" shows the price for all N. Before, rows showed one item's price next to the count and ingredients were per single make.
+
+**0.10.25** (local): mail **Send to** list (`Modules/Bags/Mail.lua`). While the To: box has focus, a list beside the mail window suggests your own characters, friends (character list and Battle.net, online ones with a green dot) and Battle.net friends' other characters. Battle.net only shows the character a friend is on now, so every character seen is remembered in `R.db.friendAlts[battleTag]` (on login, friend events, mail open); only friends still on the list are suggested, and only on your server (GUID server number). Typing matches any word of the name or the friend's BattleTag name ("bob" lists all Bob's characters). Click fills To: and moves to Subject. Unverified on Forever: Battle.net field names, and whether `characterName` is the full two-word name.
 
 Still open, check in game:
 11. **Buffs mouse wheel** probably never fires: the button only listens for `LeftButtonUp` (`Buffs.lua:179`) and a wheel binding only sends a key-down. The key binding should work. Test the wheel and the key separately.
