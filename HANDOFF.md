@@ -2,7 +2,7 @@
 
 ROZZAui is Myles's all-in-one, modular addon for **World of Warcraft: Forever** (WoW's Forever realms, run on the modern "Mainline" client: interface 16001/16000). It replaces most of his other addons with one simple, good-looking, non-intrusive UI that grows a module at a time. This file is everything a new session needs to carry on.
 
-Version at handoff: **0.10.21** (0.10.17 is on GitHub; 0.10.18–0.10.21 local only) (`## Version:` in `ROZZAui.toc`).
+Version at handoff: **0.10.22** (0.10.17 is on GitHub; 0.10.18–0.10.22 local only) (`## Version:` in `ROZZAui.toc`).
 
 ---
 
@@ -152,6 +152,8 @@ The mock is not the game. Anything secure (clicks, macros, buying, marking) has 
 **0.10.20** (local): under a CRAFT mat the craft panel lists its ingredients, indented, each with its own AH/VENDOR tag and price (nested crafts indent further), then "or buy the X" with the buying price. Prices in mat rows are per unit, as before.
 
 **0.10.21** (local): Craft profit tab shows any character's professions, not just the one logged in. A character button left of the profession chips (shown when more than one character has recipes saved) cycles through them, you first (`db().craftChar`; profession chips follow the picked character). Recipes are only saved when each character opens each profession once.
+
+**0.10.22** (local), Target finder: Myles tested range. `nameplateMaxDistance` accepts 100 on Forever (left at 100 on his PC), but the ROZZAfind macro (`/target Name`) still reaches a unit before its nameplate appears, so the macro stays the targeting method; nameplates can't beat it. He heard the alert chime only after pressing Find (the target's plate appearing), then again closer (plate coming back). Fixed: each match chimes once (remembered 5 min by GUID), never for your current target or anything ROZZAfind just targeted; nameplate checks now guard secret values (item 16). Still unknown: whether his enemy nameplates are switched on at all (`nameplateShowEnemies`, V key); with them off the alert can't fire before targeting.
 
 Still open, check in game:
 11. **Buffs mouse wheel** probably never fires: the button only listens for `LeftButtonUp` (`Buffs.lua:179`) and a wheel binding only sends a key-down. The key binding should work. Test the wheel and the key separately.

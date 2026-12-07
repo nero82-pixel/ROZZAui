@@ -16,6 +16,9 @@
 local _, R = ...
 local T, W = R.T, R.W
 local IsSecret = R.IsSecret
+local function Flag(v) -- a yes/no the game may hide: hidden counts as no
+  return v and not IsSecret(v)
+end
 
 local M = R:NewModule("finder", {
   name = "Target finder",
@@ -182,6 +185,8 @@ end
 
 -- ROZZAfind was just pressed (any bar, click or key): move on to the next name.
 function M:Used()
+  -- whatever it targeted, you've found: no chime for it later
+  C_Timer.After(0.2, function() if Flag(UnitExists("target")) then M:Remember(UnitGUID("target")) end end)
   if R.db.debug then
     local body = self.body or ""
     C_Timer.After(0.2, function()
@@ -228,23 +233,32 @@ function M:Matches(name)
   return false
 end
 
+-- Each match chimes once: not again when its nameplate comes and goes, and
+-- not at all if you've already targeted it (you found it yourself).
+local REMEMBER = 300 -- seconds
+M.alerted = {}
+
+function M:Remember(guid)
+  if guid and not IsSecret(guid) then self.alerted[guid] = GetTime() end
+end
+
 function M:CheckPlates()
-  if not self.db.alert or #self:Names() == 0 then self.seen = nil return end
-  local now = {}
+  if not self.db.alert or #self:Names() == 0 then return end
+  local now = GetTime()
+  for g, t in pairs(self.alerted) do if now - t > REMEMBER then self.alerted[g] = nil end end
   for i = 1, 40 do
     local u = "nameplate" .. i
-    if UnitExists(u) and not UnitIsDead(u) and self:Matches(UnitName(u)) then
+    if Flag(UnitExists(u)) and not Flag(UnitIsDead(u)) and self:Matches(UnitName(u)) then
       local g = UnitGUID(u)
-      if g and not IsSecret(g) then
-        now[g] = true
-        if self.seen and not self.seen[g] then
+      if g and not IsSecret(g) and not self.alerted[g] then
+        self.alerted[g] = now
+        if not Flag(UnitIsUnit(u, "target")) then
           PlaySound(SOUNDKIT and SOUNDKIT.RAID_WARNING or 8959, "Master")
           if self.bar and self.bar:IsShown() and UIFrameFlash then UIFrameFlash(self.bar, 0.2, 0.4, 1.2, true, 0, 0.2) end
         end
       end
     end
   end
-  self.seen = now
 end
 
 ---------------------------------------------------------------------------

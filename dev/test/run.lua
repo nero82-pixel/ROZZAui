@@ -424,6 +424,22 @@ step("hand over", function() FI:HandOver(); ACTIONS[20] = { "macro", CURSOR_MACR
 step("press x2 same name", function() UseAction(20); print("  macro:", body()); UseAction(20); print("  macro:", body()) end)
 step("three names cycle", function() SlashCmdList.ROZZAUIFIND("Defias Bandit, Kobold Miner, Murloc")
   for i = 1, 4 do print("  macro:", body()); UseAction(20) end end)
+step("alert: one chime per match, none for your target", function()
+  local chimes, savedPS, savedUIU = 0, PlaySound, UnitIsUnit
+  PlaySound = function() chimes = chimes + 1 end
+  local tgt
+  UnitIsUnit = function(a, b) if b == "target" and a == tgt then return true end return a == b end
+  FI.alerted = {}; FI.db.alert = true
+  NPLATES = { nameplate1 = { name = "Murloc", guid = "Creature-1" } }
+  FI:CheckPlates(); FI:CheckPlates()
+  NPLATES = {}; FI:CheckPlates()                                        -- nameplate goes...
+  NPLATES = { nameplate1 = { name = "Murloc", guid = "Creature-1" } }; FI:CheckPlates() -- ...and comes back
+  print("  chimes for one murloc, plate flickering:", chimes); assert(chimes == 1)
+  tgt = "nameplate2"
+  NPLATES = { nameplate2 = { name = "Kobold Miner", guid = "Creature-2" } }; FI:CheckPlates()
+  print("  chimes after your own target's plate shows:", chimes); assert(chimes == 1)
+  NPLATES = {}; PlaySound, UnitIsUnit = savedPS, savedUIU
+end)
 step("page", function() R.Hub.pages.finder = nil; R.Hub:Open("finder") end)
 step("farm history row with gold", function()
   local F = R.modules.farm
