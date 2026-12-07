@@ -2,7 +2,7 @@
 
 ROZZAui is Myles's all-in-one, modular addon for **World of Warcraft: Forever** (WoW's Forever realms, run on the modern "Mainline" client: interface 16001/16000). It replaces most of his other addons with one simple, good-looking, non-intrusive UI that grows a module at a time. This file is everything a new session needs to carry on.
 
-Version at handoff: **0.10.22** (0.10.17 is on GitHub; 0.10.18–0.10.22 local only) (`## Version:` in `ROZZAui.toc`).
+Version at handoff: **0.10.23** (0.10.17 is on GitHub; 0.10.18–0.10.23 local only) (`## Version:` in `ROZZAui.toc`).
 
 ---
 
@@ -154,6 +154,8 @@ The mock is not the game. Anything secure (clicks, macros, buying, marking) has 
 **0.10.21** (local): Craft profit tab shows any character's professions, not just the one logged in. A character button left of the profession chips (shown when more than one character has recipes saved) cycles through them, you first (`db().craftChar`; profession chips follow the picked character). Recipes are only saved when each character opens each profession once.
 
 **0.10.22** (local), Target finder: Myles tested range. `nameplateMaxDistance` accepts 100 on Forever (left at 100 on his PC), but the ROZZAfind macro (`/target Name`) still reaches a unit before its nameplate appears, so the macro stays the targeting method; nameplates can't beat it. He heard the alert chime only after pressing Find (the target's plate appearing), then again closer (plate coming back). Fixed: each match chimes once (remembered 5 min by GUID), never for your current target or anything ROZZAfind just targeted; nameplate checks now guard secret values (item 16). Still unknown: whether his enemy nameplates are switched on at all (`nameplateShowEnemies`, V key); with them off the alert can't fire before targeting.
+
+**0.10.23** (local): new **Flight timer** module (`Modules/Flight/Flight.lua`, new `.toc` line: needs a full WoW restart). No page or dock button, just its Settings card. Hooks `TakeTaxiNode(slot)` (destination `TaxiNodeName`, origin = the node `TaxiNodeGetType` calls CURRENT, falling back to `C_TaxiMap.GetAllTaxiNodes`), times from `UnitOnTaxi` true to false, saves `R.db.flightTimes["From > To"] = { secs, at }` account-wide. First flight on a route counts up; later ones count down with a progress line. Draggable bar (`pos`), survives /reload mid-flight (`R.char.flight`). Unverified on Forever: that `TakeTaxiNode`, `TaxiNodeGetType` and the CURRENT node work there.
 
 Still open, check in game:
 11. **Buffs mouse wheel** probably never fires: the button only listens for `LeftButtonUp` (`Buffs.lua:179`) and a wheel binding only sends a key-down. The key binding should work. Test the wheel and the key separately.

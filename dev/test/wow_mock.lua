@@ -367,7 +367,14 @@ function GetWeaponEnchantInfo() return false end
 PCLASS = "MAGE"
 function UnitClass() return "Mage", PCLASS end
 function IsMounted() return false end
-function UnitOnTaxi() return false end
+ONTAXI = false
+function UnitOnTaxi() return ONTAXI end
+-- flight map: TAXI = { { name, type } }, slot = index
+TAXI = {}
+function NumTaxiNodes() return #TAXI end
+function TaxiNodeName(i) return TAXI[i] and TAXI[i][1] end
+function TaxiNodeGetType(i) return TAXI[i] and TAXI[i][2] end
+function TakeTaxiNode(i) end
 function IsResting() return false end
 function UnitIsDeadOrGhost() return false end
 function SecondsToTime(s) return math.floor(s) .. " sec" end

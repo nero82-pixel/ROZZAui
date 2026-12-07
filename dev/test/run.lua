@@ -441,6 +441,36 @@ step("alert: one chime per match, none for your target", function()
   NPLATES = {}; PlaySound, UnitIsUnit = savedPS, savedUIU
 end)
 step("page", function() R.Hub.pages.finder = nil; R.Hub:Open("finder") end)
+
+print("---- FLIGHT ----")
+step("flight timer: learns a route, then counts down", function()
+  local FL = R.modules.flight
+  local now = 5000
+  FL.Now = function() return now end
+  local function fly(secs)
+    TAXI = { { "Tarren Mill, Hillsbrad", "CURRENT" }, { "Southshore, Hillsbrad", "REACHABLE" } }
+    TakeTaxiNode(2)
+    ONTAXI = true; now = now + 2; FL:Tick()                      -- wheels up
+    now = now + 30; FL:Tick()
+    local shown = FL.bar and FL.bar:IsShown()
+    local t, note = FL.bar.time:GetText(), FL.bar.note:GetText()
+    now = now + secs - 30; ONTAXI = false; FL:Tick()            -- landed
+    return shown, t, note
+  end
+  local shown, t, note = fly(75)
+  print("  first flight, 30s in:", shown, t, "|", (note:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")))
+  assert(shown and t == "0:30", "first time counts up")
+  print("  learned:", FL:Known("Tarren Mill, Hillsbrad", "Southshore, Hillsbrad"))
+  assert(FL:Known("Tarren Mill, Hillsbrad", "Southshore, Hillsbrad") == 75)
+  shown, t = fly(75)
+  print("  second flight, 30s in:", t, "bar hidden after landing:", not FL.bar:IsShown())
+  assert(t == "0:45" and not FL.bar:IsShown() and R.char.flight == nil)
+  -- picked a destination but never took off: forgotten
+  TAXI = { { "Tarren Mill, Hillsbrad", "CURRENT" }, { "Undercity", "REACHABLE" } }
+  TakeTaxiNode(2); now = now + 20; FL:Tick()
+  assert(R.char.flight == nil)
+  FL.Now = function() return time() end; TAXI = {}
+end)
 step("farm history row with gold", function()
   local F = R.modules.farm
   table.insert(F.db.history, 1, { started = time() - 3600, duration = 3600, zone = "Duskwood", money = 12345, vendor = 50000, best = 80000, items = 42, top = "Linen Cloth" })
