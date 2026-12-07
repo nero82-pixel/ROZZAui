@@ -248,20 +248,30 @@ function CP:Refresh()
     r:Show()
     return r
   end
-  local function addMat(m, indent)
+  -- rows show the whole amount needed and what that amount costs, so the
+  -- top-level rows add up to "Mats cost"; ingredients are scaled to how many
+  -- of the made mat you need
+  local function count(n)
+    if math.abs(n - math.floor(n + 0.5)) < 0.01 then return tostring(math.floor(n + 0.5)) end
+    return string.format("%.1f", n)
+  end
+  local function addMat(m, indent, mult)
+    mult = mult or 1
+    local n = m.qty * mult
     local r = place(indent, indent > 0 and 22 or 28)
     r.itemID, r.make, r.buy = m.id, m.make, m.buy or (m.make and m.make.buy)
     r.icon:SetTexture(P.Icon(m.id)); r.icon:Show()
-    r.name:SetText(m.qty .. "\195\151 " .. P.Name(m.id))
+    r.name:SetText(count(n) .. "\195\151 " .. P.Name(m.id))
     r.tag:Set(SRC_TAG[m.src] or "none"); r.tag:Show()
-    r.price:SetText(money(m.each, m.src))
+    r.price:SetText(money(math.floor(m.each * n + 0.5), m.src))
     if m.make then
-      for _, sub in ipairs(m.make.mats) do addMat(sub, indent + 18) end
+      local batches = n / (m.make.made or 1)
+      for _, sub in ipairs(m.make.mats) do addMat(sub, indent + 18, batches) end
       local buy, buySrc = m.make.buy, m.make.buySrc
       local b = place(indent + 18, 22)
       b.icon:Hide()
-      b.name:SetText(T.Hex("muted", buy and ("or buy the " .. P.Name(m.id)) or ("no " .. P.Name(m.id) .. " for sale")))
-      if buy then b.tag:Set(SRC_TAG[buySrc] or "none"); b.tag:Show(); b.price:SetText(T.Hex("muted", money(buy, buySrc)))
+      b.name:SetText(T.Hex("muted", buy and ("or buy " .. count(n) .. "\195\151 " .. P.Name(m.id)) or ("no " .. P.Name(m.id) .. " for sale")))
+      if buy then b.tag:Set(SRC_TAG[buySrc] or "none"); b.tag:Show(); b.price:SetText(T.Hex("muted", money(math.floor(buy * n + 0.5), buySrc)))
       else b.tag:Hide(); b.price:SetText("") end
       if m.make.made and m.make.made > 1 then
         b.name:SetText(b.name:GetText() .. T.Hex("dim", "  (makes " .. m.make.made .. ")"))

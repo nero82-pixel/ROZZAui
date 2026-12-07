@@ -264,7 +264,7 @@ step("shopping: buys an in-between mat when that's cheaper than making it", func
   assert(cured.id == 9102 and cured.src == "craft" and math.floor(cured.each) == 11 and cured.buy == 544, "cured hide should be crafted")
   assert(ev.mats[2].src == "ah", "medium leather 4c on the AH beats 3 light leather")
   -- the panel lists what goes into the crafted mat, then the buying price
-  RECIPES[9303] = { name = "Test Shoulders", out = 9105, mats = { { 9102, 1 }, { 9104, 4 }, { 71, 1 } } }
+  RECIPES[9303] = { name = "Test Shoulders", out = 9105, mats = { { 9102, 2 }, { 9104, 4 }, { 71, 1 } } }
   R.CraftPanel:Show(9303, ProfessionsFrame)
   local shown = {}
   local function plain(s) return ((s or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
@@ -275,7 +275,9 @@ step("shopping: buys an in-between mat when that's cheaper than making it", func
     end
   end
   assert(#shown == 6, "expected 3 mats + 2 ingredients + buy line")
-  assert(shown[2]:find("Medium Hide %[AH%]") and shown[3]:find("Salt %[VENDOR%]") and shown[4]:find("or buy the Cured Medium Hide %[AH%]"))
+  assert(shown[2]:find("Medium Hide %[AH%]") and shown[3]:find("Salt %[VENDOR%]") and shown[4]:find("or buy 2\195\151 Cured Medium Hide %[AH%]"))
+  -- rows are totals for the amount needed: 2 cured hides, so the buy line is 2 x 5s 44c
+  assert(shown[1]:find("^2\195\151") and shown[4]:find("10s 88c"), "rows should show the whole amount")
   -- cheaper on the AH than making it: bought
   GWDATA[9102] = { mv = 5, min = 5, units = 10 }
   ev = R.Recipes.Evaluate(all["Test Leatherworker"].Leatherworking[303])
