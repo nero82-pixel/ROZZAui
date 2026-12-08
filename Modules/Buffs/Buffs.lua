@@ -198,6 +198,23 @@ local function Reachable(unit, spell, loose)
   return true
 end
 
+-- No flicker at the edge of range: someone has to be in range a moment
+-- before they're offered, and out of range a moment before they're dropped.
+M.STEADY_IN, M.STEADY_OUT = 2, 3
+M.seen = {}
+local function Steady(guid, ok)
+  if not guid or IsSecret(guid) then return ok end
+  local now = GetTime()
+  local s = M.seen[guid] or {}
+  M.seen[guid] = s
+  if ok then s.outSince = nil; s.inSince = s.inSince or now
+  else s.inSince = nil; s.outSince = s.outSince or now end
+  local cur = M.btn and M.btn.cur
+  local showing = type(cur) == "table" and cur.guid == guid
+  if showing then return ok or (now - s.outSince) < M.STEADY_OUT end
+  return ok and (now - s.inSince) >= M.STEADY_IN
+end
+
 -- Someone who didn't take a buff (too low level, out of sight...) is skipped
 -- a few seconds, and for 10 minutes after two tries
 M.tried = {}
@@ -238,7 +255,7 @@ function M:NextGroup(refresh)
       if Needs(def, "player", refresh) then bySub[mine] = 1 end
       for _, m in ipairs(members) do
         local guid = UnitGUID(m.unit)
-        if not Skipped(guid) and Reachable(m.unit, spell) then
+        if not Skipped(guid) and Steady(guid, (Reachable(m.unit, spell))) then
           local yes, left = Needs(def, m.unit, refresh)
           if yes then
             need[#need + 1] = { unit = m.unit, sub = m.sub, left = left, guid = guid }
@@ -362,7 +379,7 @@ function M:NextNearby(refresh)
     if spell then
       for _, u in ipairs(units) do
         local guid = UnitGUID(u)
-        if not IsSecret(guid) and not Skipped(guid) and Reachable(u, spell, true) then
+        if not IsSecret(guid) and not Skipped(guid) and Steady(guid, (Reachable(u, spell, true))) then
           local yes, left = Needs(def, u, refresh)
           if yes then
             local _, icon = M.Known(spell)
@@ -842,8 +859,8 @@ function M:OnEnable()
     local above = ManaOK()
     if above ~= M.wasAbove then M.wasAbove = above; soon() end
   end)
-  -- people walk in and out of range: look again every 2 seconds while it matters
-  C_Timer.NewTicker(2, function()
+  -- people walk in and out of range: look again every second while it matters
+  C_Timer.NewTicker(1, function()
     if InCombatLockdown() then return end
     if (M.db.group and IsInGroup()) or M.db.nearby then M:Update() end
   end)

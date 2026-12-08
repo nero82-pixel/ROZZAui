@@ -374,6 +374,7 @@ end)
 
 print("---- BUFFS ----")
 local BU = R.modules.buffs
+BU.STEADY_IN = 0 -- range delay tested on its own below
 step("buffs enabled", function() assert(BU and BU.btn, "no button") end)
 KNOWN[1459] = true; KNOWN[168] = true; KNOWN[7302] = true
 PAURAS = { ["Arcane Intellect"] = GetTime() + 1700 }
@@ -489,6 +490,25 @@ do
     else
       assert(BU.btn:GetAttribute("type") == "spell" and BU.btn:GetAttribute("unit") == n.unit)
     end
+  end)
+  step("range edge: no flicker", function()
+    local gt = GetTime
+    local clk = gt()
+    GetTime = function() return clk end
+    BU.STEADY_IN = 2; BU.seen = {}; BU.btn.cur = nil; BU:Update()
+    local first = BU.btn.cur
+    clk = clk + 2.5; BU:Update()
+    local later = BU.btn.cur
+    first = type(first) == "table" and first or nil
+    later = type(later) == "table" and later or nil
+    print("  at once:", first and first.who, "after 2.5s:", later and later.who)
+    assert(not (first and first.nearby) and later and later.nearby)
+    local r = C_Spell.IsSpellInRange; C_Spell.IsSpellInRange = function() return false end
+    clk = clk + 1; BU:Update(); local brief = type(BU.btn.cur) == "table" and BU.btn.cur or nil
+    clk = clk + 3; BU:Update(); local gone = type(BU.btn.cur) == "table" and BU.btn.cur or nil
+    print("  out 1s:", brief and brief.who, "out 4s:", gone and gone.who)
+    assert(brief and brief.guid == later.guid and not (gone and gone.guid == later.guid))
+    C_Spell.IsSpellInRange = r; GetTime = gt; BU.STEADY_IN = 0; BU.seen = {}; BU:Update()
   end)
   step("click on a stranger: game error is reported", function()
     BU:WatchCast({ spell = "Divine Spirit", who = "Ladro", unit = "target" })

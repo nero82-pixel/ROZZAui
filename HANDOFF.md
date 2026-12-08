@@ -2,7 +2,7 @@
 
 ROZZAui is Myles's all-in-one, modular addon for **World of Warcraft: Forever** (WoW's Forever realms, run on the modern "Mainline" client: interface 16001/16000). It replaces most of his other addons with one simple, good-looking, non-intrusive UI that grows a module at a time. This file is everything a new session needs to carry on.
 
-Version at handoff: **0.10.32** (0.10.25 is on GitHub; 0.10.26–0.10.32 local only) (`## Version:` in `ROZZAui.toc`).
+Version at handoff: **0.10.33** (0.10.25 is on GitHub; 0.10.26–0.10.33 local only) (`## Version:` in `ROZZAui.toc`).
 
 ---
 
@@ -200,6 +200,11 @@ The mock is not the game. Anything secure (clicks, macros, buying, marking) has 
 **0.10.32** (local): his line: "Power Word: Fortitude on Kaybar: the click didn't start a cast, and the game gave no error. (unit nameplate1)". A secure spell click with unit=nameplateN does nothing on Forever.
 - `Nearby` now adds "target" first, so your target is used as "target" (and the nameplate copy is deduped).
 - Other nameplate strangers: type "macro", macrotext `/target nameplateN` + `/cast [@target] Spell` + `/targetlasttarget`. Unverified that /target nameplateN works on Forever; the WatchCast line will say.
+
+**0.10.33** (local): Myles: the button flashed on and off at the edge of range.
+- `Steady(guid, ok)`: group and nearby players must be in range `M.STEADY_IN` (2 s) before being offered; the one on the button stays until out of range `M.STEADY_OUT` (3 s). State in `M.seen[guid]`.
+- Range ticker is now every 1 s (was 2).
+- Tests set `BU.STEADY_IN = 0` up front; "range edge: no flicker" tests it with a fake clock.
 
 Still open, check in game:
 11. **Buffs mouse wheel**: fixed in 0.10.26 (own key-down button `ROZZAuiBuffWheel`); confirm in game.
