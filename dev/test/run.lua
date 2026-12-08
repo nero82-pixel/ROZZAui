@@ -450,6 +450,11 @@ do
     local n = BU:Next(); print("  next:", n and n.spell, n and n.who, "nearby", n and n.nearby); assert(n and n.unit == "nameplate1" and n.nearby)
     BU:Update(); print("  sub:", (BU.btn.sub:GetText():gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")))
   end)
+  step("buffcheck", function() SlashCmdList.ROZZAUI("buffcheck"); local o = BU:Why(); assert(#o >= 4) end)
+  step("no range answer for strangers: still offered", function()
+    local r = C_Spell.IsSpellInRange; C_Spell.IsSpellInRange = function() return nil end
+    local n = BU:Next(); assert(n and n.nearby, "nil range should count for strangers"); C_Spell.IsSpellInRange = r
+  end)
   step("under 50% mana: nothing", function() MANA = 40; assert(BU:Next() == nil); MANA = 80 end)
   step("buffed strangers drop off", function()
     UAURAS.nameplate1["Arcane Intellect"] = GetTime() + 1700

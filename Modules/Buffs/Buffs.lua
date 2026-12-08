@@ -178,16 +178,23 @@ end
 M.Members = Members
 
 -- Can this spell reach this player right now?
-local function Reachable(unit, spell)
-  if not UnitExists(unit) or Bool(UnitIsDeadOrGhost(unit)) then return false end
-  if UnitIsConnected and Bool(UnitIsConnected(unit)) == false then return false end
-  if UnitIsVisible and Bool(UnitIsVisible(unit)) == false then return false end
+-- loose: when the game won't say (nil, as for strangers), count it as in
+-- range; a cast that falls short just fails and that player gets skipped.
+-- Returns ok, and why not.
+local function Reachable(unit, spell, loose)
+  if not UnitExists(unit) then return false, "gone" end
+  if Bool(UnitIsDeadOrGhost(unit)) then return false, "dead" end
+  if UnitIsConnected and Bool(UnitIsConnected(unit)) == false then return false, "offline" end
+  if UnitIsVisible and Bool(UnitIsVisible(unit)) == false then return false, "not visible" end
   local r
-  if C_Spell and C_Spell.IsSpellInRange then r = C_Spell.IsSpellInRange(spell, unit)
+  local _, _, id = GetSpellInfo(spell)
+  if C_Spell and C_Spell.IsSpellInRange then r = C_Spell.IsSpellInRange(id or spell, unit)
   elseif IsSpellInRange then r = IsSpellInRange(spell, unit); if r ~= nil then r = (r == 1) end end
-  if IsSecret(r) then return false end
-  if r == nil and UnitInRange then r = Bool((UnitInRange(unit))) end
-  return r == true
+  if IsSecret(r) then r = nil end
+  if r == nil and not loose and UnitInRange then r = Bool((UnitInRange(unit))) end
+  if r == nil and loose then r = true end
+  if r ~= true then return false, "out of range" end
+  return true
 end
 
 -- Someone who didn't take a buff (too low level, out of sight...) is skipped
@@ -272,15 +279,20 @@ local function ManaPct()
 end
 M.ManaPct = ManaPct
 
--- Friendly players around you, by nameplate (and your target)
-local function Nearby()
+-- Friendly players around you, by nameplate (and your target / mouseover).
+-- why (optional) collects the ones left out and the reason.
+local function Nearby(why)
   local out, seen = {}, {}
+  local function no(u, r) if why then why[#why + 1] = { u, r } end end
   local function add(u)
     if not u or seen[u] then return end
     seen[u] = true
     if not UnitExists(u) or UnitIsUnit(u, "player") then return end
-    if not Bool(UnitIsPlayer(u)) or not Bool(UnitIsFriend("player", u)) then return end
-    if Bool(UnitInParty(u)) or Bool(UnitInRaid(u)) then return end -- your group is covered above
+    -- secret answers count as "yes": the cast itself is the real test
+    local pl, fr = UnitIsPlayer(u), UnitIsFriend("player", u)
+    if not IsSecret(pl) and not pl then return no(u, "not a player") end
+    if not IsSecret(fr) and not fr then return no(u, "not friendly") end
+    if Bool(UnitInParty(u)) or Bool(UnitInRaid(u)) then return no(u, "in your group") end
     out[#out + 1] = u
   end
   if C_NamePlate and C_NamePlate.GetNamePlates then
@@ -303,7 +315,7 @@ function M:NextNearby(refresh)
     if spell then
       for _, u in ipairs(units) do
         local guid = UnitGUID(u)
-        if not IsSecret(guid) and not Skipped(guid) and Reachable(u, spell) then
+        if not IsSecret(guid) and not Skipped(guid) and Reachable(u, spell, true) then
           local yes, left = Needs(def, u, refresh)
           if yes then
             local _, icon = M.Known(spell)
@@ -313,6 +325,48 @@ function M:NextNearby(refresh)
       end
     end
   end
+end
+
+-- /rozza buffcheck: why nobody nearby is being offered a buff
+function M:Why()
+  local out = {}
+  local function say(s) out[#out + 1] = s end
+  say("nearby buffing: " .. (self.db.nearby and "on" or "OFF (Buffs page > Other players)"))
+  local mana = ManaPct()
+  say("mana: " .. (mana and (math.floor(mana) .. "% (needs " .. (self.db.nearbyMana or 50) .. "%)") or "can't read it"))
+  if InCombatLockdown() then say("in combat: nothing until it ends") end
+  if self.db.pauseMounted and (IsMounted() or UnitOnTaxi("player")) then say("mounted: paused (Buffs page > Pause while mounted)") end
+  if self.db.pauseResting and IsResting() then say("resting: paused (Buffs page > Pause in cities and inns)") end
+  if not self.db.reminder then say("the reminder is OFF (Buffs page > Show the reminder)") end
+  local first = self:Next()
+  if first and not first.nearby then say("first up: " .. first.spell .. (first.who and (" for " .. first.who) or "") .. " (yours and your group's come first)") end
+  if C_Secrets and C_Secrets.ShouldAurasBeSecret and C_Secrets.ShouldAurasBeSecret() then say("auras are hidden right now") end
+  local plates = C_NamePlate and C_NamePlate.GetNamePlates and C_NamePlate.GetNamePlates() or {}
+  local fr = GetCVar and GetCVar("nameplateShowFriends")
+  say("nameplates on screen: " .. #plates .. (fr == "0" and "  (friendly nameplates are OFF: Shift+V)" or ""))
+  local why = {}
+  local units = Nearby(why)
+  for _, w in ipairs(why) do say("  " .. UnitLabel(w[1]) .. ": " .. w[2]) end
+  local refresh = (self.db.refreshMin or 3) * 60
+  for _, u in ipairs(units) do
+    local guid = UnitGUID(u)
+    for _, def in ipairs(self:Defs()) do
+      local spell = def.others and On(def) and self:SpellFor(def)
+      if spell then
+        local ok, reason = Reachable(u, spell, true)
+        local yes = Needs(def, u, refresh)
+        local r = IsSecret(guid) and "can't identify them"
+          or Skipped(guid) and "skipped (didn't take it)"
+          or not ok and reason
+          or not yes and ("already has " .. def.label)
+          or ("would get " .. spell)
+        say("  " .. UnitLabel(u) .. ": " .. r)
+      end
+    end
+  end
+  if #units == 0 and #why == 0 then say("  no friendly players found") end
+  for _, s in ipairs(out) do R:Print(s) end
+  return out
 end
 
 -- The next buff to cast, or nil: { def, spell, icon, left, unit, who, nearby }
@@ -629,10 +683,9 @@ function M:BuildPage(outer)
   if #castable > 0 then
     y = y - 6
     W.Caps(page, "Other players"):SetPoint("TOPLEFT", PAD, y); y = y - 20
-    toggle(card("Buff your group", "After your own, anyone in your party or raid in range who's missing " .. table.concat(castable, ", ") .. "."), "group")
-    toggle(card("Use the group version", "Arcane Brilliance, Prayer of Fortitude, Gift of the Wild... when 3 or more in one group need it and you have the reagent."), "groupSpells")
-    toggle(card("Buff nearby players", "Friendly players around you who aren't in your group, while you're above " .. (M.db.nearbyMana or 50)
-      .. "% mana. Needs friendly nameplates on. Anyone who won't take it is skipped for 10 minutes."), "nearby")
+    toggle(card("Buff your group", "Party and raid members in range, after your own buffs."), "group")
+    toggle(card("Use the group version", "When 3 or more in one group need it and you have the reagent."), "groupSpells")
+    toggle(card("Buff nearby players", "Strangers near you, while above " .. (M.db.nearbyMana or 50) .. "% mana. Needs friendly nameplates (Shift+V)."), "nearby")
   end
 
   if M.BuildConsumables then

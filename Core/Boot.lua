@@ -57,6 +57,8 @@ SlashCmdList.ROZZAUI = function(msg)
   elseif msg == "debug" then
     R.db.debug = not R.db.debug
     R:Print("debug " .. (R.db.debug and "on" or "off"))
+  elseif msg == "buffcheck" and R.modules.buffs and R.modules.buffs.Why then
+    R.modules.buffs:Why()
   elseif msg == "reset" then
     R.db.ui.dockY, R.db.ui.stripX, R.db.ui.stripY, R.db.ui.hub = -196, 0, -12, {}
     R:Print("positions reset. /reload to apply.")
