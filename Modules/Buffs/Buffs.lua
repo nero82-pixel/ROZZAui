@@ -447,6 +447,34 @@ function M:Next()
   return self:NextNearby(refresh)
 end
 
+-- After a click that should buff someone else, say in chat what happened:
+-- the game's error, or that no cast started at all.
+local function Text(v)
+  if v == nil or IsSecret(v) then return nil end
+  local ok, s = pcall(tostring, v)
+  return ok and s or nil
+end
+function M:WatchCast(cur)
+  local w = { spell = cur.spell, who = cur.who or "them", unit = cur.unit }
+  self.watch = w
+  C_Timer.After(1.5, function()
+    if self.watch ~= w then return end
+    self.watch = nil
+    if not w.done then
+      R:Print(T.Hex("warn", w.spell .. " on " .. w.who .. ": the click didn't start a cast, and the game gave no error.")
+        .. T.Hex("muted", " (unit " .. w.unit .. ")"))
+    end
+  end)
+end
+function M:CastNews(kind, msg)
+  local w = self.watch
+  if not w or w.done then return end
+  w.done = true
+  if kind == "error" then
+    R:Print(T.Hex("warn", "Couldn't cast " .. w.spell .. " on " .. w.who .. ": " .. (Text(msg) or "the game said no")))
+  end
+end
+
 ---------------------------------------------------------------------------
 -- Reminder button (secure: casting needs your click or key press)
 ---------------------------------------------------------------------------
@@ -489,6 +517,7 @@ function M:BuildButton()
   local function after(s)
     local cur = s.cur or (s == M.wheelBtn and M.btn.cur)
     if M.WatchUse then M:WatchUse(cur) end
+    if cur and cur.unit and cur.unit ~= "player" then M:WatchCast(cur) end
     if cur and cur.guid then
       local t = M.tried[cur.guid] or { n = 0 }
       t.n, t.at = t.n + 1, GetTime()
@@ -807,6 +836,12 @@ function M:OnEnable()
     if InCombatLockdown() then return end
     if (M.db.group and IsInGroup()) or M.db.nearby then M:Update() end
   end)
+  -- what became of a click on someone else's buff
+  R:On("UI_ERROR_MESSAGE", function(_, msg) if M.watch then M:CastNews("error", msg) end end)
+  R:On("UNIT_SPELLCAST_SENT", function(unit) if unit == "player" and M.watch then M:CastNews("sent") end end)
+  R:On("UNIT_SPELLCAST_START", function(unit) if unit == "player" and M.watch then M:CastNews("sent") end end)
+  R:On("UNIT_SPELLCAST_SUCCEEDED", function(unit) if unit == "player" and M.watch then M:CastNews("sent") end end)
+  R:On("UNIT_SPELLCAST_FAILED", function(unit) if unit == "player" and M.watch then M:CastNews("error", "it failed") end end)
   R:On("BAG_UPDATE_DELAYED", soon)
   R:On("ZONE_CHANGED_NEW_AREA", soon)
   R:On("PLAYER_REGEN_ENABLED", soon)

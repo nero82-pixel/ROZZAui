@@ -2,7 +2,7 @@
 
 ROZZAui is Myles's all-in-one, modular addon for **World of Warcraft: Forever** (WoW's Forever realms, run on the modern "Mainline" client: interface 16001/16000). It replaces most of his other addons with one simple, good-looking, non-intrusive UI that grows a module at a time. This file is everything a new session needs to carry on.
 
-Version at handoff: **0.10.30** (0.10.25 is on GitHub; 0.10.26–0.10.30 local only) (`## Version:` in `ROZZAui.toc`).
+Version at handoff: **0.10.31** (0.10.25 is on GitHub; 0.10.26–0.10.31 local only) (`## Version:` in `ROZZAui.toc`).
 
 ---
 
@@ -192,6 +192,10 @@ The mock is not the game. Anything secure (clicks, macros, buying, marking) has 
 - The wheel isn't bound for nearby suggestions while mana is hidden, so you can't cast blind while it's faded. A click on the faded button still casts.
 - Unverified: whether UnitPowerPercent takes a curve as its 4th argument on Forever (the health one takes it 3rd), and whether curve x is 0–1.
 - His buffcheck also showed nameplates on screen: 0, so nobody nearby to offer to.
+
+**0.10.31** (local): Myles: the nearby suggestion shows for his target (nameplates off), but clicking it doesn't cast. Cause unknown.
+- `M:WatchCast(cur)` (from PostClick, only when the unit isn't "player") prints the game's UI_ERROR_MESSAGE / UNIT_SPELLCAST_FAILED, or after 1.5 s says the click started no cast and gave no error (with the unit token).
+- Next: his chat line tells us whether it's a game refusal (range, level, faction) or the secure click not firing.
 
 Still open, check in game:
 11. **Buffs mouse wheel**: fixed in 0.10.26 (own key-down button `ROZZAuiBuffWheel`); confirm in game.

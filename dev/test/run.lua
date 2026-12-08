@@ -479,6 +479,16 @@ do
     BU.db.wheel = false; C_CurveUtil = nil; UnitPowerPercent = nil
     MANA = 80; issecretvalue = nil; BU:Update()
   end)
+  step("click on a stranger: game error is reported", function()
+    BU:WatchCast({ spell = "Divine Spirit", who = "Ladro", unit = "target" })
+    local w = BU.watch
+    FIRE("UI_ERROR_MESSAGE", 50, "Out of range.")
+    assert(w.done)
+    BU:WatchCast({ spell = "Divine Spirit", who = "Ladro", unit = "target" })
+    w = BU.watch
+    FIRE("UNIT_SPELLCAST_SENT", "player")
+    assert(w.done)
+  end)
   step("percent API", function()
     UnitPowerPercent = function() return 0.3 end
     assert(BU.ManaPct() == 30 and BU:Next() == nil); UnitPowerPercent = nil
