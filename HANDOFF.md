@@ -2,7 +2,7 @@
 
 ROZZAui is Myles's all-in-one, modular addon for **World of Warcraft: Forever** (WoW's Forever realms, run on the modern "Mainline" client: interface 16001/16000). It replaces most of his other addons with one simple, good-looking, non-intrusive UI that grows a module at a time. This file is everything a new session needs to carry on.
 
-Version at handoff: **0.10.27** (0.10.25 is on GitHub; 0.10.26–0.10.27 local only) (`## Version:` in `ROZZAui.toc`).
+Version at handoff: **0.10.28** (0.10.25 is on GitHub; 0.10.26–0.10.28 local only) (`## Version:` in `ROZZAui.toc`).
 
 ---
 
@@ -172,6 +172,13 @@ The mock is not the game. Anything secure (clicks, macros, buying, marking) has 
 - **Range check loosened for strangers.** No answer from the range check now counts as in range: `UnitInRange` only works for group members, so strangers were always "out of range" when `C_Spell.IsSpellInRange` gave nil. It now gets the spell ID. Secret `UnitIsPlayer`/`UnitIsFriend` answers count as yes.
 - **`/rozza buffcheck`** prints why: nearby on/off, mana %, combat/mounted/resting pauses, what's first in line, nameplate count, friendly nameplates CVar, and per player the reason they're left out.
 - Other-players setting descriptions shortened (they were cut off).
+
+**0.10.28** (local): **Shadow Word: Death indicator** (`Modules/Buffs/Death.lua`, new `.toc` line: full restart). Own code; Myles pointed at the CurseForge "Shadow Word: Death Indicator" for the idea only.
+- Priests only, and only once SW:D is known. Settings are on the Buffs page under "Shadow Word: Death" (`swd`, `swdMode`, `swdSound`, `swdPos`).
+- A 52 px icon with a red edge lights up while the target is in range, with a pop, a raid-warning sound once per target, and a cooldown swipe.
+- **Kill range** (default): target health ≤ SW:D's lowest hit, read from its tooltip ("X to Y"), plus 0.429 × shadow spell power (`GetSpellBonusDamage(6)`). A max health of exactly 100 is treated as a percentage, falling back to 20%. Other modes: under 20/25/35% health.
+- If target health is secret: falls back to the % line through `UnitHealthPercent(target, false, colorCurve)`, with a step curve (`C_CurveUtil`) setting the icon's alpha, all in pcall. Unverified on Forever: whether health is secret, the curve API, and whether curve x is 0–1.
+- Draggable via the Test button.
 
 Still open, check in game:
 11. **Buffs mouse wheel**: fixed in 0.10.26 (own key-down button `ROZZAuiBuffWheel`); confirm in game.

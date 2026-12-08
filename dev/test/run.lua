@@ -470,6 +470,42 @@ do
   PAURAS["Arcane Intellect"] = GetTime() + 60
   BU:Update()
 end
+print("---- BUFFS: Shadow Word: Death ----")
+do
+  PCLASS = "PRIEST"
+  SPELLS["Shadow Word: Death"] = { 32379, 136149 }; KNOWN[32379] = true
+  C_Spell.GetSpellDescription = function() return "A word of dark binding that inflicts 572 to 664 Shadow damage to the target." end
+  GetSpellBonusDamage = function() return 500 end   -- 572 + 500 * 0.429 = 786
+  local HP, MAX = 5000, 5000
+  UnitHealth = function() return HP end
+  UnitHealthMax = function() return MAX end
+  step("enable for priests", function() BU:EnableDeath(); assert(BU.swd) end)
+  print("  SW:D lowest hit:", BU.DeathDamage()); assert(BU.DeathDamage() == 786)
+  step("full health: hidden", function() FIRE("PLAYER_TARGET_CHANGED"); assert(not BU.swd:IsShown()) end)
+  step("800 hp: not yet", function() HP = 800; FIRE("UNIT_HEALTH", "target"); assert(not BU.swd:IsShown()) end)
+  step("780 hp: kill", function() HP = 780; FIRE("UNIT_HEALTH", "target"); print("  shown", BU.swd:IsShown(), BU.swd.label:GetText()); assert(BU.swd:IsShown() and BU.swd.label:GetText() == "Kill") end)
+  step("20% mode", function()
+    BU.db.swdMode = 20; HP = 1100; BU:UpdateDeath(); assert(not BU.swd:IsShown())
+    HP = 1000; BU:UpdateDeath(); print("  at 20%:", BU.swd:IsShown(), BU.swd.label:GetText()); assert(BU.swd:IsShown())
+  end)
+  step("hidden health: fades by the health curve", function()
+    issecretvalue = function(v) return v == "SECRET" end
+    HP = "SECRET"
+    local pts = {}
+    C_CurveUtil = { CreateColorCurve = function() return { SetType = function() end, AddPoint = function(_, x, c) pts[#pts + 1] = x end } end }
+    Enum.LuaCurveType = { Step = 1 }
+    CreateColor = function(r, g, b, a) return { GetRGBA = function() return r, g, b, a end } end
+    UnitHealthPercent = function() return CreateColor(1, 1, 1, 1) end
+    BU:UpdateDeath()
+    print("  shown", BU.swd:IsShown(), "alpha", BU.swd:GetAlpha(), "curve at", pts[2])
+    assert(BU.swd:IsShown() and BU.swd:GetAlpha() == 1)
+    issecretvalue = nil; C_CurveUtil = nil; UnitHealthPercent = nil
+  end)
+  step("page shows SW:D options", function() R.Hub.pages.buffs = nil; R.Hub:Open("buffs") end)
+  step("test button", function() BU:TestDeath(); assert(BU.swd:IsShown()) end)
+  BU.db.swdMode = "kill"; HP = 5000; BU.swd.testing = false; BU:UpdateDeath()
+  PCLASS = "MAGE"
+end
 step("proc glow", function() FIRE("SPELL_ACTIVATION_OVERLAY_GLOW_SHOW", 133); local c = BU.procFrame.icons[1]; print("  proc icon:", c and c:IsShown(), c and c.name:GetText())
   FIRE("SPELL_ACTIVATION_OVERLAY_GLOW_HIDE", 133); print("  after hide:", c:IsShown()) end)
 step("page", function() R.Hub.pages.buffs = nil; R.Hub:Open("buffs") end)

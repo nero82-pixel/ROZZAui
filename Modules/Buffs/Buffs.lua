@@ -26,6 +26,7 @@ local M = R:NewModule("buffs", {
   defaults = {
     reminder = true, wheel = false, refreshMin = 3, pauseMounted = true, pauseResting = false,
     group = true, groupSpells = true, nearby = false, nearbyMana = 50,
+    swd = true, swdMode = "kill", swdSound = true, swdPos = {},
     procs = true, procSound = true, size = 44, pos = {}, procPos = {}, off = {},
     consumables = true, consInstances = false, cons = {}, auraFor = {},
   },
@@ -711,6 +712,10 @@ function M:BuildPage(outer)
   local tr = card("Position", "Shows a test alert for 15 seconds so you can drag it.")
   W.Button(tr, "Test alert", "primary", function() M:TestProcs() end):SetPoint("RIGHT", -12, 0)
 
+  if M.BuildDeathOptions then
+    M:BuildDeathOptions(card, function(label) y = y - 6; W.Caps(page, label):SetPoint("TOPLEFT", PAD, y); y = y - 20 end, toggle)
+  end
+
   local note = W.Text(page, "Key binding: Options > Key Bindings > AddOns > ROZZAui > Cast next buff.", 11, "muted")
   note:SetPoint("TOPLEFT", PAD, y - 6)
   scroll:SetContentHeight(-y + 40)
@@ -722,6 +727,7 @@ end
 function M:OnEnable()
   self:BuildButton()
   self:BuildProcs()
+  if self.EnableDeath then self:EnableDeath() end
   local function soon()
     if M.pending then return end
     M.pending = true
