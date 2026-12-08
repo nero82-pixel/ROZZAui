@@ -2,7 +2,7 @@
 
 ROZZAui is Myles's all-in-one, modular addon for **World of Warcraft: Forever** (WoW's Forever realms, run on the modern "Mainline" client: interface 16001/16000). It replaces most of his other addons with one simple, good-looking, non-intrusive UI that grows a module at a time. This file is everything a new session needs to carry on.
 
-Version at handoff: **0.10.33** (0.10.25 is on GitHub; 0.10.26–0.10.33 local only) (`## Version:` in `ROZZAui.toc`).
+Version at handoff: **0.10.34** (0.10.25 is on GitHub; 0.10.26–0.10.34 local only) (`## Version:` in `ROZZAui.toc`).
 
 ---
 
@@ -205,6 +205,10 @@ The mock is not the game. Anything secure (clicks, macros, buying, marking) has 
 - `Steady(guid, ok)`: group and nearby players must be in range `M.STEADY_IN` (2 s) before being offered; the one on the button stays until out of range `M.STEADY_OUT` (3 s). State in `M.seen[guid]`.
 - Range ticker is now every 1 s (was 2).
 - Tests set `BU.STEADY_IN = 0` up front; "range edge: no flicker" tests it with a fake clock.
+
+**0.10.34** (local): SW:D leeway slider (Myles asked for one).
+- `swdRisk` (default 0, -20 to +50, step 5). `M.DeathLine(dmg)` = lowest hit × (1 + risk/100); kill range uses it. Only affects Kill range mode, not the % modes.
+- New `W.Slider(parent, get, set, min, max, step, fmt, width)` in Core/Widgets.lua: thin track, gold fill and thumb, value text left; mouse wheel steps it. First slider in the addon; looks unverified in game.
 
 Still open, check in game:
 11. **Buffs mouse wheel**: fixed in 0.10.26 (own key-down button `ROZZAuiBuffWheel`); confirm in game.

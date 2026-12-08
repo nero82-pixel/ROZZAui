@@ -41,6 +41,12 @@ function M.DeathDamage()
   return math.floor(lo + sp * COEF)
 end
 
+-- Kill range with your leeway: below 0 waits for a safety margin (resists,
+-- absorbs), above 0 lights up sooner and counts on a better roll or a crit
+function M.DeathLine(dmg)
+  return math.floor(dmg * (1 + (M.db.swdRisk or 0) / 100))
+end
+
 -- The % line to use: the picked one, or 20% when kill range can't be worked out
 local function Pct(mode) return type(mode) == "number" and mode or 20 end
 
@@ -57,7 +63,7 @@ function M:DeathReady()
   if mode == "kill" then
     local dmg = M.DeathDamage()
     -- max of exactly 100 is the game showing a percentage, not real health
-    if dmg and max ~= 100 then return hp <= dmg end
+    if dmg and max ~= 100 then return hp <= M.DeathLine(dmg) end
   end
   return hp / max * 100 <= Pct(mode)
 end
@@ -195,7 +201,7 @@ function M:BuildDeathOptions(card, caps, toggle)
     local m = M.db.swdMode or "kill"
     if m == "kill" then
       local d = M.DeathDamage()
-      return d and ("Kill range (" .. d .. ")") or "Kill range"
+      return d and ("Kill range (" .. M.DeathLine(d) .. ")") or "Kill range"
     end
     return "Under " .. m .. "% health"
   end
@@ -207,6 +213,14 @@ function M:BuildDeathOptions(card, caps, toggle)
     b:SetLabel(label()); M:UpdateDeath()
   end, 170)
   b:SetLabel(label()); b:SetHeight(24); b:SetPoint("RIGHT", -12, 0)
+  local lr = card("Leeway", "Left: safer. Right: sooner, but may not kill.")
+  local sl = W.Slider(lr, function() return M.db.swdRisk or 0 end, function(v)
+    M.db.swdRisk = v; b:SetLabel(label()); M:UpdateDeath()
+  end, -20, 50, 5, function(v)
+    if v == 0 then return T.Hex("text", "exact") end
+    return T.Hex(v < 0 and "gain" or "warn", (v > 0 and "+" or "") .. v .. "%")
+  end, 120)
+  sl:SetPoint("RIGHT", -12, 0)
   toggle(card("Sound", "A warning sound when a target comes into range."), "swdSound")
   local tr = card("Position", "Shows the icon for 15 seconds so you can drag it.")
   W.Button(tr, "Test", "primary", function() M:TestDeath() end):SetPoint("RIGHT", -12, 0)

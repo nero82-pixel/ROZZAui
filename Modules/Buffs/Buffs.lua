@@ -26,7 +26,7 @@ local M = R:NewModule("buffs", {
   defaults = {
     reminder = true, wheel = false, refreshMin = 3, pauseMounted = true, pauseResting = false,
     group = true, groupSpells = true, nearby = false, nearbyMana = 50,
-    swd = true, swdMode = "kill", swdSound = true, swdPos = {},
+    swd = true, swdMode = "kill", swdRisk = 0, swdSound = true, swdPos = {},
     procs = true, procSound = true, size = 44, pos = {}, procPos = {}, off = {},
     consumables = true, consInstances = false, cons = {}, auraFor = {},
   },

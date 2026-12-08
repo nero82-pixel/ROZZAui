@@ -324,6 +324,52 @@ function W.Stepper(parent, get, set, step, min, max, fmt)
   return f
 end
 
+-- Slider: thin track, gold fill up to a square thumb, value text on the left.
+-- W.Slider(parent, get, set, min, max, step, fmt, width)
+function W.Slider(parent, get, set, min, max, step, fmt, width)
+  local f = CreateFrame("Frame", nil, parent)
+  f:SetSize((width or 140) + 70, 24)
+  local val = W.Text(f, "", 12, "text", "bold", "RIGHT")
+  val:SetPoint("LEFT"); val:SetWidth(64)
+  local s = CreateFrame("Slider", nil, f)
+  s:SetOrientation("HORIZONTAL")
+  s:SetSize(width or 140, 14)
+  s:SetPoint("RIGHT")
+  s:SetMinMaxValues(min, max)
+  s:SetValueStep(step)
+  if s.SetObeyStepOnDrag then s:SetObeyStepOnDrag(true) end
+  s:EnableMouseWheel(true)
+  local track = s:CreateTexture(nil, "BACKGROUND")
+  T.SetColor(track, "line")
+  track:SetHeight(4); track:SetPoint("LEFT"); track:SetPoint("RIGHT")
+  local thumb = s:CreateTexture(nil, "OVERLAY")
+  T.SetColor(thumb, "gold")
+  thumb:SetSize(10, 14)
+  s:SetThumbTexture(thumb)
+  local fill = s:CreateTexture(nil, "ARTWORK")
+  T.SetColor(fill, "gold", 0.6)
+  fill:SetHeight(4); fill:SetPoint("LEFT")
+  local function show(v)
+    val:SetText(fmt(v))
+    local w = s:GetWidth() * (v - min) / (max - min)
+    fill:SetWidth(math.max(1, w))
+  end
+  s:SetScript("OnValueChanged", function(_, v, user)
+    v = math.floor(v / step + 0.5) * step
+    show(v)
+    if user ~= false and v ~= get() then set(v) end
+  end)
+  s:SetScript("OnMouseWheel", function(self, d)
+    local v = math.max(min, math.min(max, get() + d * step))
+    if v ~= get() then set(v) end
+    self:SetValue(v)
+  end)
+  function f.Refresh() s:SetValue(get()); show(get()) end
+  f.Refresh()
+  f.slider = s
+  return f
+end
+
 -- Scroll area: returns the scroll frame and its content child.
 -- Build into child, then call scroll:SetContentHeight(h).
 function W.Scroll(parent)
