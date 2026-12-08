@@ -456,6 +456,17 @@ do
     local n = BU:Next(); assert(n and n.nearby, "nil range should count for strangers"); C_Spell.IsSpellInRange = r
   end)
   step("under 50% mana: nothing", function() MANA = 40; assert(BU:Next() == nil); MANA = 80 end)
+  step("mana unreadable: not blocked", function()
+    issecretvalue = function(v) return v == "SECRET" end
+    MANA = "SECRET"
+    local n = BU:Next(); print("  mana secret, next:", n and n.who); assert(n and n.nearby)
+    local o = BU:Why(); print("  ", o[2])
+    MANA = 80; issecretvalue = nil
+  end)
+  step("percent API", function()
+    UnitPowerPercent = function() return 0.3 end
+    assert(BU.ManaPct() == 30 and BU:Next() == nil); UnitPowerPercent = nil
+  end)
   step("buffed strangers drop off", function()
     UAURAS.nameplate1["Arcane Intellect"] = GetTime() + 1700
     local n = BU:Next(); assert(n and n.unit == "nameplate2")

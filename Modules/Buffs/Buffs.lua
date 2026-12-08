@@ -270,15 +270,33 @@ function M:NextGroup(refresh)
   end
 end
 
--- Mana as a percentage (nil if you don't use mana, or it can't be read)
+-- Mana as a percentage, or nil if it can't be read. Tries a few ways, since
+-- Forever can hand some of them back as secret values. Second return: how.
+local function Num(v) return type(v) == "number" and not IsSecret(v) and v or nil end
 local function ManaPct()
   local pt = (Enum and Enum.PowerType and Enum.PowerType.Mana) or 0
-  local max = UnitPowerMax("player", pt)
-  local cur = UnitPower("player", pt)
-  if IsSecret(max) or IsSecret(cur) or not max or max <= 0 then return nil end
-  return cur / max * 100
+  if UnitPowerPercent then
+    local ok, p = pcall(UnitPowerPercent, "player", pt)
+    p = ok and Num(p)
+    if p then return (p <= 1 and p * 100 or p), "percent" end
+  end
+  local cur, max = Num(UnitPower("player", pt)), Num(UnitPowerMax("player", pt))
+  if cur and max and max > 0 then return cur / max * 100, "mana" end
+  if UnitPowerType and Num((UnitPowerType("player"))) == pt then
+    cur, max = Num(UnitPower("player")), Num(UnitPowerMax("player"))
+    if cur and max and max > 0 then return cur / max * 100, "power" end
+  end
+  return nil
 end
 M.ManaPct = ManaPct
+
+-- Is there enough mana to buff strangers? If the game won't say how much
+-- mana you have, it doesn't block nearby buffing (out of combat only anyway).
+local function ManaOK()
+  local pct = ManaPct()
+  if not pct then return true, nil end
+  return pct >= (M.db.nearbyMana or 50), pct
+end
 
 -- Friendly players around you, by nameplate (and your target / mouseover).
 -- why (optional) collects the ones left out and the reason.
@@ -289,6 +307,8 @@ local function Nearby(why)
     if not u or seen[u] then return end
     seen[u] = true
     if not UnitExists(u) or UnitIsUnit(u, "player") then return end
+    -- your target usually has a nameplate too: list them once
+    for _, o in ipairs(out) do if Bool(UnitIsUnit(u, o)) then return end end
     -- secret answers count as "yes": the cast itself is the real test
     local pl, fr = UnitIsPlayer(u), UnitIsFriend("player", u)
     if not IsSecret(pl) and not pl then return no(u, "not a player") end
@@ -307,8 +327,7 @@ end
 
 function M:NextNearby(refresh)
   if not self.db.nearby then return nil end
-  local mana = ManaPct()
-  if not mana or mana < (self.db.nearbyMana or 50) then return nil end
+  if not ManaOK() then return nil end
   local units = Nearby()
   if #units == 0 then return nil end
   for _, def in ipairs(self:Defs()) do
@@ -333,8 +352,11 @@ function M:Why()
   local out = {}
   local function say(s) out[#out + 1] = s end
   say("nearby buffing: " .. (self.db.nearby and "on" or "OFF (Buffs page > Other players)"))
-  local mana = ManaPct()
-  say("mana: " .. (mana and (math.floor(mana) .. "% (needs " .. (self.db.nearbyMana or 50) .. "%)") or "can't read it"))
+  local mana, how = ManaPct()
+  local function kind(v) return IsSecret(v) and "secret" or type(v) end
+  say("mana: " .. (mana and (math.floor(mana) .. "% (needs " .. (self.db.nearbyMana or 50) .. "%, read by " .. how .. ")")
+    or ("can't read it, so not checked (UnitPower " .. kind(UnitPower("player", 0)) .. ", max " .. kind(UnitPowerMax("player", 0))
+      .. ", percent " .. (UnitPowerPercent and kind((select(2, pcall(UnitPowerPercent, "player", 0)))) or "none") .. ")")))
   if InCombatLockdown() then say("in combat: nothing until it ends") end
   if self.db.pauseMounted and (IsMounted() or UnitOnTaxi("player")) then say("mounted: paused (Buffs page > Pause while mounted)") end
   if self.db.pauseResting and IsResting() then say("resting: paused (Buffs page > Pause in cities and inns)") end
@@ -746,8 +768,7 @@ function M:OnEnable()
   -- mana crossing the line for nearby buffing
   R:On("UNIT_POWER_UPDATE", function(unit)
     if unit ~= "player" or not M.db.nearby then return end
-    local pct = ManaPct()
-    local above = pct and pct >= (M.db.nearbyMana or 50)
+    local above = ManaOK()
     if above ~= M.wasAbove then M.wasAbove = above; soon() end
   end)
   -- people walk in and out of range: look again every 2 seconds while it matters

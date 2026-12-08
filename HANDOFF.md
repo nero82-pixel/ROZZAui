@@ -2,7 +2,7 @@
 
 ROZZAui is Myles's all-in-one, modular addon for **World of Warcraft: Forever** (WoW's Forever realms, run on the modern "Mainline" client: interface 16001/16000). It replaces most of his other addons with one simple, good-looking, non-intrusive UI that grows a module at a time. This file is everything a new session needs to carry on.
 
-Version at handoff: **0.10.28** (0.10.25 is on GitHub; 0.10.26–0.10.28 local only) (`## Version:` in `ROZZAui.toc`).
+Version at handoff: **0.10.29** (0.10.25 is on GitHub; 0.10.26–0.10.29 local only) (`## Version:` in `ROZZAui.toc`).
 
 ---
 
@@ -179,6 +179,13 @@ The mock is not the game. Anything secure (clicks, macros, buying, marking) has 
 - **Kill range** (default): target health ≤ SW:D's lowest hit, read from its tooltip ("X to Y"), plus 0.429 × shadow spell power (`GetSpellBonusDamage(6)`). A max health of exactly 100 is treated as a percentage, falling back to 20%. Other modes: under 20/25/35% health.
 - If target health is secret: falls back to the % line through `UnitHealthPercent(target, false, colorCurve)`, with a step curve (`C_CurveUtil`) setting the icon's alpha, all in pcall. Unverified on Forever: whether health is secret, the curve API, and whether curve x is 0–1.
 - Draggable via the Test button.
+
+**0.10.29** (local): Myles's `/rozza buffcheck` said "mana: can't read it", which blocked all nearby buffing (it found Ladro, who would get Divine Spirit).
+- `ManaPct` now tries `UnitPowerPercent`, then `UnitPower/UnitPowerMax(player, 0)`, then the current power type.
+- If mana still can't be read, nearby buffing is **not** blocked (`ManaOK`), since it only runs out of combat anyway.
+- buffcheck now prints which mana source worked, or which came back secret.
+- buffcheck no longer lists your target twice (target + nameplate).
+- Next: get the buffcheck mana line from him to see which API is secret on Forever.
 
 Still open, check in game:
 11. **Buffs mouse wheel**: fixed in 0.10.26 (own key-down button `ROZZAuiBuffWheel`); confirm in game.
