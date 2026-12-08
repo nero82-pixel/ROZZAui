@@ -479,6 +479,17 @@ do
     BU.db.wheel = false; C_CurveUtil = nil; UnitPowerPercent = nil
     MANA = 80; issecretvalue = nil; BU:Update()
   end)
+  step("nameplate stranger: cast through a target macro", function()
+    BU.btn.cur = nil
+    local n = BU:Next(); BU:Update()
+    print("  unit", n.unit, "type", BU.btn:GetAttribute("type"), "|", BU.btn:GetAttribute("macrotext"))
+    if n.unit:find("^nameplate") then
+      assert(BU.btn:GetAttribute("type") == "macro" and BU.btn:GetAttribute("macrotext"):find("/target " .. n.unit, 1, true))
+      assert(BU.wheelBtn:GetAttribute("type") == "macro")
+    else
+      assert(BU.btn:GetAttribute("type") == "spell" and BU.btn:GetAttribute("unit") == n.unit)
+    end
+  end)
   step("click on a stranger: game error is reported", function()
     BU:WatchCast({ spell = "Divine Spirit", who = "Ladro", unit = "target" })
     local w = BU.watch

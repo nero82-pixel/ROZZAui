@@ -342,12 +342,13 @@ local function Nearby(why)
     if Bool(UnitInParty(u)) or Bool(UnitInRaid(u)) then return no(u, "in your group") end
     out[#out + 1] = u
   end
+  -- your target first: "target" is a unit the click can cast on for sure
+  add("target")
   if C_NamePlate and C_NamePlate.GetNamePlates then
     for _, plate in ipairs(C_NamePlate.GetNamePlates() or {}) do
       add(plate.namePlateUnitToken or (plate.UnitFrame and plate.UnitFrame.unit))
     end
   end
-  add("target")
   return out
 end
 
@@ -577,9 +578,19 @@ function M:Update()
       set("spell", nil)
       set("target-slot", cur.slot)
       set("unit", "player")
+    elseif cur.unit and cur.unit:find("^nameplate") then
+      -- a click won't cast straight onto a nameplate unit: target them,
+      -- cast, then go back to whoever you had targeted
+      set("type", "macro")
+      set("macrotext", "/target " .. cur.unit .. "\n/cast [@target] " .. cur.spell .. "\n/targetlasttarget")
+      set("spell", nil)
+      set("item", nil)
+      set("target-slot", nil)
+      set("unit", nil)
     else
       set("type", "spell")
       set("spell", cur.spell)
+      set("macrotext", nil)
       set("item", nil)
       set("target-slot", nil)
       set("unit", cur.unit or "player")

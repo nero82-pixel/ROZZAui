@@ -2,7 +2,7 @@
 
 ROZZAui is Myles's all-in-one, modular addon for **World of Warcraft: Forever** (WoW's Forever realms, run on the modern "Mainline" client: interface 16001/16000). It replaces most of his other addons with one simple, good-looking, non-intrusive UI that grows a module at a time. This file is everything a new session needs to carry on.
 
-Version at handoff: **0.10.31** (0.10.25 is on GitHub; 0.10.26–0.10.31 local only) (`## Version:` in `ROZZAui.toc`).
+Version at handoff: **0.10.32** (0.10.25 is on GitHub; 0.10.26–0.10.32 local only) (`## Version:` in `ROZZAui.toc`).
 
 ---
 
@@ -196,6 +196,10 @@ The mock is not the game. Anything secure (clicks, macros, buying, marking) has 
 **0.10.31** (local): Myles: the nearby suggestion shows for his target (nameplates off), but clicking it doesn't cast. Cause unknown.
 - `M:WatchCast(cur)` (from PostClick, only when the unit isn't "player") prints the game's UI_ERROR_MESSAGE / UNIT_SPELLCAST_FAILED, or after 1.5 s says the click started no cast and gave no error (with the unit token).
 - Next: his chat line tells us whether it's a game refusal (range, level, faction) or the secure click not firing.
+
+**0.10.32** (local): his line: "Power Word: Fortitude on Kaybar: the click didn't start a cast, and the game gave no error. (unit nameplate1)". A secure spell click with unit=nameplateN does nothing on Forever.
+- `Nearby` now adds "target" first, so your target is used as "target" (and the nameplate copy is deduped).
+- Other nameplate strangers: type "macro", macrotext `/target nameplateN` + `/cast [@target] Spell` + `/targetlasttarget`. Unverified that /target nameplateN works on Forever; the WatchCast line will say.
 
 Still open, check in game:
 11. **Buffs mouse wheel**: fixed in 0.10.26 (own key-down button `ROZZAuiBuffWheel`); confirm in game.
