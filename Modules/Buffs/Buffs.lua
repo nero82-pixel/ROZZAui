@@ -3,7 +3,9 @@
 -- Reminder: out of combat, checks your class's self buffs (armor, intellect,
 -- fortitude, shields, weapon imbues...). The next one missing, or running out,
 -- shows as an icon. Click it, press its key (Key Bindings > AddOns > ROZZAui),
--- or (optional) roll the mouse wheel to cast it on yourself. Nothing is cast
+-- or (optional) roll the mouse wheel to cast it on yourself. Then the same
+-- for your party or raid (group versions when 3+ need it), and optionally
+-- friendly players nearby while you're above half mana. Nothing is cast
 -- without your click or key press, and nothing happens in combat: auras can't
 -- be read there on Forever, and the wheel goes back to zooming the camera.
 --
@@ -23,6 +25,7 @@ local M = R:NewModule("buffs", {
   replaces = "BuffTap (self buffs, consumables), MageProcs (proc alerts)",
   defaults = {
     reminder = true, wheel = false, refreshMin = 3, pauseMounted = true, pauseResting = false,
+    group = true, groupSpells = true, nearby = false, nearbyMana = 50,
     procs = true, procSound = true, size = 44, pos = {}, procPos = {}, off = {},
     consumables = true, consInstances = false, cons = {}, auraFor = {},
   },
@@ -32,22 +35,29 @@ local M = R:NewModule("buffs", {
 -- What to keep up, per class. spells: what to cast, best first (the first one
 -- you know is used). any: buffs that count as having it (group versions too).
 -- weapon = true: a main-hand weapon imbue, checked with GetWeaponEnchantInfo.
+-- others = true: can go on other players (group and nearby buffing).
+-- group / reagents: the group version, and what it needs in your bags.
 ---------------------------------------------------------------------------
 M.BUFFS = {
   MAGE = {
-    { key = "int", label = "Arcane Intellect", spells = { "Arcane Intellect" }, any = { "Arcane Intellect", "Arcane Brilliance" } },
+    { key = "int", label = "Arcane Intellect", spells = { "Arcane Intellect" }, any = { "Arcane Intellect", "Arcane Brilliance" },
+      others = true, group = "Arcane Brilliance", reagents = { 17020 } },
     { key = "armor", label = "Armor", spells = { "Molten Armor", "Mage Armor", "Ice Armor", "Frost Armor" },
       any = { "Molten Armor", "Mage Armor", "Ice Armor", "Frost Armor" } },
     { key = "dampen", label = "Dampen Magic", spells = { "Dampen Magic" }, any = { "Dampen Magic" }, off = true },
   },
   PRIEST = {
-    { key = "fort", label = "Power Word: Fortitude", spells = { "Power Word: Fortitude" }, any = { "Power Word: Fortitude", "Prayer of Fortitude" } },
+    { key = "fort", label = "Power Word: Fortitude", spells = { "Power Word: Fortitude" }, any = { "Power Word: Fortitude", "Prayer of Fortitude" },
+      others = true, group = "Prayer of Fortitude", reagents = { 17028, 17029 } },
     { key = "inner", label = "Inner Fire", spells = { "Inner Fire" }, any = { "Inner Fire" } },
-    { key = "spirit", label = "Divine Spirit", spells = { "Divine Spirit" }, any = { "Divine Spirit", "Prayer of Spirit" } },
-    { key = "shadowprot", label = "Shadow Protection", spells = { "Shadow Protection" }, any = { "Shadow Protection", "Prayer of Shadow Protection" }, off = true },
+    { key = "spirit", label = "Divine Spirit", spells = { "Divine Spirit" }, any = { "Divine Spirit", "Prayer of Spirit" },
+      others = true, group = "Prayer of Spirit", reagents = { 17029 } },
+    { key = "shadowprot", label = "Shadow Protection", spells = { "Shadow Protection" }, any = { "Shadow Protection", "Prayer of Shadow Protection" }, off = true,
+      others = true, group = "Prayer of Shadow Protection", reagents = { 17029 } },
   },
   DRUID = {
-    { key = "motw", label = "Mark of the Wild", spells = { "Mark of the Wild" }, any = { "Mark of the Wild", "Gift of the Wild" } },
+    { key = "motw", label = "Mark of the Wild", spells = { "Mark of the Wild" }, any = { "Mark of the Wild", "Gift of the Wild" },
+      others = true, group = "Gift of the Wild", reagents = { 17021, 17026 } },
     { key = "thorns", label = "Thorns", spells = { "Thorns" }, any = { "Thorns" } },
     { key = "omen", label = "Omen of Clarity", spells = { "Omen of Clarity" }, any = { "Omen of Clarity" } },
   },
@@ -55,7 +65,7 @@ M.BUFFS = {
     { key = "blessing", label = "Blessing", spells = { "Blessing of Might", "Blessing of Wisdom", "Blessing of Kings" },
       any = { "Blessing of Might", "Blessing of Wisdom", "Blessing of Kings", "Blessing of Sanctuary", "Blessing of Light",
               "Greater Blessing of Might", "Greater Blessing of Wisdom", "Greater Blessing of Kings", "Greater Blessing of Sanctuary", "Greater Blessing of Light" },
-      choose = true },
+      choose = true, others = true },
     { key = "aura", label = "Aura", spells = { "Devotion Aura", "Retribution Aura", "Concentration Aura" },
       any = { "Devotion Aura", "Retribution Aura", "Concentration Aura", "Shadow Resistance Aura", "Frost Resistance Aura",
               "Fire Resistance Aura", "Sanctity Aura", "Crusader Aura" }, choose = true, noTimer = true },
@@ -111,11 +121,11 @@ function M.Known(name)
 end
 
 -- Seconds left on one of these buffs (math.huge for no timer), or nil if none.
-local function AuraLeft(names)
+local function AuraLeft(names, unit)
   if not (C_UnitAuras and C_UnitAuras.GetAuraDataBySpellName) then return nil end
   local best
   for _, n in ipairs(names) do
-    local ok, a = pcall(C_UnitAuras.GetAuraDataBySpellName, "player", n, "HELPFUL")
+    local ok, a = pcall(C_UnitAuras.GetAuraDataBySpellName, unit or "player", n, "HELPFUL")
     if ok and a and not IsSecret(a.expirationTime) then
       local left = (a.expirationTime and a.expirationTime > 0) and (a.expirationTime - GetTime()) or math.huge
       if not best or left > best then best = left end
@@ -139,7 +149,173 @@ function M:SpellFor(def)
   return nil
 end
 
--- The next buff to cast, or nil: { def, spell, icon, left }
+local function On(def)
+  local v = M.db.off[def.key]
+  if v == nil then return not def.off end
+  return not v
+end
+
+local function Bool(v) if IsSecret(v) then return nil end return v end
+
+---------------------------------------------------------------------------
+-- Other players: your group, and (optional) friendly players nearby
+---------------------------------------------------------------------------
+-- Group members other than you: { unit, sub }; and your own subgroup
+local function Members()
+  local out, mine = {}, 1
+  if IsInRaid and IsInRaid() then
+    for i = 1, (GetNumGroupMembers() or 0) do
+      local u = "raid" .. i
+      local _, _, sub = GetRaidRosterInfo(i)
+      if UnitIsUnit(u, "player") then mine = sub or 1
+      else out[#out + 1] = { unit = u, sub = sub or 1 } end
+    end
+  elseif IsInGroup and IsInGroup() then
+    for i = 1, (GetNumSubgroupMembers() or 0) do out[#out + 1] = { unit = "party" .. i, sub = 1 } end
+  end
+  return out, mine
+end
+M.Members = Members
+
+-- Can this spell reach this player right now?
+local function Reachable(unit, spell)
+  if not UnitExists(unit) or Bool(UnitIsDeadOrGhost(unit)) then return false end
+  if UnitIsConnected and Bool(UnitIsConnected(unit)) == false then return false end
+  if UnitIsVisible and Bool(UnitIsVisible(unit)) == false then return false end
+  local r
+  if C_Spell and C_Spell.IsSpellInRange then r = C_Spell.IsSpellInRange(spell, unit)
+  elseif IsSpellInRange then r = IsSpellInRange(spell, unit); if r ~= nil then r = (r == 1) end end
+  if IsSecret(r) then return false end
+  if r == nil and UnitInRange then r = Bool((UnitInRange(unit))) end
+  return r == true
+end
+
+-- Someone who didn't take a buff (too low level, out of sight...) is skipped
+-- a few seconds, and for 10 minutes after two tries
+M.tried = {}
+local function Skipped(guid)
+  local t = guid and M.tried[guid]
+  if not t then return false end
+  local ago = GetTime() - t.at
+  return ago < 5 or (t.n >= 2 and ago < 600)
+end
+
+-- Does this player need the buff? Returns need, left
+local function Needs(def, unit, refresh)
+  local left = AuraLeft(def.any, unit)
+  return (not left) or (left ~= math.huge and not def.noTimer and left < refresh), left
+end
+
+local function UnitLabel(unit)
+  local n = UnitName(unit)
+  if not n or IsSecret(n) then return "a player" end
+  return n
+end
+
+local function HasReagent(def)
+  if not def.reagents then return true end
+  local count = (C_Item and C_Item.GetItemCount) or GetItemCount
+  for _, id in ipairs(def.reagents) do if (count(id) or 0) > 0 then return true end end
+  return false
+end
+
+function M:NextGroup(refresh)
+  local members, mine = Members()
+  if #members == 0 then return nil end
+  for _, def in ipairs(self:Defs()) do
+    local spell = def.others and On(def) and self:SpellFor(def)
+    if spell then
+      local need, bySub = {}, {}
+      -- you count towards a group spell for your own subgroup
+      if Needs(def, "player", refresh) then bySub[mine] = 1 end
+      for _, m in ipairs(members) do
+        local guid = UnitGUID(m.unit)
+        if not Skipped(guid) and Reachable(m.unit, spell) then
+          local yes, left = Needs(def, m.unit, refresh)
+          if yes then
+            need[#need + 1] = { unit = m.unit, sub = m.sub, left = left, guid = guid }
+            bySub[m.sub] = (bySub[m.sub] or 0) + 1
+          end
+        end
+      end
+      if #need > 0 then
+        -- the group version when 3 or more in one subgroup need it
+        local gs = self.db.groupSpells and def.group and M.Known(def.group) and HasReagent(def) and def.group
+        if gs then
+          local best, bestN = nil, 0
+          for sub, n in pairs(bySub) do if n > bestN then best, bestN = sub, n end end
+          if bestN >= 3 then
+            for _, e in ipairs(need) do
+              if e.sub == best then
+                local _, icon = M.Known(gs)
+                return { def = def, spell = gs, icon = icon, unit = e.unit, guid = e.guid,
+                         who = bestN .. " in " .. (IsInRaid() and ("group " .. best) or "your party"), left = e.left }
+              end
+            end
+          end
+        end
+        local e = need[1]
+        local _, icon = M.Known(spell)
+        return { def = def, spell = spell, icon = icon, unit = e.unit, guid = e.guid, who = UnitLabel(e.unit), left = e.left }
+      end
+    end
+  end
+end
+
+-- Mana as a percentage (nil if you don't use mana, or it can't be read)
+local function ManaPct()
+  local pt = (Enum and Enum.PowerType and Enum.PowerType.Mana) or 0
+  local max = UnitPowerMax("player", pt)
+  local cur = UnitPower("player", pt)
+  if IsSecret(max) or IsSecret(cur) or not max or max <= 0 then return nil end
+  return cur / max * 100
+end
+M.ManaPct = ManaPct
+
+-- Friendly players around you, by nameplate (and your target)
+local function Nearby()
+  local out, seen = {}, {}
+  local function add(u)
+    if not u or seen[u] then return end
+    seen[u] = true
+    if not UnitExists(u) or UnitIsUnit(u, "player") then return end
+    if not Bool(UnitIsPlayer(u)) or not Bool(UnitIsFriend("player", u)) then return end
+    if Bool(UnitInParty(u)) or Bool(UnitInRaid(u)) then return end -- your group is covered above
+    out[#out + 1] = u
+  end
+  if C_NamePlate and C_NamePlate.GetNamePlates then
+    for _, plate in ipairs(C_NamePlate.GetNamePlates() or {}) do
+      add(plate.namePlateUnitToken or (plate.UnitFrame and plate.UnitFrame.unit))
+    end
+  end
+  add("target")
+  return out
+end
+
+function M:NextNearby(refresh)
+  if not self.db.nearby then return nil end
+  local mana = ManaPct()
+  if not mana or mana < (self.db.nearbyMana or 50) then return nil end
+  local units = Nearby()
+  if #units == 0 then return nil end
+  for _, def in ipairs(self:Defs()) do
+    local spell = def.others and On(def) and self:SpellFor(def)
+    if spell then
+      for _, u in ipairs(units) do
+        local guid = UnitGUID(u)
+        if not IsSecret(guid) and not Skipped(guid) and Reachable(u, spell) then
+          local yes, left = Needs(def, u, refresh)
+          if yes then
+            local _, icon = M.Known(spell)
+            return { def = def, spell = spell, icon = icon, unit = u, guid = guid, who = UnitLabel(u), left = left, nearby = true }
+          end
+        end
+      end
+    end
+  end
+end
+
+-- The next buff to cast, or nil: { def, spell, icon, left, unit, who, nearby }
 function M:Next()
   if InCombatLockdown() or UnitIsDeadOrGhost("player") then return nil end
   if C_Secrets and C_Secrets.ShouldAurasBeSecret and C_Secrets.ShouldAurasBeSecret() then return nil end
@@ -147,9 +323,7 @@ function M:Next()
   if self.db.pauseResting and IsResting() then return nil end
   local refresh = (self.db.refreshMin or 3) * 60
   for _, def in ipairs(self:Defs()) do
-    local on = self.db.off[def.key]
-    if on == nil then on = not def.off else on = not on end
-    if on then
+    if On(def) then
       local spell = self:SpellFor(def)
       if spell then
         local left
@@ -163,8 +337,11 @@ function M:Next()
       end
     end
   end
-  if self.NextConsumable then return self:NextConsumable(refresh) end
-  return nil
+  local g = self.db.group and self:NextGroup(refresh)
+  if g then return g end
+  local c = self.NextConsumable and self:NextConsumable(refresh)
+  if c then return c end
+  return self:NextNearby(refresh)
 end
 
 ---------------------------------------------------------------------------
@@ -199,20 +376,41 @@ function M:BuildButton()
     if not s.cur then return end
     W.Tip(s, s.cur.spell, {
       s.cur.left and ("Runs out in " .. SecondsToTime(math.max(0, s.cur.left))) or "Missing",
-      T.Hex("muted", s.cur.item and (s.cur.slot and ("Click to put it on your " .. (s.cur.slot == 16 and "main" or "off") .. "-hand weapon.") or "Click to use it.") or "Click to cast it on yourself."),
+      T.Hex("muted", s.cur.item and (s.cur.slot and ("Click to put it on your " .. (s.cur.slot == 16 and "main" or "off") .. "-hand weapon.") or "Click to use it.")
+        or s.cur.unit and ("Click to cast it on " .. (s.cur.who or "them") .. (s.cur.nearby and " (nearby, not in your group)." or "."))
+        or "Click to cast it on yourself."),
       T.Hex("muted", "Shift-drag to move."),
     }, "ANCHOR_RIGHT")
   end)
   b:SetScript("OnLeave", function() GameTooltip:Hide() end)
-  b:HookScript("PostClick", function(s)
-    if M.WatchUse then M:WatchUse(s.cur) end
+  local function after(s)
+    local cur = s.cur or (s == M.wheelBtn and M.btn.cur)
+    if M.WatchUse then M:WatchUse(cur) end
+    if cur and cur.guid then
+      local t = M.tried[cur.guid] or { n = 0 }
+      t.n, t.at = t.n + 1, GetTime()
+      M.tried[cur.guid] = t
+    end
     C_Timer.After(0.6, function() M:Update() end)
     C_Timer.After(11, function() M:Update() end) -- food: Well Fed shows after eating
-  end)
+  end
+  b:HookScript("PostClick", after)
   -- hidden in combat by the game itself (secure), shown again after
   RegisterStateDriver(b, "visibility", "[combat] hide; show")
   self.btn = b
   self:PlaceButton()
+
+  -- The mouse wheel has no "release", so a wheel binding only ever sends a
+  -- key-down click, which the reminder button (acting on release) ignores.
+  -- The wheel gets its own invisible button that acts on the press.
+  local wb = CreateFrame("Button", "ROZZAuiBuffWheel", UIParent, "SecureActionButtonTemplate")
+  wb:SetSize(1, 1); wb:SetPoint("TOPLEFT", UIParent, "TOPLEFT", -10, 10)
+  wb:SetAlpha(0); wb:EnableMouse(false)
+  wb:RegisterForClicks("AnyDown")
+  wb:SetAttribute("useOnKeyDown", true)
+  wb:SetAttribute("unit", "player")
+  wb:HookScript("PostClick", after)
+  self.wheelBtn = wb
 
   -- mouse wheel: bound only while a buff is due, and dropped the moment combat starts
   local h = CreateFrame("Frame", nil, UIParent, "SecureHandlerStateTemplate")
@@ -235,33 +433,43 @@ end
 function M:Update()
   if not self.btn or InCombatLockdown() then return end
   local cur = self.db.reminder and self:Next() or nil
-  local b = self.btn
+  local b, wb = self.btn, self.wheelBtn
   b.cur = cur
   ClearOverrideBindings(self.wheelOwner)
+  -- the reminder and the wheel button always do the same thing
+  local function set(k, v) b:SetAttribute(k, v); if wb then wb:SetAttribute(k, v) end end
   if cur then
     if cur.item then
-      b:SetAttribute("type", "item")
-      b:SetAttribute("item", "item:" .. cur.item)
-      b:SetAttribute("spell", nil)
-      b:SetAttribute("target-slot", cur.slot)
+      set("type", "item")
+      set("item", "item:" .. cur.item)
+      set("spell", nil)
+      set("target-slot", cur.slot)
+      set("unit", "player")
     else
-      b:SetAttribute("type", "spell")
-      b:SetAttribute("spell", cur.spell)
-      b:SetAttribute("item", nil)
-      b:SetAttribute("target-slot", nil)
+      set("type", "spell")
+      set("spell", cur.spell)
+      set("item", nil)
+      set("target-slot", nil)
+      set("unit", cur.unit or "player")
     end
     b.icon:SetTexture(cur.icon)
     b.label:SetText(cur.spell)
     local state = cur.left and ("refresh, " .. SecondsToTime(math.max(0, cur.left), true)) or "missing"
     if cur.item and cur.count and cur.count <= 3 then state = state .. T.Hex("warn", ", " .. cur.count .. " left") end
+    if cur.unit then
+      state = (cur.nearby and T.Hex("muted", "nearby  ") or "") .. T.Hex("text", cur.who or "") .. T.Hex("muted", ", " .. state)
+    end
     b.sub:SetText(state)
+    -- yours and your group's: gold edge; someone nearby: plain edge
+    local edge = cur.nearby and "line" or "gold"
+    if b.edge ~= edge then W.Skin(b, "raised", edge); b.edge = edge end
     b:SetAlpha(1); b:EnableMouse(true)
     if self.db.wheel and not cur.item then -- consumables: click (or key) only, never the wheel
-      SetOverrideBindingClick(self.wheelOwner, true, "MOUSEWHEELUP", "ROZZAuiBuffButton", "LeftButton")
-      SetOverrideBindingClick(self.wheelOwner, true, "MOUSEWHEELDOWN", "ROZZAuiBuffButton", "LeftButton")
+      SetOverrideBindingClick(self.wheelOwner, true, "MOUSEWHEELUP", "ROZZAuiBuffWheel", "LeftButton")
+      SetOverrideBindingClick(self.wheelOwner, true, "MOUSEWHEELDOWN", "ROZZAuiBuffWheel", "LeftButton")
     end
   else
-    b:SetAttribute("type", nil)
+    set("type", nil)
     b:SetAlpha(0); b:EnableMouse(false)
   end
 end
@@ -369,7 +577,7 @@ function M:BuildPage(outer)
   page:SetWidth((outer:GetWidth() and outer:GetWidth() > 0) and outer:GetWidth() or (860 - 168 - 2))
   local PAD, y = 22, -20
   W.Text(page, "Buffs", 16, "text", "bold"):SetPoint("TOPLEFT", PAD, y)
-  local sub = W.Text(page, "Out of combat, the next buff you're missing shows as an icon. Click it, or press its key, to cast it on yourself.", 12, "muted")
+  local sub = W.Text(page, "Out of combat, the next buff that's due shows as an icon: yours first, then your group's. Click it, press its key or roll the wheel to cast it.", 12, "muted")
   sub:SetPoint("TOPLEFT", PAD, y - 24); sub:SetPoint("RIGHT", page, "RIGHT", -PAD, 0); sub:SetWordWrap(true)
   y = y - 66
 
@@ -415,6 +623,18 @@ function M:BuildPage(outer)
   end
   y = y - 6
 
+  -- buffing other people
+  local castable = {}
+  for _, def in ipairs(defs) do if def.others then castable[#castable + 1] = def.label end end
+  if #castable > 0 then
+    y = y - 6
+    W.Caps(page, "Other players"):SetPoint("TOPLEFT", PAD, y); y = y - 20
+    toggle(card("Buff your group", "After your own, anyone in your party or raid in range who's missing " .. table.concat(castable, ", ") .. "."), "group")
+    toggle(card("Use the group version", "Arcane Brilliance, Prayer of Fortitude, Gift of the Wild... when 3 or more in one group need it and you have the reagent."), "groupSpells")
+    toggle(card("Buff nearby players", "Friendly players around you who aren't in your group, while you're above " .. (M.db.nearbyMana or 50)
+      .. "% mana. Needs friendly nameplates on. Anyone who won't take it is skipped for 10 minutes."), "nearby")
+  end
+
   if M.BuildConsumables then
     y = y - 6
     M:BuildConsumables(card, function(label) W.Caps(page, label):SetPoint("TOPLEFT", PAD, y); y = y - 20 end)
@@ -454,7 +674,28 @@ function M:OnEnable()
     M.pending = true
     C_Timer.After(0.3, function() M.pending = false; M:Update() end)
   end
-  R:On("UNIT_AURA", function(unit, info) if unit == "player" then if M.LearnFromAura then M:LearnFromAura(info) end soon() end end)
+  R:On("UNIT_AURA", function(unit, info)
+    if unit == "player" then if M.LearnFromAura then M:LearnFromAura(info) end soon()
+    elseif type(unit) == "string" and not IsSecret(unit) then
+      if (M.db.group and (unit:find("^party") or unit:find("^raid"))) or (M.db.nearby and unit:find("^nameplate")) then soon() end
+    end
+  end)
+  R:On("GROUP_ROSTER_UPDATE", soon)
+  R:On("NAME_PLATE_UNIT_ADDED", function() if M.db.nearby then soon() end end)
+  R:On("NAME_PLATE_UNIT_REMOVED", function() if M.db.nearby then soon() end end)
+  R:On("PLAYER_TARGET_CHANGED", function() if M.db.nearby then soon() end end)
+  -- mana crossing the line for nearby buffing
+  R:On("UNIT_POWER_UPDATE", function(unit)
+    if unit ~= "player" or not M.db.nearby then return end
+    local pct = ManaPct()
+    local above = pct and pct >= (M.db.nearbyMana or 50)
+    if above ~= M.wasAbove then M.wasAbove = above; soon() end
+  end)
+  -- people walk in and out of range: look again every 2 seconds while it matters
+  C_Timer.NewTicker(2, function()
+    if InCombatLockdown() then return end
+    if (M.db.group and IsInGroup()) or M.db.nearby then M:Update() end
+  end)
   R:On("BAG_UPDATE_DELAYED", soon)
   R:On("ZONE_CHANGED_NEW_AREA", soon)
   R:On("PLAYER_REGEN_ENABLED", soon)

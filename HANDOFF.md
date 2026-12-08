@@ -2,7 +2,7 @@
 
 ROZZAui is Myles's all-in-one, modular addon for **World of Warcraft: Forever** (WoW's Forever realms, run on the modern "Mainline" client: interface 16001/16000). It replaces most of his other addons with one simple, good-looking, non-intrusive UI that grows a module at a time. This file is everything a new session needs to carry on.
 
-Version at handoff: **0.10.25** (on GitHub) (`## Version:` in `ROZZAui.toc`).
+Version at handoff: **0.10.26** (0.10.25 is on GitHub; 0.10.26 local only) (`## Version:` in `ROZZAui.toc`).
 
 ---
 
@@ -161,8 +161,15 @@ The mock is not the game. Anything secure (clicks, macros, buying, marking) has 
 
 **0.10.25** (local): mail **Send to** list (`Modules/Bags/Mail.lua`). While the To: box has focus, a list beside the mail window suggests your own characters, friends (character list and Battle.net, online ones with a green dot) and Battle.net friends' other characters. Battle.net only shows the character a friend is on now, so every character seen is remembered in `R.db.friendAlts[battleTag]` (on login, friend events, mail open); only friends still on the list are suggested, and only on your server (GUID server number). Typing matches any word of the name or the friend's BattleTag name ("bob" lists all Bob's characters). Click fills To: and moves to Subject. Unverified on Forever: Battle.net field names, and whether `characterName` is the full two-word name.
 
+**0.10.26** (local), Buffs finishing pass (Myles: self buffs work in game):
+- **Mouse wheel fix.** A wheel binding only sends a key-down click and the reminder acts on release, so the wheel never cast. The wheel now binds to its own invisible secure button `ROZZAuiBuffWheel` (`AnyDown`, `useOnKeyDown=true`) that mirrors the reminder's attributes.
+- **Group buffs** (`group`, on). Buff defs with `others = true` (int, fort, spirit, shadow prot, MotW, paladin blessing) are checked on party/raid members in range after your own buffs (before consumables). The button's `unit` attribute is set to them. Group version (`groupSpells`, on: Arcane Brilliance, Prayer of Fortitude/Spirit/Shadow Protection, Gift of the Wild) is used when 3+ in one subgroup need it, you know it and you have a reagent (17020, 17028/17029, 17021/17026).
+- **Nearby** (`nearby`, off): friendly players by nameplate (plus target) not in your group, only while mana ≥ `nearbyMana` (50%). Needs friendly nameplates on. Shown with a plain edge and "nearby  Name". After a click, that GUID is skipped 5 s, and for 10 min after two tries (too low level, etc.).
+- Rechecked every 2 s out of combat while grouped or nearby is on, plus on party/raid/nameplate aura events, roster, nameplate add/remove, target change, and mana crossing the line.
+- Unverified on Forever: range check (`C_Spell.IsSpellInRange`), whether the nameplate unit tokens still match when the click lands, and whether a too-high rank fails on low-level targets.
+
 Still open, check in game:
-11. **Buffs mouse wheel** probably never fires: the button only listens for `LeftButtonUp` (`Buffs.lua:179`) and a wheel binding only sends a key-down. The key binding should work. Test the wheel and the key separately.
+11. **Buffs mouse wheel**: fixed in 0.10.26 (own key-down button `ROZZAuiBuffWheel`); confirm in game.
 12. **Farm performance**: the tracker, the strip and the page tick every second and each re-runs the whole session's valuation (every item, every recipe using it, every mat, disenchant estimate, each a price lookup; with Auctioneer that's QueryImage each time). Cache per-item values for ~30 s.
 13. **Sniper overwrites the AH Browse list** every few seconds (own searches only pause it 20 s), and a search Myles makes during a pass gets read as the pass's results.
 14. **AH errors blamed on a sniper buy**: any `AUCTION_HOUSE_SHOW_ERROR` while a buy is pending counts as that buy failing (`Sniper.lua`), e.g. an error from posting.

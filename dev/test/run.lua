@@ -384,6 +384,87 @@ PAURAS["Frost Armor"] = GetTime() + 1700
 step("all buffed -> hidden", function() BU:Update(); print("  type", BU.btn:GetAttribute("type"), "alpha", BU.btn:GetAlpha()); assert(BU.btn:GetAttribute("type") == nil) end)
 PAURAS["Arcane Intellect"] = GetTime() + 60
 step("int running low -> refresh", function() local n = BU:Next(); print("  next:", n and n.spell, n and math.floor(n.left)); assert(n.spell == "Arcane Intellect") end)
+step("wheel uses its own key-down button", function()
+  BU.db.wheel = true; BU:Update()
+  print("  wheel bind:", BINDS.MOUSEWHEELUP, "acts on", BU.wheelBtn:GetAttribute("useOnKeyDown") and "press" or "release",
+    "spell", BU.wheelBtn:GetAttribute("spell"))
+  assert(BINDS.MOUSEWHEELUP == "ROZZAuiBuffWheel" and BU.wheelBtn:GetAttribute("spell") == "Arcane Intellect")
+  BU.db.wheel = false; BU:Update()
+end)
+print("---- BUFFS: group and nearby ----")
+do
+  -- you're buffed; party1 (Tankard) and party2 (Healy) aren't
+  PAURAS["Arcane Intellect"] = GetTime() + 1700
+  UAURAS = { party1 = {}, party2 = {}, party3 = {}, party4 = {}, nameplate1 = {}, nameplate2 = {} }
+  local getAura = C_UnitAuras.GetAuraDataBySpellName
+  C_UnitAuras.GetAuraDataBySpellName = function(unit, name)
+    if unit == "player" then return getAura(unit, name) end
+    local a = UAURAS[unit] and UAURAS[unit][name]
+    if a then return { name = name, expirationTime = a } end
+  end
+  local NAMES = { party1 = "Tankard Stone", party2 = "Healy Bright", party3 = "Far Away", party4 = "Dps Dan",
+                  nameplate1 = "Kind Stranger", nameplate2 = "Other Stranger" }
+  local INRANGE = { party1 = true, party2 = true, party4 = true, nameplate1 = true, nameplate2 = true }
+  local oIG, oSub, oUE, oUN, oGUID = IsInGroup, GetNumSubgroupMembers, UnitExists, UnitName, UnitGUID
+  IsInGroup = function() return true end
+  GetNumSubgroupMembers = function() return 4 end
+  UnitExists = function(u) return NAMES[u] ~= nil or oUE(u) end
+  UnitName = function(u) return NAMES[u] or oUN(u) end
+  UnitGUID = function(u) return NAMES[u] and ("Player-6925-" .. u) or oGUID(u) end
+  C_Spell.IsSpellInRange = function(spell, u) return INRANGE[u] == true end
+  step("group member missing int", function()
+    local n = BU:Next(); print("  next:", n and n.spell, n and n.unit, n and n.who)
+    assert(n and n.unit == "party1" and n.spell == "Arcane Intellect")
+    BU:Update(); print("  btn unit", BU.btn:GetAttribute("unit"), "wheel unit", BU.wheelBtn:GetAttribute("unit"), "|", BU.btn.sub:GetText())
+    assert(BU.btn:GetAttribute("unit") == "party1" and BU.wheelBtn:GetAttribute("unit") == "party1")
+  end)
+  step("out of range skipped", function()
+    UAURAS.party1["Arcane Intellect"] = GetTime() + 1700; UAURAS.party2["Arcane Intellect"] = GetTime() + 1700
+    local n = BU:Next(); print("  next:", n and n.unit); assert(n and n.unit == "party4", "party3 is out of range")
+  end)
+  step("3 need it + powder: Arcane Brilliance", function()
+    UAURAS.party1 = {}; UAURAS.party2 = {}
+    SPELLS["Arcane Brilliance"] = { 23028, 135869 }; KNOWN[23028] = true
+    INV[3] = { size = 4, [1] = { id = 17020, count = 5, q = 1 } }
+    local n = BU:Next(); print("  next:", n and n.spell, n and n.who); assert(n and n.spell == "Arcane Brilliance")
+    BU.db.groupSpells = false
+    n = BU:Next(); assert(n and n.spell == "Arcane Intellect"); BU.db.groupSpells = true
+    INV[3] = nil
+    n = BU:Next(); print("  no powder:", n and n.spell); assert(n and n.spell == "Arcane Intellect")
+  end)
+  step("someone who won't take it is skipped", function()
+    BU:Update(); BU.btn:GetScript("PostClick")(BU.btn)
+    local n = BU:Next(); print("  just tried party1, next:", n and n.unit); assert(n and n.unit ~= "party1")
+  end)
+  -- whole group buffed; nearby strangers
+  for u in pairs(UAURAS) do if u:find("^party") then UAURAS[u]["Arcane Intellect"] = GetTime() + 1700 end end
+  BU.tried = {}
+  C_NamePlate = { GetNamePlates = function() return { { namePlateUnitToken = "nameplate1" }, { namePlateUnitToken = "nameplate2" } } end }
+  UnitIsPlayer = function(u) return NAMES[u] ~= nil end
+  MANA = 80
+  UnitPower = function() return MANA end
+  UnitPowerMax = function() return 100 end
+  step("nearby off by default", function() assert(BU:Next() == nil) end)
+  step("nearby on, 80% mana", function()
+    BU.db.nearby = true
+    local n = BU:Next(); print("  next:", n and n.spell, n and n.who, "nearby", n and n.nearby); assert(n and n.unit == "nameplate1" and n.nearby)
+    BU:Update(); print("  sub:", (BU.btn.sub:GetText():gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")))
+  end)
+  step("under 50% mana: nothing", function() MANA = 40; assert(BU:Next() == nil); MANA = 80 end)
+  step("buffed strangers drop off", function()
+    UAURAS.nameplate1["Arcane Intellect"] = GetTime() + 1700
+    local n = BU:Next(); assert(n and n.unit == "nameplate2")
+    UAURAS.nameplate2["Arcane Brilliance"] = GetTime() + 3000
+    assert(BU:Next() == nil)
+  end)
+  step("group page", function() R.Hub.pages.buffs = nil; R.Hub:Open("buffs") end)
+  BU.db.nearby = false; BU.tried = {}
+  IsInGroup, GetNumSubgroupMembers, UnitExists, UnitName, UnitGUID = oIG, oSub, oUE, oUN, oGUID
+  C_UnitAuras.GetAuraDataBySpellName = getAura
+  C_NamePlate, C_Spell.IsSpellInRange = nil, nil
+  PAURAS["Arcane Intellect"] = GetTime() + 60
+  BU:Update()
+end
 step("proc glow", function() FIRE("SPELL_ACTIVATION_OVERLAY_GLOW_SHOW", 133); local c = BU.procFrame.icons[1]; print("  proc icon:", c and c:IsShown(), c and c.name:GetText())
   FIRE("SPELL_ACTIVATION_OVERLAY_GLOW_HIDE", 133); print("  after hide:", c:IsShown()) end)
 step("page", function() R.Hub.pages.buffs = nil; R.Hub:Open("buffs") end)
