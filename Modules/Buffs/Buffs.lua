@@ -298,6 +298,32 @@ local function ManaOK()
   return pct >= (M.db.nearbyMana or 50), pct
 end
 
+-- Hidden mana: the game won't tell us the number, but it will turn it into an
+-- alpha through a curve. Below the line the button fades out. Returns false
+-- if the game can't do that either.
+local manaCurve
+local function ManaFade(b)
+  if not (C_CurveUtil and C_CurveUtil.CreateColorCurve and UnitPowerPercent and CreateColor) then return false end
+  local pct = M.db.nearbyMana or 50
+  if not manaCurve or manaCurve.pct ~= pct then
+    local ok, c = pcall(function()
+      local c = C_CurveUtil.CreateColorCurve()
+      if c.SetType and Enum.LuaCurveType then c:SetType(Enum.LuaCurveType.Step) end
+      c:AddPoint(0, CreateColor(1, 1, 1, 0))
+      c:AddPoint(pct / 100, CreateColor(1, 1, 1, 1))
+      return c
+    end)
+    if not ok then return false end
+    manaCurve = { c = c, pct = pct }
+  end
+  local pt = (Enum and Enum.PowerType and Enum.PowerType.Mana) or 0
+  return (pcall(function()
+    local col = UnitPowerPercent("player", pt, false, manaCurve.c)
+    b:SetAlpha(select(4, col:GetRGBA()))
+  end))
+end
+M.ManaFade = ManaFade
+
 -- Friendly players around you, by nameplate (and your target / mouseover).
 -- why (optional) collects the ones left out and the reason.
 local function Nearby(why)
@@ -355,7 +381,7 @@ function M:Why()
   local mana, how = ManaPct()
   local function kind(v) return IsSecret(v) and "secret" or type(v) end
   say("mana: " .. (mana and (math.floor(mana) .. "% (needs " .. (self.db.nearbyMana or 50) .. "%, read by " .. how .. ")")
-    or ("can't read it, so not checked (UnitPower " .. kind(UnitPower("player", 0)) .. ", max " .. kind(UnitPowerMax("player", 0))
+    or ("hidden, so the nearby button fades out below " .. (self.db.nearbyMana or 50) .. "% instead (UnitPower" .. kind(UnitPower("player", 0)) .. ", max " .. kind(UnitPowerMax("player", 0))
       .. ", percent " .. (UnitPowerPercent and kind((select(2, pcall(UnitPowerPercent, "player", 0)))) or "none") .. ")")))
   if InCombatLockdown() then say("in combat: nothing until it ends") end
   if self.db.pauseMounted and (IsMounted() or UnitOnTaxi("player")) then say("mounted: paused (Buffs page > Pause while mounted)") end
@@ -541,7 +567,11 @@ function M:Update()
     local edge = cur.nearby and "line" or "gold"
     if b.edge ~= edge then W.Skin(b, "raised", edge); b.edge = edge end
     b:SetAlpha(1); b:EnableMouse(true)
-    if self.db.wheel and not cur.item then -- consumables: click (or key) only, never the wheel
+    -- nearby with hidden mana: fade by the game's mana curve, and keep the
+    -- wheel off so you can't cast blind while it's faded
+    local blind = cur.nearby and not ManaPct()
+    b.fading = blind and ManaFade(b) or false
+    if self.db.wheel and not cur.item and not blind then -- consumables: click (or key) only, never the wheel
       SetOverrideBindingClick(self.wheelOwner, true, "MOUSEWHEELUP", "ROZZAuiBuffWheel", "LeftButton")
       SetOverrideBindingClick(self.wheelOwner, true, "MOUSEWHEELDOWN", "ROZZAuiBuffWheel", "LeftButton")
     end
@@ -768,6 +798,7 @@ function M:OnEnable()
   -- mana crossing the line for nearby buffing
   R:On("UNIT_POWER_UPDATE", function(unit)
     if unit ~= "player" or not M.db.nearby then return end
+    if M.btn and M.btn.fading then ManaFade(M.btn) end
     local above = ManaOK()
     if above ~= M.wasAbove then M.wasAbove = above; soon() end
   end)

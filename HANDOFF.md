@@ -2,7 +2,7 @@
 
 ROZZAui is Myles's all-in-one, modular addon for **World of Warcraft: Forever** (WoW's Forever realms, run on the modern "Mainline" client: interface 16001/16000). It replaces most of his other addons with one simple, good-looking, non-intrusive UI that grows a module at a time. This file is everything a new session needs to carry on.
 
-Version at handoff: **0.10.29** (0.10.25 is on GitHub; 0.10.26–0.10.29 local only) (`## Version:` in `ROZZAui.toc`).
+Version at handoff: **0.10.30** (0.10.25 is on GitHub; 0.10.26–0.10.30 local only) (`## Version:` in `ROZZAui.toc`).
 
 ---
 
@@ -186,6 +186,12 @@ The mock is not the game. Anything secure (clicks, macros, buying, marking) has 
 - buffcheck now prints which mana source worked, or which came back secret.
 - buffcheck no longer lists your target twice (target + nameplate).
 - Next: get the buffcheck mana line from him to see which API is secret on Forever.
+
+**0.10.30** (local): buffcheck showed UnitPower secret, UnitPowerMax a number, and UnitPowerPercent (no curve) secret. So mana can't be read as a number on Forever.
+- `ManaFade(b)`: for a nearby suggestion with hidden mana, the button's alpha comes from `UnitPowerPercent("player", 0, false, stepCurve)`: 0 below `nearbyMana`, 1 above. pcall'd. Re-applied on UNIT_POWER_UPDATE (`btn.fading`).
+- The wheel isn't bound for nearby suggestions while mana is hidden, so you can't cast blind while it's faded. A click on the faded button still casts.
+- Unverified: whether UnitPowerPercent takes a curve as its 4th argument on Forever (the health one takes it 3rd), and whether curve x is 0–1.
+- His buffcheck also showed nameplates on screen: 0, so nobody nearby to offer to.
 
 Still open, check in game:
 11. **Buffs mouse wheel**: fixed in 0.10.26 (own key-down button `ROZZAuiBuffWheel`); confirm in game.

@@ -463,6 +463,22 @@ do
     local o = BU:Why(); print("  ", o[2])
     MANA = 80; issecretvalue = nil
   end)
+  step("mana hidden: fades by curve, no wheel", function()
+    issecretvalue = function(v) return v == "SECRET" end
+    MANA = "SECRET"
+    local seen
+    C_CurveUtil = { CreateColorCurve = function() return { AddPoint = function() end } end }
+    CreateColor = CreateColor or function(r, g, b, a) return { GetRGBA = function() return r, g, b, a end } end
+    UnitPowerPercent = function(_, _, _, curve)
+      if curve then seen = true; return { GetRGBA = function() return 1, 1, 1, 0 end } end
+      return "SECRET"
+    end
+    BU.db.wheel = true; BU:Update()
+    print("  faded alpha", BU.btn:GetAlpha(), "wheel", BINDS.MOUSEWHEELUP)
+    assert(seen and BU.btn.fading and BU.btn:GetAlpha() == 0 and not BINDS.MOUSEWHEELUP)
+    BU.db.wheel = false; C_CurveUtil = nil; UnitPowerPercent = nil
+    MANA = 80; issecretvalue = nil; BU:Update()
+  end)
   step("percent API", function()
     UnitPowerPercent = function() return 0.3 end
     assert(BU.ManaPct() == 30 and BU:Next() == nil); UnitPowerPercent = nil
