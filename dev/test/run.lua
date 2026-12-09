@@ -452,9 +452,18 @@ do
     BU:Update(); print("  sub:", (BU.btn.sub:GetText():gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")))
   end)
   step("buffcheck", function() SlashCmdList.ROZZAUI("buffcheck"); local o = BU:Why(); assert(#o >= 4) end)
-  step("no range answer for strangers: still offered", function()
+  step("no range answer for strangers: 28-yard check decides", function()
     local r = C_Spell.IsSpellInRange; C_Spell.IsSpellInRange = function() return nil end
-    local n = BU:Next(); assert(n and n.nearby, "nil range should count for strangers"); C_Spell.IsSpellInRange = r
+    CheckInteractDistance = function() return true end
+    local n = BU:Next(); assert(n and n.nearby, "close by: offered")
+    local saved = BU.btn.cur
+    BU.btn.cur = false; BU.seen = {}
+    CheckInteractDistance = function() return false end
+    n = BU:Next(); local far = n and n.nearby
+    BU.seen = {}; CheckInteractDistance = nil
+    n = BU:Next(); local unknown = n and n.nearby
+    C_Spell.IsSpellInRange = r; BU.btn.cur = saved; BU.seen = {}
+    assert(not far, "far: not offered"); assert(not unknown, "unknown: not offered")
   end)
   step("under 50% mana: nothing", function() MANA = 40; assert(BU:Next() == nil); MANA = 80 end)
   step("mana unreadable: not blocked", function()

@@ -179,8 +179,8 @@ end
 M.Members = Members
 
 -- Can this spell reach this player right now?
--- loose: when the game won't say (nil, as for strangers), count it as in
--- range; a cast that falls short just fails and that player gets skipped.
+-- loose: for strangers, when the spell range is unknown, use the 28-yard
+-- distance check instead; still unknown counts as out of range.
 -- Returns ok, and why not.
 local function Reachable(unit, spell, loose)
   if not UnitExists(unit) then return false, "gone" end
@@ -193,7 +193,10 @@ local function Reachable(unit, spell, loose)
   elseif IsSpellInRange then r = IsSpellInRange(spell, unit); if r ~= nil then r = (r == 1) end end
   if IsSecret(r) then r = nil end
   if r == nil and not loose and UnitInRange then r = Bool((UnitInRange(unit))) end
-  if r == nil and loose then r = true end
+  if r == nil and loose and CheckInteractDistance and not InCombatLockdown() then
+    local ok, d = pcall(CheckInteractDistance, unit, 4)
+    if ok and not IsSecret(d) and d ~= nil then r = d and true or false end
+  end
   if r ~= true then return false, "out of range" end
   return true
 end
