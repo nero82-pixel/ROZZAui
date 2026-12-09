@@ -2,7 +2,7 @@
 
 ROZZAui is Myles's all-in-one, modular addon for **World of Warcraft: Forever** (WoW's Forever realms, run on the modern "Mainline" client: interface 16001/16000). It replaces most of his other addons with one simple, good-looking, non-intrusive UI that grows a module at a time. This file is everything a new session needs to carry on.
 
-Version at handoff: **0.10.34** (0.10.25 is on GitHub; 0.10.26–0.10.34 local only) (`## Version:` in `ROZZAui.toc`).
+Version at handoff: **0.10.35** (0.10.25 is on GitHub; 0.10.26–0.10.35 local only) (`## Version:` in `ROZZAui.toc`).
 
 ---
 
@@ -209,6 +209,11 @@ The mock is not the game. Anything secure (clicks, macros, buying, marking) has 
 **0.10.34** (local): SW:D leeway slider (Myles asked for one).
 - `swdRisk` (default 0, -20 to +50, step 5). `M.DeathLine(dmg)` = lowest hit × (1 + risk/100); kill range uses it. Only affects Kill range mode, not the % modes.
 - New `W.Slider(parent, get, set, min, max, step, fmt, width)` in Core/Widgets.lua: thin track, gold fill and thumb, value text left; mouse wheel steps it. First slider in the addon; looks unverified in game.
+
+**0.10.35** (local): Myles: nearby buff kept flashing up for someone, and kept showing when they were out of range.
+- Likely cause: `Reachable(..., loose)` counted an unknown spell range (nil, common for strangers) as in range.
+- Now: unknown range → `CheckInteractDistance(unit, 4)` (28 yd, out of combat only); still unknown → out of range.
+- Risk: if both come back unknown on Forever, nearby buffing finds nobody; buffcheck will list them as "out of range".
 
 Still open, check in game:
 11. **Buffs mouse wheel**: fixed in 0.10.26 (own key-down button `ROZZAuiBuffWheel`); confirm in game.
