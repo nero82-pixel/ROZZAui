@@ -19,9 +19,10 @@ If you do use the source ZIP, rename the folder from `ROZZAui-main` to `ROZZAui`
 | Bags | One bag sorted by type, matching bank window, bag slots, alts' bags/bank/mail, Stack and Fill bank buttons, item counts on tooltips | BagSmith, BankStack |
 | Farming | Farm sessions valued as vendor, AH, or crafted by one of your characters; history | Playfulls (farm sessions) |
 | Map nodes | Herb and ore spots you gather, pinned on the world map | Playfulls Nodes |
-| Threat | Small threat meter in combat | ForeverThreat |
+| Threat | Small threat meter in combat, tiny DPS meter | ForeverThreat |
 | Social | Thanks people who buff you (limits you set: per person, every N seconds, or "thank everyone" spaced out), emote wheel on the ` key | TFTB, EmoteForever |
-| Buffs | Missing-buff reminder: click, key or mouse wheel to cast it on yourself (out of combat only); big proc alerts | |
+| Buffs | Missing-buff reminder for you, your group and players nearby, plus food, flasks, oils and poisons: click, key or mouse wheel to cast (out of combat only) | BuffTap |
+| Combat cues | Big proc alerts, Shadow Word: Death kill icon with adjustable leeway, right-click an enemy to shoot your wand, wand sound volume | MageProcs, MeffortSuite (wand) |
 | Target finder | Type names, press Find (from a macro on your bar) to target and mark the nearest match | |
 | Info strip | Gold (all characters), session gain, bags, durability, AH scan age | minimap buttons |
 

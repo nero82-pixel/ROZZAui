@@ -1,4 +1,5 @@
--- Buffs: missing-buff reminder with one-tap buffing, and proc alerts.
+-- Buffs: missing-buff reminder with one-tap buffing. (Proc alerts and the
+-- Shadow Word: Death icon are in Combat cues.)
 --
 -- Reminder: out of combat, checks your class's self buffs (armor, intellect,
 -- fortitude, shields, weapon imbues...). The next one missing, or running out,
@@ -8,11 +9,6 @@
 -- friendly players nearby while you're above half mana. Nothing is cast
 -- without your click or key press, and nothing happens in combat: auras can't
 -- be read there on Forever, and the wheel goes back to zooming the camera.
---
--- Procs: when the game lights up one of your spells (Clearcasting, Hot Streak,
--- Overpower, Nightfall...), a large copy of its icon pops up near the
--- middle of the screen until you use it or it fades. This uses the game's
--- own proc glow, so it works in combat.
 local _, R = ...
 local T, W = R.T, R.W
 local IsSecret = R.IsSecret
@@ -21,13 +17,12 @@ local M = R:NewModule("buffs", {
   name = "Buffs",
   icon = "buffs",
   order = 35,
-  desc = "Missing buffs and consumables, cast with a click, key or the mouse wheel, and alerts when a spell procs.",
-  replaces = "BuffTap (self buffs, consumables), MageProcs (proc alerts)",
+  desc = "Missing buffs for you, your group and players nearby, plus food, flasks, oils and poisons. Cast with a click, key or the mouse wheel.",
+  replaces = "BuffTap",
   defaults = {
     reminder = true, wheel = false, refreshMin = 3, pauseMounted = true, pauseResting = false,
     group = true, groupSpells = true, nearby = false, nearbyMana = 50,
-    swd = true, swdMode = "kill", swdRisk = 0, swdSound = true, swdPos = {},
-    procs = true, procSound = true, size = 44, pos = {}, procPos = {}, off = {},
+    size = 44, pos = {}, off = {},
     consumables = true, consInstances = false, cons = {}, auraFor = {},
   },
 })
@@ -108,6 +103,7 @@ local GetSpellInfo = function(s)
   local name, _, icon, _, _, _, id = _G.GetSpellInfo(s)
   return name, icon, id
 end
+M.SpellInfo = GetSpellInfo -- name, icon, id (Combat cues uses it too)
 
 -- Do you know this spell (any rank)? Returns name, icon.
 function M.Known(name)
@@ -642,100 +638,6 @@ function M:Update()
 end
 
 ---------------------------------------------------------------------------
--- Proc alerts: the game's own spell glow, shown big
----------------------------------------------------------------------------
-function M:BuildProcs()
-  if self.procFrame then return end
-  local f = CreateFrame("Frame", "ROZZAuiProcs", UIParent)
-  f:SetSize(220, 64)
-  f:SetMovable(true); f:SetClampedToScreen(true)
-  f:EnableMouse(false)
-  local p = self.db.procPos
-  if p and p[1] then f:SetPoint(p[1], UIParent, p[2], p[3], p[4]) else f:SetPoint("CENTER", UIParent, "CENTER", 0, 120) end
-  f.icons = {}
-  f:SetScript("OnDragStart", function(s) s:StartMoving() end)
-  f:SetScript("OnDragStop", function(s)
-    s:StopMovingOrSizing()
-    local a, _, rp, x, y = s:GetPoint()
-    M.db.procPos = { a, rp, x, y }
-  end)
-  self.procFrame = f
-  self.active = {}
-end
-
-function M:ProcIcon(i)
-  local f = self.procFrame
-  if f.icons[i] then return f.icons[i] end
-  local c = CreateFrame("Frame", nil, f, "BackdropTemplate")
-  c:SetSize(56, 56)
-  W.Skin(c, "raised", "gold")
-  c.tex = c:CreateTexture(nil, "ARTWORK")
-  c.tex:SetPoint("TOPLEFT", 3, -3); c.tex:SetPoint("BOTTOMRIGHT", -3, 3)
-  c.tex:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-  c.name = W.Text(c, "", 11, "text", "bold", "CENTER")
-  c.name:SetPoint("TOP", c, "BOTTOM", 0, -3)
-  local ag = c:CreateAnimationGroup()
-  local a1 = ag:CreateAnimation("Scale"); a1:SetScale(1.18, 1.18); a1:SetDuration(0.12); a1:SetOrder(1)
-  local a2 = ag:CreateAnimation("Scale"); a2:SetScale(1 / 1.18, 1 / 1.18); a2:SetDuration(0.18); a2:SetOrder(2)
-  c.pop = ag
-  f.icons[i] = c
-  return c
-end
-
-function M:LayoutProcs()
-  local f = self.procFrame
-  local list = {}
-  for id, t in pairs(self.active) do table.insert(list, { id = id, t = t }) end
-  table.sort(list, function(a, b) return a.t < b.t end)
-  local n = #list
-  for i, e in ipairs(list) do
-    local c = self:ProcIcon(i)
-    local name, icon = GetSpellInfo(e.id)
-    c.tex:SetTexture(icon)
-    c.name:SetText(name or "")
-    c:ClearAllPoints()
-    c:SetPoint("CENTER", f, "CENTER", (i - (n + 1) / 2) * 66, 6)
-    if not c:IsShown() or c.id ~= e.id then c.pop:Play() end
-    c.id = e.id
-    c:Show()
-  end
-  for i = n + 1, #f.icons do f.icons[i]:Hide(); f.icons[i].id = nil end
-end
-
-function M:OnGlow(show, id)
-  if not self.db.procs or not id or IsSecret(id) then return end
-  if show then
-    if not self.active[id] then
-      self.active[id] = GetTime()
-      if self.db.procSound then PlaySound(SOUNDKIT and SOUNDKIT.ALARM_CLOCK_WARNING_3 or 12889, "SFX") end
-    end
-  else
-    self.active[id] = nil
-  end
-  self:LayoutProcs()
-end
-
-function M:TestProcs()
-  local any
-  for _, def in ipairs(self:Defs()) do
-    for _, s in ipairs(def.spells) do
-      local _, _, id = GetSpellInfo(s)
-      if id and not IsSecret(id) then any = id break end
-    end
-    if any then break end
-  end
-  any = any or 133
-  self.active[any] = GetTime()
-  self:LayoutProcs()
-  self.procFrame:EnableMouse(true); self.procFrame:RegisterForDrag("LeftButton")
-  R:Print("proc alert test: drag it where you want it. It goes away in 15 seconds.")
-  C_Timer.After(15, function()
-    M.active[any] = nil; M:LayoutProcs()
-    M.procFrame:EnableMouse(false)
-  end)
-end
-
----------------------------------------------------------------------------
 -- Options page
 ---------------------------------------------------------------------------
 function M:BuildPage(outer)
@@ -817,17 +719,6 @@ function M:BuildPage(outer)
   toggle(card("Pause while mounted", "Also on flight paths."), "pauseMounted")
   toggle(card("Pause in cities and inns", "No reminders while resting."), "pauseResting")
 
-  y = y - 6
-  W.Caps(page, "Proc alerts"):SetPoint("TOPLEFT", PAD, y); y = y - 20
-  toggle(card("Proc alerts", "When the game lights up one of your spells, a big copy of its icon pops up until you use it. Works in combat."), "procs")
-  toggle(card("Sound", "A short chime when a proc starts."), "procSound")
-  local tr = card("Position", "Shows a test alert for 15 seconds so you can drag it.")
-  W.Button(tr, "Test alert", "primary", function() M:TestProcs() end):SetPoint("RIGHT", -12, 0)
-
-  if M.BuildDeathOptions then
-    M:BuildDeathOptions(card, function(label) y = y - 6; W.Caps(page, label):SetPoint("TOPLEFT", PAD, y); y = y - 20 end, toggle)
-  end
-
   local note = W.Text(page, "Key binding: Options > Key Bindings > AddOns > ROZZAui > Cast next buff.", 11, "muted")
   note:SetPoint("TOPLEFT", PAD, y - 6)
   scroll:SetContentHeight(-y + 40)
@@ -838,8 +729,6 @@ end
 ---------------------------------------------------------------------------
 function M:OnEnable()
   self:BuildButton()
-  self:BuildProcs()
-  if self.EnableDeath then self:EnableDeath() end
   local function soon()
     if M.pending then return end
     M.pending = true
@@ -882,14 +771,12 @@ function M:OnEnable()
   R:On("PLAYER_MOUNT_DISPLAY_CHANGED", soon)
   R:On("PLAYER_UPDATE_RESTING", soon)
   R:On("PLAYER_ALIVE", soon); R:On("PLAYER_UNGHOST", soon)
-  R:On("SPELL_ACTIVATION_OVERLAY_GLOW_SHOW", function(id) M:OnGlow(true, id) end)
-  R:On("SPELL_ACTIVATION_OVERLAY_GLOW_HIDE", function(id) M:OnGlow(false, id) end)
   -- timers run down without an aura event: look again every 20 seconds
   C_Timer.NewTicker(20, function() if not InCombatLockdown() then M:Update() end end)
   soon()
 
   local isLoaded = (C_AddOns and C_AddOns.IsAddOnLoaded) or IsAddOnLoaded
-  for _, other in ipairs({ "BuffTap", "MageProcs" }) do
+  for _, other in ipairs({ "BuffTap" }) do
     if isLoaded and isLoaded(other) then
       R:Print(other .. " is still enabled. ROZZAui Buffs covers its reminders; disable it if you see doubles.")
     end

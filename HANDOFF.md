@@ -2,7 +2,7 @@
 
 ROZZAui is Myles's all-in-one, modular addon for **World of Warcraft: Forever** (WoW's Forever realms, run on the modern "Mainline" client: interface 16001/16000). It replaces most of his other addons with one simple, good-looking, non-intrusive UI that grows a module at a time. This file is everything a new session needs to carry on.
 
-Version at handoff: **0.10.35** (0.10.25 is on GitHub; 0.10.26–0.10.35 local only) (`## Version:` in `ROZZAui.toc`).
+Version at handoff: **0.11.0** (0.10.25 is on GitHub; 0.10.26–0.11.0 local only) (`## Version:` in `ROZZAui.toc`).
 
 ---
 
@@ -50,8 +50,9 @@ Modules/
   Bags/                one bag window, bank window, alts, mail tracking, stacking, junk selling
   Farm/                farming sessions and history
   Nodes/               herb/ore map pins
-  Threat/              threat meter, tiny DPS meter, wand sound volume
-  Buffs/               missing-buff reminder (secure button), consumables, proc alerts
+  Threat/              threat meter, tiny DPS meter
+  Buffs/               missing-buff reminder (secure button): self, group, nearby; consumables, poisons
+  Combat/              Combat cues: proc alerts, SW:D kill icon (Death.lua), wand right-click + wand sound
   Finder/              target finder (ROZZAfind macro)
   Social/              buff thanks, emote wheel
 Media/                 icons (TGA), fonts (Inter, Marcellus + licences)
@@ -106,8 +107,9 @@ The mock is not the game. Anything secure (clicks, macros, buying, marking) has 
 | Bags | Single bag window by category, bank window, alts, mail tracking, stack/fill bank, junk selling, Buy tab | working |
 | Farm | Sessions with vendor / AH / craft values, gold looted, history | working |
 | Map nodes | Herb/ore pins | working |
-| Threat | Threat meter, DPS meter (2 decimals), wand-shooting sound volume | DPS field names unverified |
-| Buffs | Missing class buffs and picked consumables (click; class buffs also wheel/key), proc alerts from the game's spell glow | **needs in-game test** |
+| Threat | Threat meter, DPS meter (2 decimals) | DPS field names unverified |
+| Buffs | Missing class buffs for you, your group and nearby players, and picked consumables (click; class buffs also wheel/key) | **needs in-game test** |
+| Combat cues | Proc alerts from the game's spell glow, SW:D kill icon (priests), wand on right-click, wand sound volume | **needs in-game test** (new in 0.11.0) |
 | Target finder | `ROZZAfind` macro on the action bar: targets nearest match, `/tm !N`, drops dead targets, several names step through skull, cross, square... | **needs in-game test**; Myles parked it ("enough on the target for now") |
 | Social | Buff thanks (rate limits, per person, "thank everyone" mode, random emote, ignores warrior shouts), emote wheel on ` | working |
 
@@ -120,13 +122,14 @@ The mock is not the game. Anything secure (clicks, macros, buying, marking) has 
 | MageProcs | All rights reserved | Read for facts only |
 | BuffTap | MPL-2.0 | Not copied; ROZZAui's own code |
 | Mark Your Target | GPL-3.0 | Ideas only (`/tm !N`, `/cleartarget [dead]`, saved macro); not copied |
+| MeffortSuite / Wandcraft | not read | Only their CurseForge descriptions (right-click to wand); ROZZAui's own code |
 
 ## 8. Open items
 
 1. Get Myles's in-game results for the Buffs module and the Target finder (pushed before testing was finished).
 2. Sniper: real-world limits on Forever (how often the AH can be browsed without dropped requests) are unknown; default 5 s. Watch for his reports.
 3. Buffs: confirm the reminder button casts on click (it uses `LeftButtonUp` + `useOnKeyDown=false`; addon secure buttons have been unreliable on Forever, see the finder).
-4. Roadmap card "Class extras": group buffing, rogue poisons, deeper mage procs, wand on right-click. Also planned: Fishing, Graphics.
+4. "Class extras" roadmap card is gone (0.11.0): group buffing and poisons are in Buffs, procs/SW:D/wand in Combat cues. Left from it: buff-based procs (e.g. Clearcasting, which has no spell glow). Still planned: Fishing, Graphics. Goal: version 1.
 5. DPS meter: `C_DamageMeter` field names were never verified.
 6. Ideas offered but not asked for: minimap pins for map nodes.
 
@@ -214,6 +217,13 @@ The mock is not the game. Anything secure (clicks, macros, buying, marking) has 
 - Likely cause: `Reachable(..., loose)` counted an unknown spell range (nil, common for strangers) as in range.
 - Now: unknown range → `CheckInteractDistance(unit, 4)` (28 yd, out of combat only); still unknown → out of range.
 - Risk: if both come back unknown on Forever, nearby buffing finds nobody; buffcheck will list them as "out of range".
+
+**0.11.0** (local, new .toc lines: full restart): **Combat cues** module split out of Buffs (Myles: "split out combat cues", wand muting and wand right-click together).
+- `Modules/Combat/Combat.lua` (module id `combat`, icon `Media/Icons/combat.tga`, a generated crosshair): proc alerts (moved from Buffs), wand sound (moved from Threat), wand right-click (new). `Modules/Combat/Death.lua` (git mv from Buffs; `M = R.modules.combat`).
+- `M:Migrate()` (once, `db.migrated`): moves procs/procSound/procPos/swd*/ from `R.db.modules.buffs` and wandVolume from `R.db.modules.threat`.
+- Shares Buffs' spell helpers: `R.modules.buffs.Known` and new `M.SpellInfo` (the global GetSpellInfo doesn't exist on Mainline; the tests caught the moved code calling it).
+- Wand right-click: secure button `ROZZAuiWandShoot` (macro `/target [@mouseover,harm,nodead]` + `/cast [@target,harm,nodead] !Shoot`, AnyDown + useOnKeyDown) and a `SecureHandlerStateTemplate` header with state driver `[@mouseover,harm,nodead] on; off` whose `_onstate-wand` does `SetBindingClick(true, "BUTTON2", ...)` / `ClearBindings()`. Works in combat; set up only out of combat when `wandClick`, Shoot (5019) known and a wand is equipped. Unverified in game: whether BUTTON2 overrides take the world click on Forever, and right-drag camera over an enemy won't turn.
+- "Class extras" Planned card removed. README and module tables updated.
 
 Still open, check in game:
 11. **Buffs mouse wheel**: fixed in 0.10.26 (own key-down button `ROZZAuiBuffWheel`); confirm in game.

@@ -1,4 +1,4 @@
--- Buffs: Shadow Word: Death indicator (priests).
+-- Combat cues: Shadow Word: Death indicator (priests).
 --
 -- When your target is low enough for Shadow Word: Death to finish it (so no
 -- backlash), a big SW:D icon lights up. "Kill range" compares the target's
@@ -11,7 +11,7 @@
 local _, R = ...
 local T, W = R.T, R.W
 local IsSecret = R.IsSecret
-local M = R.modules.buffs
+local M = R.modules.combat
 
 local SWD = "Shadow Word: Death"
 local COEF = 0.429      -- share of shadow spell power SW:D gets

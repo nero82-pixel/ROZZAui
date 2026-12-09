@@ -357,11 +357,36 @@ step("wand volume", function()
   GetCVar = function(k) return CVARS[k] end; SetCVar = function(k, v) CVARS[k] = v end
   GetInventoryItemID = function(_, slot) return slot == 18 and 90 or nil end
   CLASS[90] = { 2, 19, "INVTYPE_RANGEDRIGHT" }
-  R.modules.threat.db.wandVolume = 25
+  R.modules.combat.db.wandVolume = 25
   FIRE("START_AUTOREPEAT_SPELL"); print("  shooting:", CVARS.Sound_SFXVolume)
   FIRE("STOP_AUTOREPEAT_SPELL"); print("  stopped:", CVARS.Sound_SFXVolume)
   assert(CVARS.Sound_SFXVolume == "1")
 end)
+step("wand right-click", function()
+  local CB = R.modules.combat
+  SPELLS["Shoot"] = { 5019, 135474 }
+  CB.db.wandClick = true
+  KNOWN[5019] = nil; CB:ApplyWand(); local notKnown = CB.wandHeader.__driver
+  KNOWN[5019] = true; CB:ApplyWand()
+  print("  driver:", CB.wandHeader.__driver, "| macro:", (CB.wandBtn:GetAttribute("macrotext"):gsub("\n", " / ")))
+  assert(not notKnown and CB.wandHeader.__driver and CB.wandBtn:GetAttribute("macrotext"):find("!Shoot", 1, true))
+  local gi = GetInventoryItemID; GetInventoryItemID = function() return nil end
+  CB:ApplyWand(); local noWand = CB.wandHeader.__driver; GetInventoryItemID = gi
+  CB.db.wandClick = false; CB:ApplyWand(); local off = CB.wandHeader.__driver
+  print("  no wand:", noWand, "off:", off)
+  assert(not noWand and not off)
+  CB.db.wandClick = true
+end)
+step("old settings move to combat cues", function()
+  local CB = R.modules.combat
+  CB.db.migrated = nil
+  R.db.modules.buffs.swdMode = 25; R.db.modules.buffs.procSound = false; R.db.modules.threat.wandVolume = 50
+  CB:Migrate()
+  print("  swdMode", CB.db.swdMode, "procSound", CB.db.procSound, "wandVolume", CB.db.wandVolume, "left in buffs", R.db.modules.buffs.swdMode)
+  assert(CB.db.swdMode == 25 and CB.db.procSound == false and CB.db.wandVolume == 50 and R.db.modules.buffs.swdMode == nil and R.db.modules.threat.wandVolume == nil)
+  CB.db.swdMode = "kill"; CB.db.procSound = true; CB.db.wandVolume = 25
+end)
+step("combat cues page", function() R.Hub.pages.combat = nil; R.Hub:Open("combat") end)
 step("threat no tank word", function() R.modules.threat:Test() end)
 step("social + econ options pages", function() R.Hub.pages.social = nil; R.Hub:Open("social"); R.Hub.pages.economy = nil; R.Hub:Open("economy"); R.Hub.pages.economy.bar:Select(6) end)
 step("buy tab button", function()
@@ -547,7 +572,8 @@ do
   PAURAS["Arcane Intellect"] = GetTime() + 60
   BU:Update()
 end
-print("---- BUFFS: Shadow Word: Death ----")
+print("---- COMBAT CUES: Shadow Word: Death ----")
+local CB = R.modules.combat
 do
   PCLASS = "PRIEST"
   SPELLS["Shadow Word: Death"] = { 32379, 136149 }; KNOWN[32379] = true
@@ -556,22 +582,22 @@ do
   local HP, MAX = 5000, 5000
   UnitHealth = function() return HP end
   UnitHealthMax = function() return MAX end
-  step("enable for priests", function() BU:EnableDeath(); assert(BU.swd) end)
-  print("  SW:D lowest hit:", BU.DeathDamage()); assert(BU.DeathDamage() == 786)
-  step("full health: hidden", function() FIRE("PLAYER_TARGET_CHANGED"); assert(not BU.swd:IsShown()) end)
-  step("800 hp: not yet", function() HP = 800; FIRE("UNIT_HEALTH", "target"); assert(not BU.swd:IsShown()) end)
-  step("780 hp: kill", function() HP = 780; FIRE("UNIT_HEALTH", "target"); print("  shown", BU.swd:IsShown(), BU.swd.label:GetText()); assert(BU.swd:IsShown() and BU.swd.label:GetText() == "Kill") end)
+  step("enable for priests", function() CB:EnableDeath(); assert(CB.swd) end)
+  print("  SW:D lowest hit:", CB.DeathDamage()); assert(CB.DeathDamage() == 786)
+  step("full health: hidden", function() FIRE("PLAYER_TARGET_CHANGED"); assert(not CB.swd:IsShown()) end)
+  step("800 hp: not yet", function() HP = 800; FIRE("UNIT_HEALTH", "target"); assert(not CB.swd:IsShown()) end)
+  step("780 hp: kill", function() HP = 780; FIRE("UNIT_HEALTH", "target"); print("  shown", CB.swd:IsShown(), CB.swd.label:GetText()); assert(CB.swd:IsShown() and CB.swd.label:GetText() == "Kill") end)
   step("leeway", function()
-    BU.db.swdRisk = 20; HP = 900; BU:UpdateDeath(); local risky = BU.swd:IsShown()
-    BU.db.swdRisk = -10; HP = 750; BU:UpdateDeath(); local safe = BU.swd:IsShown()
-    HP = 700; BU:UpdateDeath(); local safe2 = BU.swd:IsShown()
-    print("  +20% at 900:", risky, " -10% at 750:", safe, "at 700:", safe2, "line", BU.DeathLine(786))
+    CB.db.swdRisk = 20; HP = 900; CB:UpdateDeath(); local risky = CB.swd:IsShown()
+    CB.db.swdRisk = -10; HP = 750; CB:UpdateDeath(); local safe = CB.swd:IsShown()
+    HP = 700; CB:UpdateDeath(); local safe2 = CB.swd:IsShown()
+    print("  +20% at 900:", risky, " -10% at 750:", safe, "at 700:", safe2, "line", CB.DeathLine(786))
     assert(risky and not safe and safe2)
-    BU.db.swdRisk = 0
+    CB.db.swdRisk = 0
   end)
   step("20% mode", function()
-    BU.db.swdMode = 20; HP = 1100; BU:UpdateDeath(); assert(not BU.swd:IsShown())
-    HP = 1000; BU:UpdateDeath(); print("  at 20%:", BU.swd:IsShown(), BU.swd.label:GetText()); assert(BU.swd:IsShown())
+    CB.db.swdMode = 20; HP = 1100; CB:UpdateDeath(); assert(not CB.swd:IsShown())
+    HP = 1000; CB:UpdateDeath(); print("  at 20%:", CB.swd:IsShown(), CB.swd.label:GetText()); assert(CB.swd:IsShown())
   end)
   step("hidden health: fades by the health curve", function()
     issecretvalue = function(v) return v == "SECRET" end
@@ -581,17 +607,17 @@ do
     Enum.LuaCurveType = { Step = 1 }
     CreateColor = function(r, g, b, a) return { GetRGBA = function() return r, g, b, a end } end
     UnitHealthPercent = function() return CreateColor(1, 1, 1, 1) end
-    BU:UpdateDeath()
-    print("  shown", BU.swd:IsShown(), "alpha", BU.swd:GetAlpha(), "curve at", pts[2])
-    assert(BU.swd:IsShown() and BU.swd:GetAlpha() == 1)
+    CB:UpdateDeath()
+    print("  shown", CB.swd:IsShown(), "alpha", CB.swd:GetAlpha(), "curve at", pts[2])
+    assert(CB.swd:IsShown() and CB.swd:GetAlpha() == 1)
     issecretvalue = nil; C_CurveUtil = nil; UnitHealthPercent = nil
   end)
-  step("page shows SW:D options", function() R.Hub.pages.buffs = nil; R.Hub:Open("buffs") end)
-  step("test button", function() BU:TestDeath(); assert(BU.swd:IsShown()) end)
-  BU.db.swdMode = "kill"; HP = 5000; BU.swd.testing = false; BU:UpdateDeath()
+  step("page shows SW:D options", function() R.Hub.pages.combat = nil; R.Hub:Open("combat") end)
+  step("test button", function() CB:TestDeath(); assert(CB.swd:IsShown()) end)
+  CB.db.swdMode = "kill"; HP = 5000; CB.swd.testing = false; CB:UpdateDeath()
   PCLASS = "MAGE"
 end
-step("proc glow", function() FIRE("SPELL_ACTIVATION_OVERLAY_GLOW_SHOW", 133); local c = BU.procFrame.icons[1]; print("  proc icon:", c and c:IsShown(), c and c.name:GetText())
+step("proc glow", function() FIRE("SPELL_ACTIVATION_OVERLAY_GLOW_SHOW", 133); local c = CB.procFrame.icons[1]; print("  proc icon:", c and c:IsShown(), c and c.name:GetText())
   FIRE("SPELL_ACTIVATION_OVERLAY_GLOW_HIDE", 133); print("  after hide:", c:IsShown()) end)
 step("page", function() R.Hub.pages.buffs = nil; R.Hub:Open("buffs") end)
 step("other class page", function() PCLASS = "PALADIN"; R.Hub.pages.buffs = nil; R.Hub:Open("buffs"); PCLASS = "MAGE" end)

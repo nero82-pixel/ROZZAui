@@ -347,6 +347,7 @@ C_Container.UseContainerItem = function(b, s) SOLD[#SOLD + 1] = b .. ":" .. s; I
 -- Buffs module
 BINDS = {}
 function RegisterStateDriver(f, state, cond) f.__driver = cond end
+function UnregisterStateDriver(f, state) f.__driver = nil end
 function SetOverrideBindingClick(owner, prio, key, btn, mb) BINDS[key] = btn end
 local _clear = ClearOverrideBindings
 function ClearOverrideBindings(owner) BINDS = {}; if _clear then _clear(owner) end end
