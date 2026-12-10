@@ -7,7 +7,7 @@ R.SniperUI = E
 
 local function db() return R.modules.economy.db end
 
-local TAG = { list = { "gold", "Snipe list" }, vendor = { "vendor", "Vendor" }, de = { "de", "Disenchant" } }
+local TAG = { list = { "gold", "Snipe list" }, vendor = { "vendor", "Vendor" }, de = { "de", "Disenchant" }, rule = { "gain", "Rule" } }
 
 ---------------------------------------------------------------------------
 -- Panel beside the auction house
@@ -139,6 +139,14 @@ function E.Refresh()
         local under = (find.worth or 0) - eachNow
         table.insert(extras, under > 0 and (T.Money(under) .. T.Hex("muted", " under your max")) or T.Hex("muted", "at your max"))
       end
+      if find.reason == "rule" and find.rule then
+        local r = find.rule
+        local lvl = S.ItemFacts(find.itemID)
+        table.insert(extras, T.Hex("muted", "level " .. (lvl and lvl.req or "?")))
+        if r.pct and r.pct > 0 and find.worth then
+          table.insert(extras, T.Hex("muted", "market ~") .. T.Money(math.floor(find.worth)))
+        end
+      end
       if find.reason == "vendor" and find.worth then table.insert(extras, T.Hex("muted", "vendor pays ") .. T.Money(find.worth)) end
       if find.reason == "de" and find.worth then table.insert(extras, T.Hex("muted", "disenchant ~") .. T.Money(math.floor(find.worth))) end
       if o and count > 1 then
@@ -155,6 +163,12 @@ function E.Refresh()
         local what = o.what == "DE" and "DE" or o.what
         if o.falling then r.profitNote:SetText(T.Hex("warn", "mats falling \226\134\147" .. math.floor(o.drop * 100 + 0.5) .. "%"))
         else r.profitNote:SetText(what .. " profit each") end
+      elseif find.reason == "rule" then
+        -- how far under the market value, or under the rule's max
+        local under = (find.worth or 0) - eachNow
+        local market = find.rule and find.rule.pct and find.rule.pct > 0
+        r.profit:SetText(under > 0 and T.Money(math.floor(under)) or "")
+        r.profitNote:SetText(under > 0 and (market and "under market" or "under your max") or "at your max")
       elseif find.reason == "list" then
         -- how far under your price (each)
         local under = (find.worth or 0) - eachNow
@@ -178,7 +192,7 @@ function E.Refresh()
   end
   if #list == 0 then
     f.empty:SetText(S.watching and "Nothing yet. Finds show up here with a Buy button." or
-      "Start watching to check the auction house every few seconds for your snipe list, vendor profit and disenchant profit.")
+      "Start watching to check the auction house every few seconds for your snipe list, your rules, vendor profit and disenchant profit.")
     f.empty:Show()
   else
     f.empty:Hide()
@@ -241,6 +255,89 @@ function E.BuildTab(host)
   W.Toggle(r5, function() return db().snipePanel ~= false end, function(v)
     db().snipePanel = v; if E.panel then E.panel:SetShown(v) end
   end):SetPoint("RIGHT", -12, 0)
+
+  -- rules: whole groups of items at once
+  y = y - 6
+  W.Caps(tab, "Rules"):SetPoint("TOPLEFT", PAD, y); y = y - 18
+  local rhint = W.Text(tab, "Flag every item that fits: quality or better, required level in the range, under your max price and/or a share of its market value.", 11, "muted")
+  rhint:SetPoint("TOPLEFT", PAD, y); rhint:SetPoint("RIGHT", tab, "RIGHT", -PAD, 0); rhint:SetWordWrap(true)
+  y = y - 32
+  local radd = W.Frame(tab, 10, 52, "raised", "lineSoft")
+  radd:SetPoint("TOPLEFT", PAD, y); radd:SetPoint("TOPRIGHT", -PAD, y)
+  y = y - 60
+  local function box(parent, w, hint, numeric)
+    local b = CreateFrame("EditBox", nil, parent, "BackdropTemplate")
+    W.Skin(b, "field", "lineSoft"); b:SetSize(w, 26); b:SetAutoFocus(false)
+    b:SetFontObject(T.Font("regular", 12)); b:SetTextInsets(8, 8, 0, 0)
+    if numeric then b:SetNumeric(true); b:SetMaxLetters(2) end
+    b.hint = W.Text(b, hint, 12, "dim"); b.hint:SetPoint("LEFT", 8, 0)
+    b:SetScript("OnTextChanged", function(s) s.hint:SetShown(s:GetText() == "") end)
+    b:SetScript("OnEscapePressed", function(s) s:ClearFocus() end)
+    b:SetScript("OnEnterPressed", function(s) s:ClearFocus() end)
+    return b
+  end
+  local new = { q = 2, kind = "gear", pct = 0 }
+  local PCT_STEPS = { 0, 50, 60, 70, 80, 90, 100 }
+  local qb = W.Button(radd, "", "secondary", nil, 96); qb:SetHeight(26); qb:SetPoint("LEFT", 10, 0)
+  local kb = W.Button(radd, "", "secondary", nil, 76); kb:SetHeight(26); kb:SetPoint("LEFT", qb, "RIGHT", 6, 0)
+  local lo = box(radd, 44, "Lvl", true); lo:SetPoint("LEFT", kb, "RIGHT", 6, 0)
+  local dash = W.Text(radd, "\226\128\147", 12, "muted"); dash:SetPoint("LEFT", lo, "RIGHT", 4, 0)
+  local hi = box(radd, 44, "Lvl", true); hi:SetPoint("LEFT", dash, "RIGHT", 4, 0)
+  local rmax = box(radd, 110, "Max each"); rmax:SetPoint("LEFT", hi, "RIGHT", 6, 0)
+  local pb = W.Button(radd, "", "secondary", nil, 110); pb:SetHeight(26); pb:SetPoint("LEFT", rmax, "RIGHT", 6, 0)
+  local function paintRule()
+    qb:SetLabel(S.QualityText(new.q, S.QUALITY_NAME[new.q] .. "+"))
+    for _, k in ipairs(S.KINDS) do if k.id == new.kind then kb:SetLabel(k.label) end end
+    pb:SetLabel(new.pct == 0 and T.Hex("muted", "Any vs market") or ("\226\137\164 " .. new.pct .. "% market"))
+  end
+  qb:SetScript("OnClick", function()
+    for i, q in ipairs(S.QUALITIES) do if q == new.q then new.q = S.QUALITIES[i % #S.QUALITIES + 1] break end end
+    paintRule()
+  end)
+  kb:SetScript("OnClick", function()
+    for i, k in ipairs(S.KINDS) do if k.id == new.kind then new.kind = S.KINDS[i % #S.KINDS + 1].id break end end
+    paintRule()
+  end)
+  pb:SetScript("OnClick", function()
+    for i, v in ipairs(PCT_STEPS) do if v == new.pct then new.pct = PCT_STEPS[i % #PCT_STEPS + 1] break end end
+    paintRule()
+  end)
+  pb:SetScript("OnEnter", function(s) W.Tip(s, "Share of market value", {
+    "Only flag items at or under this % of their market value (Auctioneer or Goldwright).",
+    "Items with no market value are skipped unless you also set a max price." }) end)
+  pb:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  paintRule()
+  local rlist
+  local addRule = W.Button(radd, "Add", "primary", function()
+    local a, b = tonumber(lo:GetText()) or 1, tonumber(hi:GetText()) or tonumber(lo:GetText())
+    local max = rmax:GetText() ~= "" and S.ParseMoney(rmax:GetText()) or 0
+    if not b then R:Print("sniper: give the rule a level range, like 20 to 30.") return end
+    if a > b then a, b = b, a end
+    if rmax:GetText() ~= "" and not max then R:Print("sniper: the max price should look like 1g 50s.") return end
+    if (max or 0) == 0 and new.pct == 0 then R:Print("sniper: a rule needs a max price, a % of market value, or both.") return end
+    S.AddRule({ q = new.q, kind = new.kind, lo = a, hi = b, max = max or 0, pct = new.pct })
+    lo:SetText(""); hi:SetText(""); rmax:SetText("")
+    rlist:SetItems(E.RuleItems())
+  end, 60)
+  addRule:SetHeight(26); addRule:SetPoint("RIGHT", -10, 0)
+
+  rlist = W.List(tab, 34, function(r)
+    r.label = W.Text(r, "", 12, "text"); r.label:SetPoint("LEFT", 12, 0); r.label:SetPoint("RIGHT", -90, 0)
+    r.on = W.Toggle(r, function() return type(r.item) == "table" and r.item.rule.on ~= false end, function(v)
+      if type(r.item) == "table" then r.item.rule.on = v; R:Fire("SNIPER_CHANGED") end
+    end)
+    r.on:SetPoint("RIGHT", -40, 0)
+    r.x = W.IconButton(r, "close", 18, function() if r.item then S.RemoveRule(r.item.i); rlist:SetItems(E.RuleItems()) end end, "Remove")
+    r.x:SetPoint("RIGHT", -8, 0)
+  end, function(r, it)
+    r.label:SetText(S.RuleLabel(it.rule))
+    r.on:Refresh()
+  end)
+  rlist:SetPoint("TOPLEFT", PAD, y)
+  rlist:SetPoint("RIGHT", tab, "RIGHT", -PAD, 0)
+  rlist:SetHeight(34 * 4)
+  tab.rlist = rlist
+  y = y - 34 * 4 - 10
 
   -- snipe list
   y = y - 6
@@ -340,7 +437,13 @@ function E.BuildTab(host)
   tab.list = list
   scroll:SetContentHeight(-y + 34 * 8 + 20)
 
-  function host:Fill() list:SetItems(E.ListItems()) end
+  function host:Fill() list:SetItems(E.ListItems()); rlist:SetItems(E.RuleItems()) end
+end
+
+function E.RuleItems()
+  local out = {}
+  for i, r in ipairs(db().snipeRules or {}) do out[#out + 1] = { i = i, rule = r } end
+  return out
 end
 
 function E.ListItems()

@@ -781,6 +781,43 @@ step("buy gear (1 click)", function()
   R.SniperUI.OnBuy(f); flush(); print("  gear:", f.state)
 end)
 print("  bought:", table.concat(BOUGHT, ", "))
+step("sniper rules", function()
+  local gi, avg, gm = C_Item.GetItemInfo, P.AHAvg, GetMoney
+  GetMoney = function() return 10000000 end
+  -- name, link, quality, ilvl, required level, ..., classID (12th)
+  local FACTS = {
+    [900] = { "Green Gloves", 2, 25, 22, 4 },   -- uncommon armor, level 22
+    [901] = { "Blue Sword", 3, 30, 27, 2 },     -- rare weapon, level 27
+    [902] = { "Grey Boots", 0, 20, 22, 4 },     -- poor: never
+    [903] = { "Green Hat", 2, 40, 38, 4 },      -- outside the range
+  }
+  C_Item.GetItemInfo = function(id)
+    local f = FACTS[id]; if not f then return gi(id) end
+    return f[1], "|Hitem:" .. id .. "|h", f[2], f[3], f[4], nil, nil, 1, nil, 134400, 100, f[5]
+  end
+  P.AHAvg = function(id) return ({ [900] = 50000, [901] = 200000 })[id] end
+  E.snipeRules = nil
+  Sx.AddRule({ q = 2, kind = "gear", lo = 20, hi = 30, max = 30000, pct = 0 })
+  local r1 = { Sx.Judge(900, 25000) }
+  local r2 = { Sx.Judge(900, 35000) }
+  local r3 = { Sx.Judge(902, 100) }
+  local r4 = { Sx.Judge(903, 100) }
+  print("  gloves 2g50:", r1[1], "3g50:", r2[1], "grey:", r3[1], "lvl 38:", r4[1])
+  assert(r1[1] == "rule" and r1[5] == 30000 and r2[1] ~= "rule" and r3[1] ~= "rule" and r4[1] ~= "rule")
+  -- market share rule: rare weapons at 70% or less of market
+  E.snipeRules = nil
+  Sx.AddRule({ q = 3, kind = "weapon", lo = 20, hi = 30, max = 0, pct = 70 })
+  local s1 = { Sx.Judge(901, 130000) }
+  local s2 = { Sx.Judge(901, 150000) }
+  local s3 = { Sx.Judge(900, 1000) }
+  print("  sword 13g:", s1[1], "limit", s1[5], "15g:", s2[1], "green gloves:", s3[1], "|", (Sx.RuleLabel(E.snipeRules[1]):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")))
+  assert(s1[1] == "rule" and s1[5] == 140000 and s2[1] ~= "rule" and s3[1] ~= "rule")
+  E.snipeRules[1].on = false
+  assert(({ Sx.Judge(901, 130000) })[1] ~= "rule", "switched off")
+  R.Hub.pages.economy = nil; R.Hub:Open("economy")
+  E.snipeRules = nil
+  C_Item.GetItemInfo, P.AHAvg, GetMoney = gi, avg, gm
+end)
 step("cap trims commodity buy", function()
   E.snipeMaxSpend = 50; Sx.finds, Sx.order = {}, {}; Sx.passes = Sx.passes + 1; Sx.inPass = true; Sx.OnBrowse(); flush()
   for _, f in ipairs(Sx.List()) do print("   capped", P.Name(f.itemID), "qty", f.qty, "cost", f.cost, "state", f.state) end

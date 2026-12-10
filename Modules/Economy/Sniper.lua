@@ -235,11 +235,105 @@ function S.Budget()
   return have
 end
 
--- Returns reason, profit (per unit), worth (per unit) or nil
+---------------------------------------------------------------------------
+-- Rules: broad filters instead of one item at a time, e.g. "uncommon or
+-- better gear, required level 20 to 30, up to 5g each" or "at most 70% of
+-- its market value". A rule needs a max price, a market %, or both.
+---------------------------------------------------------------------------
+S.KINDS = { { id = "gear", label = "Gear" }, { id = "armor", label = "Armor" }, { id = "weapon", label = "Weapons" } }
+S.QUALITIES = { 2, 3, 4 }
+S.QUALITY_NAME = { [2] = "Uncommon", [3] = "Rare", [4] = "Epic" }
+local QUALITY_HEX = { [2] = "1eff00", [3] = "0070dd", [4] = "a335ee" }
+function S.QualityText(q, text)
+  local c = ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[q]
+  local hex = (c and c.hex) or ("|cff" .. (QUALITY_HEX[q] or "ffffff"))
+  return hex .. (text or S.QUALITY_NAME[q] or "?") .. "|r"
+end
+
+-- quality, required level, item level and class: never change, so cached.
+-- Not loaded yet: asked for, and tried again next pass.
+local factsCache = {}
+function S.ItemFacts(id)
+  local c = factsCache[id]
+  if c then return c end
+  local name, _, q, ilvl, req, _, _, _, _, _, _, classID = ((C_Item and C_Item.GetItemInfo) or GetItemInfo)(id)
+  if not name or IsSecret(q) or IsSecret(req) then
+    if C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, id) end
+    return nil
+  end
+  c = { q = q or 0, req = req or 0, ilvl = ilvl or 0, class = classID }
+  factsCache[id] = c
+  return c
+end
+
+local function KindOK(kind, class)
+  if kind == "armor" then return class == 4 end
+  if kind == "weapon" then return class == 2 end
+  return class == 2 or class == 4
+end
+
+local mvCache = {}
+local function MarketOf(id)
+  local c = mvCache[id]
+  if c and GetTime() - c.t < 120 then return c.v end
+  local v = P.AHAvg(id) or false
+  mvCache[id] = { v = v, t = GetTime() }
+  return v
+end
+
+function S.RuleLabel(r)
+  local kind = "gear"
+  for _, k in ipairs(S.KINDS) do if k.id == r.kind then kind = k.label:lower() end end
+  local parts = { S.QualityText(r.q or 2, (S.QUALITY_NAME[r.q or 2] or "?") .. "+") .. " " .. kind .. ", level " .. (r.lo or 1) .. "\226\128\147" .. (r.hi or 60) }
+  if r.max and r.max > 0 then table.insert(parts, "up to " .. R.T.Money(r.max)) end
+  if r.pct and r.pct > 0 then table.insert(parts, "\226\137\164" .. r.pct .. "% of market") end
+  return table.concat(parts, ", ")
+end
+
+-- The first rule this item and price fit: rule, worth (each), most to pay (each)
+function S.RuleFor(itemID, price)
+  local rules = db().snipeRules
+  if not rules or #rules == 0 then return nil end
+  local facts
+  for _, r in ipairs(rules) do
+    if r.on ~= false then
+      facts = facts or S.ItemFacts(itemID)
+      if not facts then return nil end
+      if facts.q >= (r.q or 2) and facts.req >= (r.lo or 1) and facts.req <= (r.hi or 60) and KindOK(r.kind, facts.class) then
+        local limit, worth = math.huge, nil
+        if r.max and r.max > 0 then limit, worth = r.max, r.max end
+        if r.pct and r.pct > 0 then
+          local mv = MarketOf(itemID)
+          if mv then limit, worth = math.min(limit, math.floor(mv * r.pct / 100)), mv
+          elseif not (r.max and r.max > 0) then limit = 0 end -- no market value and no max: can't judge it
+        end
+        if worth and price <= limit then return r, worth, limit end
+      end
+    end
+  end
+end
+
+function S.AddRule(r)
+  local d = db()
+  d.snipeRules = d.snipeRules or {}
+  r.on = true
+  table.insert(d.snipeRules, r)
+  R:Fire("SNIPER_CHANGED")
+end
+
+function S.RemoveRule(i)
+  local rules = db().snipeRules
+  if rules and rules[i] then table.remove(rules, i) end
+  R:Fire("SNIPER_CHANGED")
+end
+
+-- Returns reason, profit (per unit), worth (per unit), rule, limit (per unit) or nil
 function S.Judge(itemID, price)
   if price > S.Budget() then return nil end -- can't afford even one
   local max = S.ListMax(itemID)
   if max and price <= max then return "list", max - price, max end
+  local rule, rworth, rlimit = S.RuleFor(itemID, price)
+  if rule then return "rule", rworth - price, rworth, rule, rlimit end
   local cut = P.Cut()
   -- profit must also be at least this share of what you pay (10s on 10g is 1%: not worth it)
   local minPct = (db().snipeMinPct or 0) / 100
@@ -265,7 +359,7 @@ function S.Check(list)
     local price = r.minPrice
     if k and k.itemID and type(price) == "number" and price > 0 and not IsSecret(price)
        and not (k.battlePetSpeciesID and k.battlePetSpeciesID > 0) then
-      local reason, profit, worth = S.Judge(k.itemID, price)
+      local reason, profit, worth, rule, limit = S.Judge(k.itemID, price)
       local key = KeyOf(k)
       local f = S.finds[key]
       if f and (f.state == "quoting" or f.state == "quoted" or f.state == "buying" or f.state == "bought") then
@@ -279,6 +373,7 @@ function S.Check(list)
           f = f or { key = key }
           f.itemKey, f.commodity = k, nil
           f.itemID, f.price, f.reason, f.profit, f.worth = k.itemID, price, reason, profit, worth
+          f.rule, f.limit = rule, limit
           f.total, f.at = r.totalQuantity, now
           f.seenPass = S.passes
           f.state, f.quote, f.auctionID, f.qty, f.lookTries = "new", nil, nil, nil, nil
@@ -359,6 +454,7 @@ end
 -- than the find was worth.
 local function Limit(f)
   if f.reason == "list" then return f.worth end
+  if f.reason == "rule" then return f.limit or f.price end
   local min = f.reason == "vendor" and (db().snipeVendorMin or 10) or (db().snipeDEMin or 100)
   local pct = (db().snipeMinPct or 0) / 100
   return math.min(f.worth - min, f.worth / (1 + pct))
@@ -581,7 +677,8 @@ function S.Tag(f)
   local old = t[f.itemID]
   local n = (f.qty or 1) + ((old and old.reason == f.reason and old.n) or 0)
   local each = f.cost and f.qty and f.qty > 0 and (f.cost / f.qty) or f.buyout or f.price
-  t[f.itemID] = { reason = f.reason, n = n, each = math.floor((each or 0) + 0.5), worth = f.worth, at = time() }
+  t[f.itemID] = { reason = f.reason, n = n, each = math.floor((each or 0) + 0.5), worth = f.worth, at = time(),
+                  rule = f.rule and S.RuleLabel(f.rule) or nil }
 end
 
 function S.TagFor(itemID)
