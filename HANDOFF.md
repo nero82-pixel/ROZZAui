@@ -2,7 +2,7 @@
 
 ROZZAui is Myles's all-in-one, modular addon for **World of Warcraft: Forever** (WoW's Forever realms, run on the modern "Mainline" client: interface 16001/16000). It replaces most of his other addons with one simple, good-looking, non-intrusive UI that grows a module at a time. This file is everything a new session needs to carry on.
 
-Version at handoff: **0.11.0** (0.10.25 is on GitHub; 0.10.26–0.11.0 local only) (`## Version:` in `ROZZAui.toc`).
+Version at handoff: **0.11.1** (0.10.25 is on GitHub; 0.10.26–0.11.1 local only) (`## Version:` in `ROZZAui.toc`).
 
 ---
 
@@ -224,6 +224,13 @@ The mock is not the game. Anything secure (clicks, macros, buying, marking) has 
 - Shares Buffs' spell helpers: `R.modules.buffs.Known` and new `M.SpellInfo` (the global GetSpellInfo doesn't exist on Mainline; the tests caught the moved code calling it).
 - Wand right-click: secure button `ROZZAuiWandShoot` (macro `/target [@mouseover,harm,nodead]` + `/cast [@target,harm,nodead] !Shoot`, AnyDown + useOnKeyDown) and a `SecureHandlerStateTemplate` header with state driver `[@mouseover,harm,nodead] on; off` whose `_onstate-wand` does `SetBindingClick(true, "BUTTON2", ...)` / `ClearBindings()`. Works in combat; set up only out of combat when `wandClick`, Shoot (5019) known and a wand is equipped. Unverified in game: whether BUTTON2 overrides take the world click on Forever, and right-drag camera over an enemy won't turn.
 - "Class extras" Planned card removed. README and module tables updated.
+
+**0.11.1** (local): **sniper rules** (Myles: "rather than just adding a single item... all items uncommon and higher within a level range").
+- `db().snipeRules` = list of `{ q (2/3/4 min quality), kind ("gear"/"armor"/"weapon"), lo, hi (required level), max (copper each, 0 = none), pct (0 or 50–100: at most this % of market value), on }`. A rule needs max, pct or both.
+- `S.RuleFor(itemID, price)` → rule, worth, limit (first matching rule). `S.ItemFacts(id)` caches quality/required level/ilvl/class from `C_Item.GetItemInfo` (requests the load and skips the item this pass if not loaded). Market value via `P.AHAvg`, cached 2 min. With pct but no market value: skipped unless max is set.
+- `S.Judge`: snipe list first, then rules (reason "rule", `f.rule`, `f.limit`), then vendor, then disenchant. `Limit(f)` for rules = `f.limit`. Gear only, so never commodities.
+- Sniper tab: "Rules" section above the snipe list: Quality / Gear-Armor-Weapons buttons (click to cycle), level from–to, Max each, "≤ N% market" button, Add; rows with on/off toggle and ×. Finds show tag "Rule", the item's level, market value if the rule uses it, "under market"/"under your max". Bought items' tooltip: "bought by a rule" + the rule.
+- Unverified in game: how many finds broad rules throw up (the panel keeps 12), and whether item info loads fast enough during a full AH browse (unloaded items are caught on later passes).
 
 Still open, check in game:
 11. **Buffs mouse wheel**: fixed in 0.10.26 (own key-down button `ROZZAuiBuffWheel`); confirm in game.
