@@ -2,7 +2,7 @@
 
 ROZZAui is Myles's all-in-one, modular addon for **World of Warcraft: Forever** (WoW's Forever realms, run on the modern "Mainline" client: interface 16001/16000). It replaces most of his other addons with one simple, good-looking, non-intrusive UI that grows a module at a time. This file is everything a new session needs to carry on.
 
-Version at handoff: **0.11.1** (0.10.25 is on GitHub; 0.10.26–0.11.1 local only) (`## Version:` in `ROZZAui.toc`).
+Version at handoff: **0.11.2** (0.10.25 is on GitHub; 0.10.26–0.11.2 local only) (`## Version:` in `ROZZAui.toc`).
 
 ---
 
@@ -231,6 +231,11 @@ The mock is not the game. Anything secure (clicks, macros, buying, marking) has 
 - `S.Judge`: snipe list first, then rules (reason "rule", `f.rule`, `f.limit`), then vendor, then disenchant. `Limit(f)` for rules = `f.limit`. Gear only, so never commodities.
 - Sniper tab: "Rules" section above the snipe list: Quality / Gear-Armor-Weapons buttons (click to cycle), level from–to, Max each, "≤ N% market" button, Add; rows with on/off toggle and ×. Finds show tag "Rule", the item's level, market value if the rule uses it, "under market"/"under your max". Bought items' tooltip: "bought by a rule" + the rule.
 - Unverified in game: how many finds broad rules throw up (the panel keeps 12), and whether item info loads fast enough during a full AH browse (unloaded items are caught on later passes).
+
+**0.11.2** (local): sniper panel rework (Myles: only a few items visible, no scrolling, snipe-list items not always showing when disenchant finds had more profit).
+- Panel is anchored to the auction house's top and bottom (same height), 560 wide, rows 58 px (was 7 fixed rows of 76 px, ~600 px tall). Rows are made as needed for the height; mouse wheel scrolls (2 at a time), thin scrollbar.
+- Two sections with headers: "Your snipe list and rules", then "Vendor and disenchant profit". Per-find drawing moved to `E.FillRow(r, find)`; `MakeRow`, `Fits` in SniperUI.lua.
+- `S.MAX_FINDS = 30` (was 12) and the cap only drops vendor/disenchant finds: snipe-list and rule finds are never pushed out.
 
 Still open, check in game:
 11. **Buffs mouse wheel**: fixed in 0.10.26 (own key-down button `ROZZAuiBuffWheel`); confirm in game.

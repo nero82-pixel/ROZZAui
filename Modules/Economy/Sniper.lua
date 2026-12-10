@@ -99,6 +99,7 @@ end
 ---------------------------------------------------------------------------
 -- Watching loop
 ---------------------------------------------------------------------------
+S.MAX_FINDS = 30 -- vendor/disenchant finds kept (your snipe list and rules don't count down)
 S.finds = {}   -- key -> find
 S.order = {}   -- keys, newest first
 S.passes, S.items = 0, 0
@@ -389,13 +390,14 @@ function S.Check(list)
       end
     end
   end
-  -- keep the list short: oldest finds go, but never one you're in the middle of buying
+  -- keep the list manageable: the oldest vendor/disenchant finds go first.
+  -- Never one you're buying, and never your snipe list or rules.
   local BUSY = { quoting = true, quoted = true, buying = true }
   local i = #S.order
-  while #S.order > 12 and i >= 1 do
+  while #S.order > S.MAX_FINDS and i >= 1 do
     local key = S.order[i]
     local f = S.finds[key]
-    if not (f and (BUSY[f.state] or f == S.pending)) then
+    if not (f and (BUSY[f.state] or f == S.pending or f.reason == "list" or f.reason == "rule")) then
       S.finds[key] = nil
       table.remove(S.order, i)
     end

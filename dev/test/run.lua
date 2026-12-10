@@ -1857,15 +1857,37 @@ step("farm: unequipped gear and disenchants aren't loot", function()
   assert(R.char.farm.items[10] == 2, "real loot not counted; running " .. tostring(F:Running()) .. " atBank " .. tostring(R.Bags.atBank) .. " open " .. table.concat(open, ","))
   F:Stop()
 end)
-step("sniper keeps a find you're buying past the 12 cap", function()
+step("sniper keeps a find you're buying past the cap", function()
+  local S2 = R.Sniper
+  local CAP = S2.MAX_FINDS
+  S2.finds, S2.order = {}, {}
+  for i = 1, CAP do local k = "k" .. i; S2.finds[k] = { key = k, itemID = 1000 + i, state = "ready", reason = "de", price = 10, cost = 10, qty = 1 }; table.insert(S2.order, 1, k) end
+  S2.finds.k1.state = "buying" -- the oldest
+  local k = "k" .. (CAP + 1)
+  S2.finds[k] = { key = k, itemID = 2000, state = "ready", reason = "de", price = 10, cost = 10, qty = 1 }; table.insert(S2.order, 1, k)
+  S2.Check({})
+  assert(S2.finds.k1, "dropped the one being bought"); assert(not S2.finds.k2 and #S2.order == CAP, "#order " .. #S2.order)
+  S2.finds, S2.order = {}, {}
+end)
+step("sniper never drops snipe-list finds for disenchant ones", function()
   local S2 = R.Sniper
   S2.finds, S2.order = {}, {}
-  for i = 1, 12 do local k = "k" .. i; S2.finds[k] = { key = k, itemID = 1000 + i, state = "ready", price = 10, cost = 10, qty = 1 }; table.insert(S2.order, 1, k) end
-  S2.finds.k1.state = "buying" -- the oldest
-  S2.finds.k13 = { key = "k13", itemID = 1013, state = "ready", price = 10, cost = 10, qty = 1 }; table.insert(S2.order, 1, "k13")
+  S2.finds.mine = { key = "mine", itemID = 3000, state = "ready", reason = "list", price = 10, worth = 12, profit = 2, qty = 1 }
+  table.insert(S2.order, "mine") -- the oldest
+  for i = 1, S2.MAX_FINDS + 5 do local k = "d" .. i; S2.finds[k] = { key = k, itemID = 3100 + i, state = "ready", reason = "de", price = 10, profit = 5000, qty = 1 }; table.insert(S2.order, 1, k) end
   S2.Check({})
-  assert(S2.finds.k1, "dropped the one being bought"); assert(not S2.finds.k2 and #S2.order == 12, "#order " .. #S2.order)
+  local first = S2.List()[1]
+  print("  kept mine:", S2.finds.mine ~= nil, "first in list:", first and first.reason, "finds", #S2.order)
+  assert(S2.finds.mine and first.reason == "list")
+  -- panel: section headers, more finds than fit, wheel scrolls
+  R.SniperUI.BuildPanel(); local p = R.SniperUI.panel
+  p.offset = 0; R.SniperUI.Refresh()
+  local head = p.rows[1].head:GetText()
+  p.list.__scripts.OnMouseWheel(p.list, -1)
+  print("  first row:", (head or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""), " offset after wheel:", p.offset)
+  assert(head and head:find("SNIPE LIST") and p.offset > 0)
   S2.finds, S2.order = {}, {}
+  R.SniperUI.Refresh()
 end)
 step("bag free cell avoids profession bags", function()
   local saved = C_Container.GetContainerNumFreeSlots

@@ -12,12 +12,83 @@ local TAG = { list = { "gold", "Snipe list" }, vendor = { "vendor", "Vendor" }, 
 ---------------------------------------------------------------------------
 -- Panel beside the auction house
 ---------------------------------------------------------------------------
-local ROWS, ROW_H, WIDTH = 7, 76, 620
+local ROW_H, WIDTH, TOP = 58, 560, 64
+
+-- One row: either a find (icon, name, details, profit, Buy) or a section header.
+local function MakeRow(f, i)
+  local r = W.Frame(f.list, WIDTH - 30, ROW_H - 4, "raised", "lineSoft")
+  r:EnableMouse(true)
+  r.icon = r:CreateTexture(nil, "ARTWORK"); r.icon:SetSize(32, 32); r.icon:SetPoint("LEFT", 7, 0)
+  r.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+  r.buy = W.Button(r, "Buy", "primary", function() if r.find then E.OnBuy(r.find) end end, 84)
+  r.buy:SetHeight(28); r.buy:SetPoint("RIGHT", -8, 0)
+  -- fixed-width profit column, so the details on the left never run under it
+  r.profit = W.Text(r, "", 13, "gain", "bold", "RIGHT"); r.profit:SetWidth(100)
+  r.profit:SetPoint("RIGHT", r.buy, "LEFT", -8, 7)
+  r.profitNote = W.Text(r, "", 10, "muted", "regular", "RIGHT"); r.profitNote:SetWidth(100)
+  r.profitNote:SetPoint("TOPRIGHT", r.profit, "BOTTOMRIGHT", 0, -2)
+  r.name = W.Text(r, "", 12, "text", "bold"); r.name:SetPoint("TOPLEFT", 46, -7)
+  r.name:SetPoint("RIGHT", r.profit, "LEFT", -8, 0); r.name:SetWordWrap(false)
+  r.info = W.Text(r, "", 11, "muted"); r.info:SetPoint("TOPLEFT", r.name, "BOTTOMLEFT", 0, -3)
+  r.info:SetPoint("RIGHT", r.profit, "LEFT", -8, 0); r.info:SetWordWrap(true)
+  r.info:SetJustifyV("TOP")
+  if r.info.SetMaxLines then r.info:SetMaxLines(2) end
+  r.head = W.Text(r, "", 11, "muted", "bold"); r.head:SetPoint("BOTTOMLEFT", 4, 6)
+  r:SetScript("OnEnter", function(self)
+    if not self.find then return end
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    GameTooltip:SetItemByID(self.find.itemID)
+    local o = self.find.outlook
+    if o and o.mats then
+      GameTooltip:AddLine(" ")
+      GameTooltip:AddDoubleLine("|cffB794FFDisenchant now|r" .. (o.unverified and " |cffFFB066(unverified)|r" or ""),
+        "~" .. T.Money(math.floor(o.worth)) .. T.Hex("muted", " after cut"))
+      for _, m in ipairs(o.mats) do
+        local qty = m.min == m.max and tostring(m.min) or (m.min .. "\226\128\147" .. m.max)
+        local right = m.price and T.Money(math.floor(m.price + 0.5)) or T.Hex("dim", "no price")
+        if m.price and m.base and math.abs(m.price - m.base) >= 1 then
+          local down = m.price < m.base
+          right = right .. T.Hex(down and "loss" or "gain", down and " \226\134\147" or " \226\134\145")
+            .. T.Hex("dim", (m.avg7 and "  7-day " or "  was ")) .. T.Money(math.floor(m.base + 0.5))
+        end
+        GameTooltip:AddDoubleLine(P.Name(m.id) .. T.Hex("muted", "  " .. qty .. " \195\151 " .. m.chance .. "%"), right, 0.85, 0.85, 0.85, 1, 1, 1)
+      end
+      if o.drop then
+        local pct = math.floor(math.abs(o.drop) * 100 + 0.5)
+        local line = (o.drop > 0 and ("Mats " .. pct .. "% lower") or (o.drop < 0 and ("Mats " .. pct .. "% higher") or "Mats steady"))
+          .. " than " .. (o.trendFrom == "7-day average" and "their 7-day average" or "when you added it")
+        GameTooltip:AddLine(" ")
+        GameTooltip:AddLine(o.falling and T.Hex("warn", line) or T.Hex("muted", line))
+        if o.falling and o.worst then
+          GameTooltip:AddLine(T.Hex("dim", "Biggest fall: " .. P.Name(o.worst.id) .. ", " .. math.floor(o.worst.drop * 100 + 0.5) .. "%"))
+        end
+      end
+      if o.since and not (o.trendFrom == "7-day average") then GameTooltip:AddLine(T.Hex("dim", "\"was\" = when you set Disenchant, " .. (R.GoldLedger and R.GoldLedger.Ago(o.since) or ""))) end
+    end
+    GameTooltip:AddLine(" ")
+    GameTooltip:AddLine("Right-click to dismiss", 0.6, 0.6, 0.6)
+    GameTooltip:Show()
+  end)
+  r:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  r:SetScript("OnMouseUp", function(self, button) if button == "RightButton" and self.find then S.Cancel(self.find) end end)
+  r:Hide()
+  f.rows[i] = r
+  return r
+end
+
+-- How many rows fit the panel's height
+local function Fits(f)
+  local h = f.list:GetHeight()
+  if not h or h <= 0 then h = 600 - TOP - 12 end
+  return math.max(3, math.floor(h / ROW_H))
+end
 
 function E.BuildPanel()
   if E.panel or not AuctionHouseFrame then return end
-  local f = W.Frame(AuctionHouseFrame, WIDTH, 70 + ROWS * ROW_H, "bg", "line")
+  local f = W.Frame(AuctionHouseFrame, WIDTH, 600, "bg", "line")
+  -- as tall as the auction house, so it never runs off the screen
   f:SetPoint("TOPLEFT", AuctionHouseFrame, "TOPRIGHT", 6, 0)
+  f:SetPoint("BOTTOMLEFT", AuctionHouseFrame, "BOTTOMRIGHT", 6, 0)
   f:SetFrameStrata("HIGH")
 
   local title = W.Text(f, "Sniper", 15, "gold", "bold"); title:SetPoint("TOPLEFT", 14, -12)
@@ -25,66 +96,18 @@ function E.BuildPanel()
   f.toggle = W.Button(f, "Start watching", "primary", function() S.SetWatching(not S.watching) end, 130)
   f.toggle:SetHeight(28); f.toggle:SetPoint("TOPRIGHT", -12, -12)
 
-  f.rows = {}
-  for i = 1, ROWS do
-    local r = W.Frame(f, WIDTH - 24, ROW_H - 6, "raised", "lineSoft")
-    r:SetPoint("TOPLEFT", 12, -60 - (i - 1) * ROW_H)
-    r:EnableMouse(true)
-    r.icon = r:CreateTexture(nil, "ARTWORK"); r.icon:SetSize(38, 38); r.icon:SetPoint("LEFT", 7, 0)
-    r.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-    r.buy = W.Button(r, "Buy", "primary", function() if r.find then E.OnBuy(r.find) end end, 92)
-    r.buy:SetHeight(30); r.buy:SetPoint("RIGHT", -8, 0)
-    -- fixed-width profit column, so the details on the left never run under it
-    r.profit = W.Text(r, "", 14, "gain", "bold", "RIGHT"); r.profit:SetWidth(110)
-    r.profit:SetPoint("RIGHT", r.buy, "LEFT", -10, 7)
-    r.profitNote = W.Text(r, "", 10, "muted", "regular", "RIGHT"); r.profitNote:SetWidth(110)
-    r.profitNote:SetPoint("TOPRIGHT", r.profit, "BOTTOMRIGHT", 0, -2)
-    r.name = W.Text(r, "", 13, "text", "bold"); r.name:SetPoint("TOPLEFT", 54, -9)
-    r.name:SetPoint("RIGHT", r.profit, "LEFT", -10, 0); r.name:SetWordWrap(false)
-    r.info = W.Text(r, "", 11, "muted"); r.info:SetPoint("TOPLEFT", r.name, "BOTTOMLEFT", 0, -4)
-    r.info:SetPoint("RIGHT", r.profit, "LEFT", -10, 0); r.info:SetWordWrap(true)
-    r.info:SetJustifyV("TOP")
-    if r.info.SetMaxLines then r.info:SetMaxLines(3) end
-    r:SetScript("OnEnter", function(self)
-      if not self.find then return end
-      GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-      GameTooltip:SetItemByID(self.find.itemID)
-      local o = self.find.outlook
-      if o and o.mats then
-        GameTooltip:AddLine(" ")
-        GameTooltip:AddDoubleLine("|cffB794FFDisenchant now|r" .. (o.unverified and " |cffFFB066(unverified)|r" or ""),
-          "~" .. T.Money(math.floor(o.worth)) .. T.Hex("muted", " after cut"))
-        for _, m in ipairs(o.mats) do
-          local qty = m.min == m.max and tostring(m.min) or (m.min .. "\226\128\147" .. m.max)
-          local right = m.price and T.Money(math.floor(m.price + 0.5)) or T.Hex("dim", "no price")
-          if m.price and m.base and math.abs(m.price - m.base) >= 1 then
-            local down = m.price < m.base
-            right = right .. T.Hex(down and "loss" or "gain", down and " \226\134\147" or " \226\134\145")
-              .. T.Hex("dim", (m.avg7 and "  7-day " or "  was ")) .. T.Money(math.floor(m.base + 0.5))
-          end
-          GameTooltip:AddDoubleLine(P.Name(m.id) .. T.Hex("muted", "  " .. qty .. " \195\151 " .. m.chance .. "%"), right, 0.85, 0.85, 0.85, 1, 1, 1)
-        end
-        if o.drop then
-          local pct = math.floor(math.abs(o.drop) * 100 + 0.5)
-          local line = (o.drop > 0 and ("Mats " .. pct .. "% lower") or (o.drop < 0 and ("Mats " .. pct .. "% higher") or "Mats steady"))
-            .. " than " .. (o.trendFrom == "7-day average" and "their 7-day average" or "when you added it")
-          GameTooltip:AddLine(" ")
-          GameTooltip:AddLine(o.falling and T.Hex("warn", line) or T.Hex("muted", line))
-          if o.falling and o.worst then
-            GameTooltip:AddLine(T.Hex("dim", "Biggest fall: " .. P.Name(o.worst.id) .. ", " .. math.floor(o.worst.drop * 100 + 0.5) .. "%"))
-          end
-        end
-        if o.since and not (o.trendFrom == "7-day average") then GameTooltip:AddLine(T.Hex("dim", "\"was\" = when you set Disenchant, " .. (R.GoldLedger and R.GoldLedger.Ago(o.since) or ""))) end
-      end
-      GameTooltip:AddLine(" ")
-      GameTooltip:AddLine("Right-click to dismiss", 0.6, 0.6, 0.6)
-      GameTooltip:Show()
-    end)
-    r:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    r:SetScript("OnMouseUp", function(self, button) if button == "RightButton" and self.find then S.Cancel(self.find) end end)
-    r:Hide()
-    f.rows[i] = r
-  end
+  -- the list: scrolls with the mouse wheel; a thin bar shows where you are
+  f.list = CreateFrame("Frame", nil, f)
+  f.list:SetPoint("TOPLEFT", 12, -TOP); f.list:SetPoint("BOTTOMRIGHT", -12, 10)
+  f.list:EnableMouseWheel(true)
+  f.list:SetScript("OnMouseWheel", function(_, d)
+    f.offset = math.max(0, (f.offset or 0) - d * 2)
+    E.Refresh()
+  end)
+  f.list:SetScript("OnSizeChanged", function() E.Refresh() end)
+  f.thumb = f.list:CreateTexture(nil, "OVERLAY"); f.thumb:SetWidth(3)
+  T.SetColor(f.thumb, "line")
+  f.rows, f.offset = {}, 0
   f.empty = W.Text(f, "", 12, "muted", "regular", "CENTER"); f.empty:SetPoint("TOP", 0, -110); f.empty:SetWidth(WIDTH - 60); f.empty:SetWordWrap(true)
   E.panel = f
   f:SetShown(db().snipePanel ~= false)
@@ -93,6 +116,82 @@ end
 function E.OnBuy(find)
   if find.state == "ready" then S.Buy(find)
   elseif find.state == "quoted" then S.Confirm(find) end
+end
+
+-- Fill one find row
+function E.FillRow(r, find)
+  r.find = find
+  r.icon:SetTexture(P.Icon(find.itemID))
+  r.name:SetText(P.Name(find.itemID))
+  local tag = TAG[find.reason] or TAG.list
+  local n = find.qty or 1
+  local each = find.cost and n > 0 and (find.cost / n) or find.price
+  local priceText = n > 1 and (n .. " \195\151 " .. T.Money(math.floor(each + 0.5)) .. " = " .. T.Money(find.cost or each * n))
+    or T.Money(find.buyout or find.price)
+  if find.state == "quoted" and find.quote then priceText = T.Hex("text", "Total ") .. T.Money(find.quote) end
+  local o = find.reason == "list" and S.Outlook(find.itemID) or nil
+  find.outlook = o
+  local count = (find.avail and find.avail > 1) and find.avail or n -- how many at this price
+  local eachNow = math.floor(each + 0.5)
+  local tagText = T.Hex(tag[1], tag[2])
+  -- two short lines: what/price/how many, then how far under your max (and the total).
+  -- Disenchant value and each mat's price are in the hover tooltip.
+  local sep = T.Hex("muted", "  \194\183  ")
+  local first = { tagText .. "  " .. priceText }
+  if find.avail and find.avail > 1 then table.insert(first, T.Hex("muted", find.avail .. " at this price")) end
+  local extras = {}
+  if find.reason == "list" then
+    local why = S.Why(find.itemID)
+    if why ~= "want" then first[1] = tagText .. T.Hex("muted", ": ") .. T.Hex(tag[1], S.WHY_LABEL[why]) .. "  " .. priceText end
+    local under = (find.worth or 0) - eachNow
+    table.insert(extras, under > 0 and (T.Money(under) .. T.Hex("muted", " under your max")) or T.Hex("muted", "at your max"))
+  end
+  if find.reason == "rule" and find.rule then
+    local r = find.rule
+    local lvl = S.ItemFacts(find.itemID)
+    table.insert(extras, T.Hex("muted", "level " .. (lvl and lvl.req or "?")))
+    if r.pct and r.pct > 0 and find.worth then
+      table.insert(extras, T.Hex("muted", "market ~") .. T.Money(math.floor(find.worth)))
+    end
+  end
+  if find.reason == "vendor" and find.worth then table.insert(extras, T.Hex("muted", "vendor pays ") .. T.Money(find.worth)) end
+  if find.reason == "de" and find.worth then table.insert(extras, T.Hex("muted", "disenchant ~") .. T.Money(math.floor(find.worth))) end
+  if o and count > 1 then
+    local all = (o.worth - eachNow) * count
+    table.insert(extras, T.Hex("muted", "all " .. count .. ": ") .. (all >= 0 and ("+" .. T.Money(math.floor(all), "gain")) or (T.Hex("loss", "\226\136\146") .. T.Money(-all, "loss"))))
+  end
+  r.info:SetText(table.concat(first, sep) .. (#extras > 0 and ("\n" .. table.concat(extras, sep)) or ""))
+  -- warning tint: the disenchant mats are falling
+  local edge = (o and o.falling) and T.c.warn or T.c.lineSoft
+  r:SetBackdropBorderColor(edge[1], edge[2], edge[3], 1)
+  if o then
+    local per = o.worth - eachNow
+    r.profit:SetText(per >= 0.5 and ("+" .. T.Money(math.floor(per))) or (T.Hex("loss", "\226\136\146") .. T.Money(-per, "loss")))
+    local what = o.what == "DE" and "DE" or o.what
+    if o.falling then r.profitNote:SetText(T.Hex("warn", "mats falling \226\134\147" .. math.floor(o.drop * 100 + 0.5) .. "%"))
+    else r.profitNote:SetText(what .. " profit each") end
+  elseif find.reason == "rule" then
+    -- how far under the market value, or under the rule's max
+    local under = (find.worth or 0) - eachNow
+    local market = find.rule and find.rule.pct and find.rule.pct > 0
+    r.profit:SetText(under > 0 and T.Money(math.floor(under)) or "")
+    r.profitNote:SetText(under > 0 and (market and "under market" or "under your max") or "at your max")
+  elseif find.reason == "list" then
+    -- how far under your price (each)
+    local under = (find.worth or 0) - eachNow
+    r.profit:SetText(under > 0 and T.Money(under) or "")
+    r.profitNote:SetText(under > 0 and (n > 1 and "under, each" or "under your max") or "at your max")
+  else
+    local total = (find.profit or 0) * n
+    r.profit:SetText(total > 0 and ("+" .. T.Money(math.floor(total))) or "")
+    r.profitNote:SetText(total > 0 and "profit" or "")
+  end
+  local st = find.state
+  if st == "ready" then r.buy:SetLabel("Buy"); r.buy:Enable()
+  elseif st == "quoted" then r.buy:SetLabel("Confirm"); r.buy:Enable()
+  elseif st == "looking" or st == "new" then r.buy:SetLabel("Checking"); r.buy:Disable()
+  elseif st == "quoting" or st == "buying" then r.buy:SetLabel("Buying"); r.buy:Disable()
+  elseif st == "bought" then r.buy:SetLabel("Bought"); r.buy:Disable() end
 end
 
 function E.Refresh()
@@ -109,87 +208,59 @@ function E.Refresh()
   else
     f.state:SetText(T.Hex("dim", "Stopped"))
   end
-  local list = S.List()
-  for i, r in ipairs(f.rows) do
-    local find = list[i]
-    r.find = find
-    if find then
-      r.icon:SetTexture(P.Icon(find.itemID))
-      r.name:SetText(P.Name(find.itemID))
-      local tag = TAG[find.reason] or TAG.list
-      local n = find.qty or 1
-      local each = find.cost and n > 0 and (find.cost / n) or find.price
-      local priceText = n > 1 and (n .. " \195\151 " .. T.Money(math.floor(each + 0.5)) .. " = " .. T.Money(find.cost or each * n))
-        or T.Money(find.buyout or find.price)
-      if find.state == "quoted" and find.quote then priceText = T.Hex("text", "Total ") .. T.Money(find.quote) end
-      local o = find.reason == "list" and S.Outlook(find.itemID) or nil
-      find.outlook = o
-      local count = (find.avail and find.avail > 1) and find.avail or n -- how many at this price
-      local eachNow = math.floor(each + 0.5)
-      local tagText = T.Hex(tag[1], tag[2])
-      -- two short lines: what/price/how many, then how far under your max (and the total).
-      -- Disenchant value and each mat's price are in the hover tooltip.
-      local sep = T.Hex("muted", "  \194\183  ")
-      local first = { tagText .. "  " .. priceText }
-      if find.avail and find.avail > 1 then table.insert(first, T.Hex("muted", find.avail .. " at this price")) end
-      local extras = {}
-      if find.reason == "list" then
-        local why = S.Why(find.itemID)
-        if why ~= "want" then first[1] = tagText .. T.Hex("muted", ": ") .. T.Hex(tag[1], S.WHY_LABEL[why]) .. "  " .. priceText end
-        local under = (find.worth or 0) - eachNow
-        table.insert(extras, under > 0 and (T.Money(under) .. T.Hex("muted", " under your max")) or T.Hex("muted", "at your max"))
-      end
-      if find.reason == "rule" and find.rule then
-        local r = find.rule
-        local lvl = S.ItemFacts(find.itemID)
-        table.insert(extras, T.Hex("muted", "level " .. (lvl and lvl.req or "?")))
-        if r.pct and r.pct > 0 and find.worth then
-          table.insert(extras, T.Hex("muted", "market ~") .. T.Money(math.floor(find.worth)))
-        end
-      end
-      if find.reason == "vendor" and find.worth then table.insert(extras, T.Hex("muted", "vendor pays ") .. T.Money(find.worth)) end
-      if find.reason == "de" and find.worth then table.insert(extras, T.Hex("muted", "disenchant ~") .. T.Money(math.floor(find.worth))) end
-      if o and count > 1 then
-        local all = (o.worth - eachNow) * count
-        table.insert(extras, T.Hex("muted", "all " .. count .. ": ") .. (all >= 0 and ("+" .. T.Money(math.floor(all), "gain")) or (T.Hex("loss", "\226\136\146") .. T.Money(-all, "loss"))))
-      end
-      r.info:SetText(table.concat(first, sep) .. (#extras > 0 and ("\n" .. table.concat(extras, sep)) or ""))
-      -- warning tint: the disenchant mats are falling
-      local edge = (o and o.falling) and T.c.warn or T.c.lineSoft
-      r:SetBackdropBorderColor(edge[1], edge[2], edge[3], 1)
-      if o then
-        local per = o.worth - eachNow
-        r.profit:SetText(per >= 0.5 and ("+" .. T.Money(math.floor(per))) or (T.Hex("loss", "\226\136\146") .. T.Money(-per, "loss")))
-        local what = o.what == "DE" and "DE" or o.what
-        if o.falling then r.profitNote:SetText(T.Hex("warn", "mats falling \226\134\147" .. math.floor(o.drop * 100 + 0.5) .. "%"))
-        else r.profitNote:SetText(what .. " profit each") end
-      elseif find.reason == "rule" then
-        -- how far under the market value, or under the rule's max
-        local under = (find.worth or 0) - eachNow
-        local market = find.rule and find.rule.pct and find.rule.pct > 0
-        r.profit:SetText(under > 0 and T.Money(math.floor(under)) or "")
-        r.profitNote:SetText(under > 0 and (market and "under market" or "under your max") or "at your max")
-      elseif find.reason == "list" then
-        -- how far under your price (each)
-        local under = (find.worth or 0) - eachNow
-        r.profit:SetText(under > 0 and T.Money(under) or "")
-        r.profitNote:SetText(under > 0 and (n > 1 and "under, each" or "under your max") or "at your max")
+  -- your snipe list and rules first, in their own section, then the profit finds
+  local mine, other = {}, {}
+  for _, find in ipairs(S.List()) do
+    if find.reason == "list" or find.reason == "rule" then mine[#mine + 1] = find else other[#other + 1] = find end
+  end
+  local entries = {}
+  if #mine > 0 then
+    entries[#entries + 1] = { head = "YOUR SNIPE LIST AND RULES  " .. T.Hex("dim", "(" .. #mine .. ")") }
+    for _, x in ipairs(mine) do entries[#entries + 1] = x end
+  end
+  if #other > 0 then
+    entries[#entries + 1] = { head = "VENDOR AND DISENCHANT PROFIT  " .. T.Hex("dim", "(" .. #other .. ")") }
+    for _, x in ipairs(other) do entries[#entries + 1] = x end
+  end
+  local n = Fits(f)
+  local maxOff = math.max(0, #entries - n)
+  if (f.offset or 0) > maxOff then f.offset = maxOff end
+  for i = 1, math.max(n, #f.rows) do
+    local r = f.rows[i] or (i <= n and MakeRow(f, i))
+    if r then
+      local e = i <= n and entries[i + f.offset] or nil
+      r:ClearAllPoints()
+      r:SetPoint("TOPLEFT", 0, -(i - 1) * ROW_H); r:SetPoint("TOPRIGHT", -8, -(i - 1) * ROW_H)
+      if e and e.head then
+        r.find = nil
+        r:SetBackdropColor(0, 0, 0, 0); r:SetBackdropBorderColor(0, 0, 0, 0)
+        r.head:SetText(e.head); r.head:Show()
+        r.icon:Hide(); r.buy:Hide(); r.profit:Hide(); r.profitNote:Hide(); r.name:Hide(); r.info:Hide()
+        r:Show()
+      elseif e then
+        local bg = T.c.raised
+        r:SetBackdropColor(bg[1], bg[2], bg[3], 1)
+        r.head:Hide()
+        r.icon:Show(); r.buy:Show(); r.profit:Show(); r.profitNote:Show(); r.name:Show(); r.info:Show()
+        E.FillRow(r, e)
+        r:Show()
       else
-        local total = (find.profit or 0) * n
-        r.profit:SetText(total > 0 and ("+" .. T.Money(math.floor(total))) or "")
-        r.profitNote:SetText(total > 0 and "profit" or "")
+        r.find = nil
+        r:Hide()
       end
-      local st = find.state
-      if st == "ready" then r.buy:SetLabel("Buy"); r.buy:Enable()
-      elseif st == "quoted" then r.buy:SetLabel("Confirm"); r.buy:Enable()
-      elseif st == "looking" or st == "new" then r.buy:SetLabel("Checking"); r.buy:Disable()
-      elseif st == "quoting" or st == "buying" then r.buy:SetLabel("Buying"); r.buy:Disable()
-      elseif st == "bought" then r.buy:SetLabel("Bought"); r.buy:Disable() end
-      r:Show()
-    else
-      r:Hide()
     end
   end
+  -- scrollbar
+  if #entries > n then
+    local h = f.list:GetHeight() or (n * ROW_H)
+    local th = math.max(20, h * n / #entries)
+    f.thumb:SetHeight(th); f.thumb:ClearAllPoints()
+    f.thumb:SetPoint("TOPRIGHT", 0, -((h - th) * (f.offset / maxOff)))
+    f.thumb:Show()
+  else
+    f.thumb:Hide()
+  end
+  local list = entries
   if #list == 0 then
     f.empty:SetText(S.watching and "Nothing yet. Finds show up here with a Buy button." or
       "Start watching to check the auction house every few seconds for your snipe list, your rules, vendor profit and disenchant profit.")
