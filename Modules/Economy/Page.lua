@@ -524,7 +524,7 @@ local function BuildOptions(host)
   st:SetWidth(130); st:SetPoint("RIGHT", -12, 0)
   y = y - 60
 
-  opt("Neutral auction house (15% cut)", "Off: your faction's AH, 5% cut. On: neutral AH, 15% cut.",
+  opt("Neutral auction house (15% cut)", "Off: 5%. On: 15%. With Goldwright, its measured cut is used instead.",
     function() return db().ahCut == 15 end, function(v) db().ahCut = v and 15 or 5 end)
   opt("Disenchant estimates", "Craft-and-disenchant profit in crafting, and (with Goldwright) possible mats and value on gear tooltips.",
     function() return db().disenchant end, function(v) db().disenchant = v end)

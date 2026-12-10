@@ -238,7 +238,16 @@ function P.ScanAgeText(short)
   return (m < 1) and (word .. " just now") or (word .. " " .. s .. " ago")
 end
 
+-- The auction house cut. With Goldwright as the price source, its cut for the
+-- house you're at (measured from your sale mails when it has them); otherwise
+-- the setting (5%, or 15% for the neutral auction house).
 function P.Cut()
+  if P.Source() == "goldwright" then
+    local g = GW()
+    local ok, cut = pcall(function() return g.CUT and g.CUT[g.House().side] end)
+    -- cuts are whole percents; measured ones come out like 0.0499
+    if ok and type(cut) == "number" and cut >= 0 and cut < 1 then return math.floor(cut * 100 + 0.5) / 100 end
+  end
   return (db().ahCut or 5) / 100
 end
 

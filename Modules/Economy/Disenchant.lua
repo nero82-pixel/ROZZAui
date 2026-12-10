@@ -15,8 +15,11 @@ local uncommon = {
     {46,50,11176,11175,11178,75,20,20,75,1,2,1,2},
     {51,55,11176,16202,14343,75,20,22,75,2,5,1,2},
     {56,60,16204,16203,14344,75,20,22,75,1,2,1,2},
-    {61,65,16204,16203,14344,75,20,22,75,2,5,2,3},
+    {61,99,16204,16203,14344,75,20,22,75,2,5,2,3},
 }
+-- Checked against WoW Forever's own disenchant groups (Goldwright's DisenchantData,
+-- build 1.60.1.70938) in ROZZAui 0.11.3: weapons 21-30 give Astral essences like
+-- armor does (the essence column), and the top rows run to item level 99.
 
 local overrides = {}
 local lowCraft = {approximate=true,foreverCraftEstimate=true,
@@ -43,11 +46,11 @@ local excluded = {
 }
 local rare = {
     {1,25,10978}, {26,30,11084}, {31,35,11138}, {36,40,11139},
-    {41,45,11177}, {46,50,11178}, {51,55,14343}, {56,80,14344,20725},
+    {41,45,11177}, {46,50,11178}, {51,55,14343}, {56,60,14344}, {61,99,14344,20725},
 }
 local epic = {
     {40,45,11177,2,4}, {46,50,11178,2,4}, {51,55,14343,2,4},
-    {56,60,20725,1,1}, {61,88,20725,1,2},
+    {56,60,20725,1,1}, {61,99,20725,1,2},
 }
 local function find(rows, level)
     for _, row in ipairs(rows) do
@@ -72,9 +75,9 @@ function ns.Results(id, quality, level, classID)
         elseif level <= 20 then
             return {outcome(10940,weapon and 20 or 75,3,4), outcome(10939,weapon and 75 or 20,2,3), outcome(10978,5,2)}, true
         end
-        local row = find(rare, math.min(level,80))
+        local row = find(rare, level)
         if row then
-            if row[4] then return {outcome(row[3],99.5), outcome(row[4],0.5)}, true end
+            if row[4] then return {outcome(row[3],99), outcome(row[4],1)}, true end
             return {outcome(row[3],100)}, true
         end
         return nil
@@ -83,14 +86,13 @@ function ns.Results(id, quality, level, classID)
         local row = find(uncommon, level)
         if not row then return nil end
         local dust, essence = row[weapon and 8 or 6], row[weapon and 9 or 7]
-        local essenceID = weapon and level >= 21 and level <= 30 and 10939 or row[4]
-        local results = {outcome(row[3],dust,row[10],row[11]), outcome(essenceID,essence,row[12],row[13])}
+        local results = {outcome(row[3],dust,row[10],row[11]), outcome(row[4],essence,row[12],row[13])}
         if row[5] then results[#results+1] = outcome(row[5],100-dust-essence) end
         return results
     elseif quality == 3 then
         local row = find(rare, level)
         if row then
-            if row[4] then return {outcome(row[3],99.5),outcome(row[4],0.5)} end
+            if row[4] then return {outcome(row[3],99),outcome(row[4],1)} end
             return {outcome(row[3],100)}
         end
     elseif quality == 4 then
@@ -130,6 +132,13 @@ function ns.Value(itemID, ref)
   end
   local results, unverified = ns.Results(itemID, quality, level, classID)
   if not results then return nil end
+  -- Goldwright knows every item the game never lets you disenchant: with the
+  -- item loaded (it is, we just read it), "nothing" from it means that.
+  local gw = _G.Goldwright
+  if type(gw) == "table" and type(gw.DisenchantOutcome) == "function" then
+    local ok, gives = pcall(gw.DisenchantOutcome, itemID)
+    if ok and gives == nil then return nil end
+  end
   local prices, total, complete = {}, 0, true
   for i, r in ipairs(results) do
     local price = ns.MatPrice(r.itemID)

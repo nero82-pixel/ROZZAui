@@ -147,6 +147,30 @@ step("evaluate DE route", function()
   print("  mats", e.matsCost, "vendor", e.vendorGain, "ah", e.ahGain, "de", e.deEach, e.deOut, e.deGain, "best", e.best, e.bestGain)
   assert(e.best == "de")
 end)
+step("disenchant table matches Forever's groups", function()
+  local D = R.Disenchant
+  local function ids(list) local t = {} for _, o in ipairs(list) do t[#t + 1] = o.itemID .. "@" .. o.chance end return table.concat(t, " ") end
+  local w25, w28, a25 = D.Results(1, 2, 25, 2), D.Results(1, 2, 28, 2), D.Results(1, 2, 25, 4)
+  local b58, b70, g70, p95 = D.Results(1, 3, 58, 4), D.Results(1, 3, 70, 2), D.Results(1, 2, 70, 4), D.Results(1, 4, 95, 2)
+  print("  green weapon 25:", ids(w25), "| 28:", ids(w28), "| blue 58:", ids(b58), "| blue 70:", ids(b70))
+  assert(ids(w25):find("10998@75") and ids(w28):find("11082@75") and ids(a25):find("10998@15"))
+  assert(ids(b58) == "14344@100" and ids(b70) == "14344@99 20725@1" and g70 and p95)
+end)
+step("disenchant: Goldwright's never-disenchant list and measured cut", function()
+  local g = Goldwright
+  g.CUT = { A = 0.0499, H = 0.05, N = 0.15 }
+  print("  cut with Goldwright:", P.Cut())
+  assert(P.Cut() == 0.05)
+  g.house.side = "N"; assert(P.Cut() == 0.15, "neutral"); g.house.side = "A"
+  local before = R.Disenchant.Value(60)
+  g.DisenchantOutcome = function() return nil end
+  local never = R.Disenchant.Value(60)
+  g.DisenchantOutcome = function() return { {} } end
+  local after = R.Disenchant.Value(60)
+  print("  bracers DE:", before, "on never list:", never, "back:", after)
+  assert(before and not never and after == before)
+  g.DisenchantOutcome, g.CUT = nil, nil
+end)
 step("craft panel DE card", function()
   R.CraftPanel:Show(3, ProfessionsFrame)
   local cp = R.CraftPanel
