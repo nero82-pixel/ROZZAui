@@ -27,7 +27,12 @@ function V:Index()
   return idx
 end
 
-function V:Invalidate() self.index = nil end
+-- Item values are reused for this long: the tracker, the strip and the farm
+-- page all ask every second, and each value is many price lookups.
+V.CACHE_SECS = 30
+V.cache = {}
+function V:Invalidate() self.index = nil; self.cache = {} end
+R:Listen("PRICES_CHANGED", function() V.cache = {} end)
 
 -- Best craft route for one unit of itemID. Returns
 -- { vendor = perUnit|nil, ah = perUnit|nil, vendorVia = use, ahVia = use } where use = { char, prof, name, out }
@@ -60,6 +65,14 @@ end
 
 -- All values for one unit, plus the single best route
 function V:Item(itemID)
+  local c = self.cache[itemID]
+  if c and GetTime() - c.t < self.CACHE_SECS then return c.v end
+  local v = self:Work(itemID)
+  if not v.pending then self.cache[itemID] = { v = v, t = GetTime() } end
+  return v
+end
+
+function V:Work(itemID)
   local v = {}
   local sell = P.Sell(itemID)
   v.pending = sell == nil

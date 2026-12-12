@@ -1,14 +1,16 @@
 # ROZZAui: road to 1.0
 
-Version now: 0.11.5. Tick items off as they're done. Detail for each is in HANDOFF.md (numbers in brackets).
+Version now: 0.11.6. Tick items off as they're done. Detail for each is in HANDOFF.md (numbers in brackets).
 
 ## 1. Bugs to fix (code, no game needed)
 
-- [ ] Farm: valuation reruns for every item every second; cache values ~30 s (#12)
-- [ ] Sniper takes over the AH Browse list every few seconds, and reads your own search as its results (#13)
-- [ ] Sniper blames any AH error (e.g. from posting) on the pending buy (#14)
-- [ ] DPS meter bars scaled by total damage but filled by DPS, so they look nearly empty (#15)
-- [ ] Sniper sound settings left off after a crash aren't put back if Economy is turned off (#18)
+All fixed in 0.11.6 (tests pass, not yet seen in game):
+
+- [x] Farm: valuation reruns for every item every second; cache values ~30 s (#12)
+- [x] Sniper takes over the AH Browse list every few seconds, and reads your own search as its results (#13)
+- [x] Sniper blames any AH error (e.g. from posting) on the pending buy (#14)
+- [x] DPS meter bars scaled by total damage but filled by DPS, so they look nearly empty (#15)
+- [x] Sniper sound settings left off after a crash aren't put back if Economy is turned off (#18)
 
 ## 2. Check in game (Myles)
 

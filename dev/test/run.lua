@@ -949,6 +949,39 @@ step("buy timeouts", function()
   S2.Buy(g); FIRE("AUCTION_HOUSE_SHOW_ERROR", 3); print("  gear after error:", S2.finds.x2 and S2.finds.x2.state or "dropped")
   C_AuctionHouse.PlaceBid = savedBid
 end)
+step("AH errors from posting aren't a buy failing", function()
+  local S2 = R.Sniper
+  local f = { since = CLK }
+  assert(S2.ErrorIsOurs("item not found", f), "buy error")
+  assert(not S2.ErrorIsOurs("not enough items", f), "posting error")
+  S2.userActedAt = CLK + 1
+  assert(not S2.ErrorIsOurs("database error", f), "you posted after the buy")
+  f.since = CLK + 2
+  assert(S2.ErrorIsOurs("database error", f), "buy after your post")
+  S2.userActedAt = nil
+  local g = { key = "x3", itemID = 60, itemKey = { itemID = 60 }, state = "ready", auctionID = 9, buyout = 40, reason = "de", worth = 200, price = 40, commodity = false }
+  S2.finds.x3 = g; table.insert(S2.order, "x3")
+  local savedBid = C_AuctionHouse.PlaceBid; C_AuctionHouse.PlaceBid = function() end
+  S2.Buy(g); S2.OnError("not enough items")
+  print("  after a posting error: pending", S2.pending == g, "state", g.state)
+  assert(S2.pending == g and g.state == "buying")
+  S2.pending = nil; S2.Drop("x3"); C_AuctionHouse.PlaceBid = savedBid
+end)
+step("your own search mid-pass drops the pass", function()
+  local S2 = R.Sniper
+  S2.inPass = true; S2.queue = { { kind = "more", fn = function() end }, { kind = "search", fn = function() end } }
+  S2.browseOurs = true
+  C_AuctionHouse.SendBrowseQuery({ searchString = "linen" })
+  print("  inPass", S2.inPass, "queue", #S2.queue, "browseOurs", S2.browseOurs, "busy", S2.YouAreBusy())
+  assert(not S2.inPass and #S2.queue == 1 and S2.queue[1].kind == "search" and S2.browseOurs == false and S2.YouAreBusy())
+  S2.inPass = true
+  local checked = false
+  local savedCheck = S2.Check; S2.Check = function() checked = true end
+  S2.OnBrowse()
+  S2.Check = savedCheck
+  assert(not checked, "your results aren't read as a pass")
+  S2.inPass, S2.pausedUntil, S2.queue, S2.browseOurs = false, nil, {}, nil
+end)
 step("minimum return", function()
   E.snipeVendor = true; E.snipeVendorMin = 10; E.snipeMinPct = 20
   local S2 = R.Sniper
@@ -1283,6 +1316,21 @@ local t = F:Totals()
 print("  totals vendor", t.vendor, "safe", t.safe, "best", t.best, "money", t.money)
 step("tracker", function() F:UpdateTracker() end)
 print("  tracker shown", F.tracker:IsShown())
+step("farm values cached ~30 s", function()
+  local V = R.FarmValues
+  local calls, work = 0, V.Work
+  V.Work = function(self, id) calls = calls + 1; return work(self, id) end
+  V.cache = {}
+  V:Item(10); V:Item(10); F:Totals(); F:Totals()
+  local first = calls
+  local gt = GetTime; GetTime = function() return gt() + 31 end
+  V:Item(10)
+  GetTime = gt
+  R:Fire("PRICES_CHANGED"); V:Item(10)
+  print("  work calls: first", first, "after 31 s and a price change", calls)
+  assert(first == 1 and calls == first + 2, tostring(first) .. " " .. tostring(calls))
+  V.Work = work
+end)
 step("farm page", function() R.Hub:Open("farm"); R.Hub.pages.farm.bar:Select(1) end)
 step("pause", function() F:TogglePause() end)
 step("stop", function() F:Stop() end)
@@ -1668,6 +1716,21 @@ LOG = {}
 step("dps secret value", function() TH:UpdateDps() end)
 for _, l in ipairs(LOG) do print("   ", l) end
 issecretvalue = nil
+step("dps bars: per-second values against a per-second max", function()
+  local saved = DM.combatSources
+  DM.combatSources = { { name = "Me Darklotus", amountPerSecond = 400, totalAmount = 40000 }, { name = "Tankard Stone", amountPerSecond = 100, totalAmount = 10000 } }
+  DM.maxAmount, DM.maxAmountPerSecond = 40000, nil
+  local r = TH.dpsFrame.rows[1]
+  local val, hi
+  local sv, sm = r.SetValue, r.SetMinMaxValues
+  r.SetValue = function(s, v) val = v end
+  r.SetMinMaxValues = function(s, a, b) hi = b end
+  TH:UpdateDps()
+  r.SetValue, r.SetMinMaxValues = sv, sm
+  print("  top bar", val, "of", hi)
+  assert(val == 400 and hi == 400, "full bar for the top dps")
+  DM.combatSources, DM.maxAmount = saved, 12345
+end)
 step("dps test bars", function() TH:TestDps() end)
 step("threat page", function() R.Hub.pages.threat = nil; R.Hub:Open("threat") end)
 -- junk

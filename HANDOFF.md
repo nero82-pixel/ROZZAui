@@ -2,7 +2,7 @@
 
 ROZZAui is Myles's all-in-one, modular addon for **World of Warcraft: Forever** (WoW's Forever realms, run on the modern "Mainline" client: interface 16001/16000). It replaces most of his other addons with one simple, good-looking, non-intrusive UI that grows a module at a time. This file is everything a new session needs to carry on.
 
-Version at handoff: **0.11.5** (on GitHub, pushed 2026-12-12) (`## Version:` in `ROZZAui.toc`).
+Version at handoff: **0.11.6** (0.11.5 is on GitHub; 0.11.6 local only) (`## Version:` in `ROZZAui.toc`).
 
 ---
 
@@ -251,13 +251,15 @@ The mock is not the game. Anything secure (clicks, macros, buying, marking) has 
 
 **0.11.5** (local): mailcheck showed the real cause. Myles is on server 6797, his Battle.net friend's character (same world, Redridge) on 6923, and Forever gives no realm names (GetRealmName and gameAccountInfo.realmName both empty). `MailableServer` now offers a friend when there are no realm names to compare. His character friends list is empty (0); his alts are all under S6797. Unconfirmed: that mail to a 6923 character actually sends.
 
+**0.11.6** (local): the code bugs from TODO-v1.md section 1 (items 12-15, 18 below), tests pass, not seen in game:
+- 12: `FarmValues:Item` caches each item's values 30 s (`V.CACHE_SECS`), not while the vendor price is still loading; cleared on PRICES_CHANGED and RECIPES_UPDATED. The old body is `V:Work`.
+- 13: your own `SendBrowseQuery`/`SendSearchQuery` drops the pass in progress (its queued browse/more requests) and pauses 10 s (`S.YouSearched`); `S.browseOurs` marks whose browse results are on screen and `OnBrowse` ignores yours. Watching also waits while the pointer is over the AH's Browse results (`S.YouAreBusy`, `AuctionHouseFrame.BrowseResultsFrame`). It still uses the Browse list for its passes (that's the only whole-AH query).
+- 14: `S.ErrorIsOurs`: posting-only errors (`S.POST_ERRORS`) and any error after you post or cancel (hooks on PostItem/PostCommodity/CancelAuction set `S.userActedAt`) since the buy's last step aren't counted against the buy.
+- 15: DPS bars use one kind throughout: per second (`amountPerSecond`, full = `maxAmountPerSecond` or the top source's) when the game gives it, else total.
+- 18: `Core/Boot.lua` PLAYER_LOGIN calls `R.Sniper.SoundBack()` before modules start, so crash-changed sound settings come back with Economy off too.
+
 Still open, check in game:
 11. **Buffs mouse wheel**: fixed in 0.10.26 (own key-down button `ROZZAuiBuffWheel`); confirm in game.
-12. **Farm performance**: the tracker, the strip and the page tick every second and each re-runs the whole session's valuation (every item, every recipe using it, every mat, disenchant estimate, each a price lookup; with Auctioneer that's QueryImage each time). Cache per-item values for ~30 s.
-13. **Sniper overwrites the AH Browse list** every few seconds (own searches only pause it 20 s), and a search Myles makes during a pass gets read as the pass's results.
-14. **AH errors blamed on a sniper buy**: any `AUCTION_HOUSE_SHOW_ERROR` while a buy is pending counts as that buy failing (`Sniper.lua`), e.g. an error from posting.
-15. **DPS bar lengths**: `Threat.lua:343` scales bars with `maxAmount` (total) but fills them with `amountPerSecond`; bars would look nearly empty. Field names are unverified anyway (item 5).
-16. **Finder nameplate check** (`Finder.lua:236`) tests `UnitExists`/`UnitIsDead` without the secret-value guard Threat uses; could error if those are secret.
+12-15, 18: fixed in 0.11.6 (above). 16: fixed in 0.10.22.
 17. Event handler errors only show with `/rozza debug` on: have Myles turn it on while testing Buffs and the finder.
-18. Sniper sound settings left changed by a crash are only restored when the Economy module starts; with Economy off, music/effects stay off.
 28. **AH "Waiting on" is 5% below the AH window's Incoming Amounts** (1g 85s 92c vs 1g 95s 71c = exactly 95%). `Ledger.lua:111` takes the 5% cut off "Incoming Amount", assuming it's gross. **Waiting on Myles:** when the Greater Mystic Essence sale mail arrives, does the invoice say 22s 92c (cut already taken: remove the extra cut in `ReadOwned` and fix the "after the 5% cut" note) or about 21s 77c (ROZZAui is right: just make the wording clearer)?

@@ -340,11 +340,19 @@ function M:UpdateDps()
   local s = Session()
   local sources = s and (s.combatSources or s.sources) or {}
   local n = 0
-  local maxV = s and (s.maxAmount or s.maxAmountPerSecond)
+  -- Bars are filled with damage per second when the game gives it, else total
+  -- damage, so the bar's full length must be the same kind: the session's max
+  -- of that kind, else the top source's (they come biggest first).
+  local perSec = sources[1] and sources[1].amountPerSecond ~= nil
+  local maxV
+  if s then
+    if perSec then maxV = s.maxAmountPerSecond else maxV = s.maxAmount end
+  end
   for i = 1, math.min(#sources, DPS_MAX) do
     local src = sources[i]
     local r = f.rows[i]
-    local v = src.amountPerSecond or src.totalAmount
+    local v
+    if perSec then v = src.amountPerSecond else v = src.totalAmount end
     local name = src.name
     local class = src.classFilename or src.classFileName
     local cc = Safe(class) and class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[class]
@@ -357,7 +365,10 @@ function M:UpdateDps()
     if cc then r:SetStatusBarColor(cc.r, cc.g, cc.b, 0.55) else
       local c = T.c.vendor; r:SetStatusBarColor(c[1], c[2], c[3], 0.45)
     end
-    local top = maxV or (sources[1] and (sources[1].amountPerSecond or sources[1].totalAmount))
+    local top = maxV
+    if top == nil and sources[1] then
+      if perSec then top = sources[1].amountPerSecond else top = sources[1].totalAmount end
+    end
     if not pcall(r.SetMinMaxValues, r, 0, top or 1) then r:SetMinMaxValues(0, 1) end
     if not pcall(r.SetValue, r, v or 0) then r:SetValue(0) end
     ShowNumber(r.val, v)

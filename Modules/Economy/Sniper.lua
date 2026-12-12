@@ -159,7 +159,7 @@ end
 
 function S.Tick(id)
   if id ~= S.loop or not (S.open and S.watching) then return end
-  if S.pausedUntil and GetTime() < S.pausedUntil then
+  if S.YouAreBusy() then
     C_Timer.After(1, function() S.Tick(id) end)
     return
   end
@@ -180,6 +180,7 @@ end
 -- Read browse results; ask for more until we have them all.
 function S.OnBrowse()
   if not S.inPass or not S.watching then return end
+  if S.browseOurs == false then return end -- the results on screen are from your own search
   local list = AH.GetBrowseResults and AH.GetBrowseResults() or {}
   S.Check(list)
   if AH.HasFullBrowseResults and not AH.HasFullBrowseResults() then
@@ -649,9 +650,26 @@ function S.Watchdog()
 end
 
 -- The auction house said no (sold already, not enough money, etc.)
+-- Errors that only come from posting or cancelling your own auctions, never
+-- from buying (Enum.AuctionHouseError names, spaced and lowercased)
+S.POST_ERRORS = {
+  ["not enough items"] = true, ["repair item"] = true, ["used charges"] = true, ["quest item"] = true,
+  ["bound item"] = true, ["conjured item"] = true, ["limited duration item"] = true, ["is bag"] = true,
+  ["equipped bag"] = true, ["wrapped item"] = true, ["loot item"] = true, ["item bound to account until equip"] = true,
+}
+
+-- Is this error about the buy we're waiting on? Not when it's a posting error,
+-- or when you posted or cancelled something yourself since the buy's last step.
+function S.ErrorIsOurs(err, f)
+  if type(err) == "string" and not IsSecret(err) and S.POST_ERRORS[err] then return false end
+  if S.userActedAt and f and f.since and S.userActedAt >= f.since then return false end
+  return true
+end
+
 function S.OnError(err)
   local f = S.pending
   if not f then return end
+  if not S.ErrorIsOurs(err, f) then return end
   S.pending = nil
   local why = type(err) == "string" and not IsSecret(err) and err or "the auction house refused"
   if why:find("database") or why:find("not found") or why:find("item not") then why = "someone bought it first" end
@@ -890,6 +908,7 @@ function S.Init()
   R:On("AUCTION_HOUSE_SHOW", function()
     S.open = true
     S.finds, S.order, S.queue = {}, {}, {}
+    S.browseOurs, S.pausedUntil = nil, nil
     -- always starts stopped: watching only when you press Start watching
     S.watching, db().snipeOn = false, false
     R:Fire("SNIPER_CHANGED")
@@ -927,12 +946,40 @@ function S.Init()
     busyUntil = GetTime() + 5 -- the server dropped one: back off
     if R.db.debug then R:Print("sniper: the auction house dropped a request; slowing down.") end
   end)
-  -- a search you make yourself in the auction house pauses watching for 10s
+  -- a search you make yourself in the auction house pauses watching for 10s,
+  -- and the pass in progress is dropped so your results aren't read as its
   for _, fn in ipairs({ "SendBrowseQuery", "SendSearchQuery", "SendSellSearchQuery" }) do
     if AH[fn] then
       hooksecurefunc(AH, fn, function()
-        if not ours then S.pausedUntil = GetTime() + 10 end
+        if fn == "SendBrowseQuery" then S.browseOurs = ours end
+        if not ours then S.YouSearched() end
       end)
     end
   end
+  -- posting or cancelling your own auctions: their errors aren't a buy failing
+  for _, fn in ipairs({ "PostItem", "PostCommodity", "CancelAuction" }) do
+    if AH[fn] then hooksecurefunc(AH, fn, function() S.userActedAt = GetTime() end) end
+  end
+end
+
+S.PAUSE_SECS = 10
+function S.YouSearched()
+  S.pausedUntil = GetTime() + S.PAUSE_SECS
+  if S.inPass then
+    S.inPass = false
+    local keep = {}
+    for _, job in ipairs(S.queue) do if job.kind ~= "browse" and job.kind ~= "more" then keep[#keep + 1] = job end end
+    S.queue = keep
+  end
+end
+
+-- Watching waits while you're using the auction house: for a while after your
+-- own search, and while the pointer is over the auction house's Browse
+-- results (so the list doesn't change under you).
+function S.YouAreBusy()
+  if S.pausedUntil and GetTime() < S.pausedUntil then return true end
+  local list = type(AuctionHouseFrame) == "table" and AuctionHouseFrame.BrowseResultsFrame
+  if type(list) ~= "table" or type(list.IsMouseOver) ~= "function" then return false end
+  local ok, over = pcall(function() return list:IsVisible() and list:IsMouseOver() end)
+  return ok and over == true
 end

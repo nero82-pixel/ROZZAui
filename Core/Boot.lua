@@ -24,6 +24,9 @@ R:On("ADDON_LOADED", function(name)
 end)
 
 R:On("PLAYER_LOGIN", function()
+  -- sound settings the sniper changed while watching, left changed by a crash:
+  -- put back at every login, whether or not Economy is on
+  if R.Sniper and R.Sniper.SoundBack then pcall(R.Sniper.SoundBack) end
   for _, m in ipairs(R.moduleList) do
     if R:IsEnabled(m.id) and m.OnEnable then
       local ok, err = pcall(m.OnEnable, m, m.db)
