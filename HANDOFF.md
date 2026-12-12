@@ -2,7 +2,7 @@
 
 ROZZAui is Myles's all-in-one, modular addon for **World of Warcraft: Forever** (WoW's Forever realms, run on the modern "Mainline" client: interface 16001/16000). It replaces most of his other addons with one simple, good-looking, non-intrusive UI that grows a module at a time. This file is everything a new session needs to carry on.
 
-Version at handoff: **1.2.1** (1.0.0 is on GitHub; 1.0.1–1.2.1 local only) (`## Version:` in `ROZZAui.toc`).
+Version at handoff: **1.3.0** (1.0.0 is on GitHub; 1.0.1–1.3.0 local only) (`## Version:` in `ROZZAui.toc`).
 
 ---
 
@@ -53,7 +53,7 @@ Modules/
   Buffs/               missing-buff reminder (secure button): self, group, nearby; consumables, poisons
   Combat/              Combat cues: wand right-click + wand sound
   Procs/               Procs: flank brackets + alert row, buff + glow watching, per-class sections (Mage.lua; Death.lua = priest SW:D)
-Media/Procs/           bracket textures (256x512 TGA): arcane = Myles's drawing; clearcast/brainfreeze = recolours of it; fire/frost drawn in code (dev/art/make_textures.py rebuilds all)
+Media/Procs/           bracket textures (512x1024 TGA, all Myles's art; clearcast/brainfreeze recoloured from his arcane) + burnmask/spark/ember/pip effects. Sources in dev/art/source; dev/art/process_art.py rebuilds the art and Modules/Procs/Art.lua (traced spines); dev/art/make_fx.py the effects
   Finder/              target finder (ROZZAfind macro)
   Social/              buff thanks, emote wheel
 Media/                 icons (TGA), fonts (Inter, Marcellus + licences)
@@ -280,6 +280,14 @@ The mock is not the game. Anything secure (clicks, macros, buying, marking) has 
 - Myles may redraw fire/frost in Photoshop; send 2x size transparent PNGs drawn on the same crescent.
 
 **1.2.1** (local, new pip textures: full restart): brackets confirmed showing in game, but too close and low. Defaults now size 320, distance 220, holder CENTER +40 (from Myles's marked screenshot); `bracketLayout = 2` moves existing setups once. New **stack counters** (`def.counters`): pips over your head (holder centre, size/2 - 20 up), lit per stack, pulse at max. Mage: Arcane Blast (debuff on you, 36032, max 4, cyan). Read via GetPlayerAuraBySpellID then by name HARMFUL/HELPFUL; secret stack count hides it (proccheck says "hidden by the game"). Art: `dev/art/pips.py` makes `pip.tga`/`pip_empty.tga` (white, tinted in code). Note: in the test mock, unset frame fields return a function, so module state lives on M (e.g. `M.counter`), not on frames.
+
+**1.3.0** (local, new .toc line `Modules\Procs\Art.lua` + textures: full restart): Myles's reworked art for six schools (arcane, holy, nature, shadow, frost, fire; 512x1024), and a new bracket animation (Myles: the straight horizontal cut "more interactive with the artwork"):
+- arrives sweeping up from the bottom with a flash; burns away from the top behind a ragged feathered edge (`burnmask` MaskTexture slid down and swayed sideways, so it licks); ghost at 14%;
+- a spark rides the burn line on the art's own curve (`R.ProcArt[art].spine`, 33 rows traced from the alpha), shedding embers per style (fire rises, frost falls, arcane bursts, shadow drifts); glow copy (ADD) breathes, faster under 3s; arcane-family art crackles;
+- a charge lost throws a burst; leaving flares and fades over 0.4s instead of vanishing.
+- Burn runs over the art's own top..bottom (art fills ~19%-84% of the texture), tips ~75% across. Default size 460 (`bracketLayout = 3` scales existing sizes by 1.45). No MaskTexture in the client: falls back to the straight cut.
+- Holy, nature and shadow art are in but unused until those classes get procs.
+- Test mock now returns nil for unset lowercase fields (like WoW), not a function.
 
 Still open, check in game:
 11. **Buffs mouse wheel**: confirmed working 2026-12-12.

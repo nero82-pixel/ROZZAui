@@ -30,7 +30,7 @@ local M = R:NewModule("procs", {
   replaces = "MageProcs, Shadow Word: Death indicator",
   defaults = {
     on = true, sound = true, glows = true, pos = {}, off = {},
-    brackets = true, bracketSize = 320, bracketGap = 220, bracketNames = true, bracketPos = {}, counters = true,
+    brackets = true, bracketSize = 460, bracketGap = 220, bracketNames = true, bracketPos = {}, counters = true,
     swd = true, swdMode = "kill", swdRisk = 0, swdSound = true, swdPos = {},
   },
 })
@@ -52,6 +52,11 @@ function M:Migrate()
   if (self.db.bracketLayout or 1) < 2 then
     self.db.bracketSize, self.db.bracketGap, self.db.bracketPos = 320, 220, {}
     self.db.bracketLayout = 2
+  end
+  -- 1.3.0: Myles's new art fills less of its frame, so the frame grows to keep the art the same size
+  if self.db.bracketLayout < 3 then
+    self.db.bracketSize = math.min(700, math.floor((self.db.bracketSize or 320) * 1.45 / 10 + 0.5) * 10)
+    self.db.bracketLayout = 3
   end
   if self.db.migrated then return end
   for _, from in ipairs({ "buffs", "combat" }) do
@@ -137,18 +142,50 @@ function M:Layout()
 end
 
 ---------------------------------------------------------------------------
--- Flank brackets: a crescent of art either side of you, for procs that have
--- art. Each proc has a home side; if that's taken it uses the other, and if
--- both are taken it falls back to an icon. Timed procs burn down from the
--- top; procs with charges lose a share per charge used.
--- Textures are 256x512, crescent bowing left with its tips ~89% across; the
--- right side is the same texture flipped.
+-- Flank brackets: Myles's art either side of you, for procs that have art.
+-- Each proc has a home side; if that's taken it uses the other, and if both
+-- are taken it falls back to an icon.
+--
+-- How it moves (all in TickBrackets):
+--  * arrives sweeping up from the bottom with a flash
+--  * burns away from the top behind a ragged edge (a mask slid down the art
+--    and swayed sideways, so the edge licks); a faint ghost shows what's gone
+--  * a spark rides the burn line along the art's own curve (spines traced
+--    into Art.lua) and sheds embers: fire rises, frost falls, arcane crackles
+--  * a glow copy breathes, faster in the last 3 seconds
+--  * losing a charge throws a burst; leaving flares and fades out
+-- Textures are 512x1024, art bowing left with its tips ~75% across; the right
+-- side is the same texture flipped.
 ---------------------------------------------------------------------------
 local ART = "Interface\\AddOns\\ROZZAui\\Media\\Procs\\"
-local TIPS = 0.89
--- flicker: seconds per half-pulse, and how low it dips
-local FLICKER = { arcane = { 0.11, 0.72 }, clearcast = { 0.13, 0.75 }, brainfreeze = { 0.13, 0.75 },
-  fire = { 0.18, 0.8 }, frost = { 1.4, 0.86 } }
+local TIPS = 0.75
+local EMBERS = 10
+-- tint: spark and embers. ember: which way embers go. every: seconds between
+-- embers. breathe: seconds per pulse and how bright the glow gets. lick: how
+-- fast the burn edge sways. crackle: random flicker on the art itself.
+local STYLE = {
+  arcane      = { tint = { 0.55, 0.85, 1 },  ember = "burst", every = 0.12, breathe = { 0.5, 0.45 }, lick = 7,   crackle = 0.18 },
+  clearcast   = { tint = { 0.92, 0.95, 1 },  ember = "burst", every = 0.14, breathe = { 0.6, 0.45 }, lick = 6,   crackle = 0.14 },
+  brainfreeze = { tint = { 0.8, 0.55, 1 },   ember = "burst", every = 0.14, breathe = { 0.6, 0.45 }, lick = 6,   crackle = 0.14 },
+  fire        = { tint = { 1, 0.62, 0.22 },  ember = "rise",  every = 0.07, breathe = { 0.35, 0.4 }, lick = 9,   crackle = 0.1 },
+  frost       = { tint = { 0.72, 0.9, 1 },   ember = "fall",  every = 0.22, breathe = { 2.6, 0.4 },  lick = 1.5 },
+  holy        = { tint = { 1, 0.88, 0.55 },  ember = "rise",  every = 0.18, breathe = { 2.0, 0.5 },  lick = 2 },
+  nature      = { tint = { 0.6, 1, 0.45 },   ember = "fall",  every = 0.25, breathe = { 2.4, 0.4 },  lick = 2 },
+  shadow      = { tint = { 0.72, 0.45, 1 },  ember = "drift", every = 0.16, breathe = { 1.8, 0.55 }, lick = 3 },
+}
+local function Style(art) return STYLE[art] or STYLE.arcane end
+local function Span(art)
+  local a = R.ProcArt and R.ProcArt[art]
+  return a and a.top or 0.05, a and a.bottom or 0.95, a and a.spine
+end
+-- How far across the art's middle is at a point down the texture (0-1).
+local function SpineX(spine, e)
+  if not spine then return 0.4 end
+  local p = math.max(0, math.min(1, e)) * (#spine - 1) + 1
+  local i = math.floor(p)
+  local j = math.min(#spine, i + 1)
+  return spine[i] + (spine[j] - spine[i]) * (p - i)
+end
 
 function M:BuildBrackets()
   if self.holder then return end
@@ -170,22 +207,36 @@ function M:BuildBrackets()
     b.ghost = b:CreateTexture(nil, "BACKGROUND")
     b.ghost:SetAllPoints(); b.ghost:SetAlpha(0.14)
     b.tex = b:CreateTexture(nil, "ARTWORK")
-    b.tex:SetPoint("BOTTOMLEFT"); b.tex:SetPoint("BOTTOMRIGHT")
+    b.tex:SetAllPoints()
+    b.glow = b:CreateTexture(nil, "ARTWORK", nil, 2)
+    b.glow:SetAllPoints(); b.glow:SetBlendMode("ADD")
+    if b.CreateMaskTexture then
+      b.mask = b:CreateMaskTexture()
+      b.mask:SetTexture(ART .. "burnmask", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+      b.tex:AddMaskTexture(b.mask); b.glow:AddMaskTexture(b.mask)
+    end
+    b.spark = b:CreateTexture(nil, "OVERLAY")
+    b.spark:SetTexture(ART .. "spark"); b.spark:SetBlendMode("ADD")
+    b.embers = {}
+    for i = 1, EMBERS do
+      local e = b:CreateTexture(nil, "OVERLAY")
+      e:SetTexture(ART .. "ember"); e:SetBlendMode("ADD"); e:Hide()
+      e.ag = e:CreateAnimationGroup()
+      e.move = e.ag:CreateAnimation("Translation")
+      e.fade = e.ag:CreateAnimation("Alpha"); e.fade:SetFromAlpha(1); e.fade:SetToAlpha(0)
+      e.ag:SetScript("OnFinished", function() e:Hide() end)
+      b.embers[i] = e
+    end
     b.name = W.Text(h, "", 13, "goldText", "bold", "CENTER")
     b.time = W.Text(h, "", 11, "muted", nil, "CENTER")
     b.name:SetShadowOffset(1, -1); b.time:SetShadowOffset(1, -1)
-    b.flicker = b.tex:CreateAnimationGroup()
-    b.flicker:SetLooping("BOUNCE")
-    b.flickerA = b.flicker:CreateAnimation("Alpha")
-    b.fade = b:CreateAnimationGroup()
-    local fa = b.fade:CreateAnimation("Alpha"); fa:SetFromAlpha(0); fa:SetToAlpha(1); fa:SetDuration(0.2)
-    b:Hide()
+    b:Hide(); b.name:Hide(); b.time:Hide()
     h.sides[side] = b
   end
   h.elapsed = 0
   h:SetScript("OnUpdate", function(s, el)
     s.elapsed = s.elapsed + el
-    if s.elapsed < 0.05 then return end
+    if s.elapsed < 0.016 then return end
     s.elapsed = 0
     M:TickBrackets()
   end)
@@ -196,20 +247,42 @@ end
 function M:PlaceBrackets()
   local h = self.holder
   if not h then return end
-  local hgt = self.db.bracketSize or 300
+  local hgt = self.db.bracketSize or 460
   local w = hgt / 2
-  local gap = self.db.bracketGap or 70 -- centre of the screen to the bracket's tips
-  h:SetSize(math.max(40, gap * 2), hgt) -- the grab area between them when testing
+  local gap = self.db.bracketGap or 220 -- centre of the screen to the art's tips
+  h:SetSize(math.max(40, gap * 2), hgt * 0.7) -- the grab area between them when testing
   for side, b in pairs(h.sides) do
     local dir = side == "left" and -1 or 1
     b:SetSize(w, hgt)
     b:ClearAllPoints()
     b:SetPoint("CENTER", h, "CENTER", dir * (gap + (TIPS - 0.5) * w), 0)
-    b.name:ClearAllPoints()
-    b.name:SetPoint("TOP", b, "BOTTOM", -dir * (TIPS - 0.5) * w * 0.6, -2)
+    if b.mask then b.mask:SetSize(w * 1.6, hgt * 2) end
+    b.spark:SetSize(w * 0.42, w * 0.42)
     b.time:ClearAllPoints()
     b.time:SetPoint("TOP", b.name, "BOTTOM", 0, -1)
+    b.placed = nil -- name moves with the art; set on next show
   end
+end
+
+local function Mirror(b, x) return b.side == "right" and (1 - x) or x end
+
+function M:ShowOnSide(b, e)
+  local a = e.a
+  local file = ART .. a.art
+  b.tex:SetTexture(file); b.ghost:SetTexture(file); b.glow:SetTexture(file)
+  local l, r = 0, 1
+  if b.side == "right" then l, r = 1, 0 end
+  b.tex:SetTexCoord(l, r, 0, 1); b.ghost:SetTexCoord(l, r, 0, 1); b.glow:SetTexCoord(l, r, 0, 1)
+  local st = Style(a.art)
+  b.spark:SetVertexColor(st.tint[1], st.tint[2], st.tint[3])
+  for _, em in ipairs(b.embers) do em:SetVertexColor(st.tint[1], st.tint[2], st.tint[3]) end
+  local _, bottom, spine = Span(a.art)
+  local w, hgt = b:GetWidth(), b:GetHeight()
+  b.name:ClearAllPoints()
+  b.name:SetPoint("TOP", b, "TOPLEFT", Mirror(b, SpineX(spine, bottom)) * w, -bottom * hgt - 2)
+  b.art, b.born, b.leaving, b.lastF, b.nextEmber = a.art, GetTime(), nil, nil, 0
+  b:SetAlpha(1)
+  b:Show()
 end
 
 -- Takes the sorted active list, puts what fits on the brackets, returns the rest.
@@ -221,8 +294,7 @@ function M:PlaceOnBrackets(list)
     -- newest first, so a fresh proc gets its home side
     for i = #list, 1, -1 do
       local e = list[i]
-      local art = e.a.art
-      if art then
+      if e.a.art then
         local home = e.a.side == "right" and "right" or "left"
         local other = home == "left" and "right" or "left"
         local side = (not taken[home] and home) or (not taken[other] and other) or nil
@@ -234,24 +306,16 @@ function M:PlaceOnBrackets(list)
   for side, b in pairs(h.sides) do
     local e = taken[side]
     if e then
-      local a = e.a
-      if b.key ~= e.key or not b:IsShown() then
-        local file = ART .. a.art
-        b.tex:SetTexture(file); b.ghost:SetTexture(file)
-        local l, r = 0, 1
-        if side == "right" then l, r = 1, 0 end
-        b.ghost:SetTexCoord(l, r, 0, 1)
-        local fl = FLICKER[a.art] or { 0.2, 0.85 }
-        b.flicker:Stop()
-        b.flickerA:SetFromAlpha(1); b.flickerA:SetToAlpha(fl[2]); b.flickerA:SetDuration(fl[1])
-        b:Show(); b.fade:Play(); b.flicker:Play()
-      end
-      b.key, b.a = e.key, a
-      b.name:SetText(self.db.bracketNames and (a.name or "") or "")
-      b.name:SetShown(self.db.bracketNames); b.time:SetShown(self.db.bracketNames)
-    elseif b:IsShown() then
-      b.flicker:Stop(); b:Hide(); b.key, b.a = nil, nil
+      if b.key ~= e.key or not b:IsShown() or b.leaving then self:ShowOnSide(b, e) end
+      b.key, b.a = e.key, e.a
+      local names = self.db.bracketNames
+      b.name:SetText(names and (e.a.name or "") or "")
+      b.name:SetShown(names); b.time:SetShown(names)
+    elseif b.a then
+      -- flare and fade out (TickBrackets finishes it)
+      b.leaving = GetTime(); b.key, b.a = nil, nil
       b.name:Hide(); b.time:Hide()
+      self:Embers(b, 8)
     end
   end
   self:TickBrackets()
@@ -265,29 +329,109 @@ function M.BracketFill(a, now)
   end
   if a.exp and a.dur and a.dur > 0 then
     local left = math.max(0, a.exp - now)
-    return math.min(1, left / a.dur), (left >= 1 and math.floor(left + 0.5) .. "s" or "")
+    return math.min(1, left / a.dur), (left >= 1 and math.floor(left + 0.5) .. "s" or ""), left
   end
   return 1, ""
 end
+
+-- Throw n embers off the spark, the way this art's embers go.
+function M:Embers(b, n)
+  local st = Style(b.art)
+  local w = b:GetWidth()
+  local x, y = b.sparkX or w * 0.5, b.sparkY or 0
+  local out = b.side == "left" and -1 or 1
+  for _ = 1, n do
+    local em
+    for _, c in ipairs(b.embers) do if not c:IsShown() then em = c; break end end
+    if not em then return end
+    local dx, dy
+    local s = w * 0.004
+    if st.ember == "rise" then dx, dy = (math.random() - 0.5) * 30 * s, (40 + math.random() * 60) * s
+    elseif st.ember == "fall" then dx, dy = (math.random() - 0.5) * 24 * s, -(30 + math.random() * 50) * s
+    elseif st.ember == "drift" then dx, dy = out * (15 + math.random() * 35) * s, (15 + math.random() * 35) * s
+    else local ang = math.random() * 6.283; local d = (20 + math.random() * 40) * s; dx, dy = math.cos(ang) * d, math.sin(ang) * d end
+    local size = w * (0.05 + math.random() * 0.06)
+    em:SetSize(size, size)
+    em:ClearAllPoints()
+    em:SetPoint("CENTER", b, "TOPLEFT", x + (math.random() - 0.5) * w * 0.12, -y + (math.random() - 0.5) * w * 0.08)
+    em.move:SetOffset(dx, dy)
+    local dur = 0.6 + math.random() * 0.6
+    em.move:SetDuration(dur); em.fade:SetDuration(dur)
+    em:Show(); em.ag:Stop(); em.ag:Play()
+  end
+end
+
+local function Ease(t) t = math.max(0, math.min(1, t)); return 1 - (1 - t) * (1 - t) end
 
 function M:TickBrackets()
   local h = self.holder
   if not h then return end
   local now = GetTime()
   for side, b in pairs(h.sides) do
-    if b.a and b:IsShown() then
-      local f, label = M.BracketFill(b.a, now)
-      local hgt = b:GetHeight()
-      if f <= 0.01 then
-        b.tex:Hide()
-      else
-        b.tex:Show()
-        b.tex:SetHeight(math.max(1, hgt * f))
-        local l, r = 0, 1
-        if side == "right" then l, r = 1, 0 end
-        b.tex:SetTexCoord(l, r, 1 - f, 1)
+    if b:IsShown() and b.art then
+      local st = Style(b.art)
+      local w, hgt = b:GetWidth(), b:GetHeight()
+      local top, bottom, spine = Span(b.art)
+      local f, label, left = 1, "", nil
+      if b.a then f, label, left = M.BracketFill(b.a, now); b.f = f else f = b.f or 1 end
+      -- arriving: sweep up from the bottom
+      local born = now - (b.born or now)
+      local shown = f * Ease(born / 0.35)
+      -- leaving: flare and fade
+      local fade = 1
+      if b.leaving then
+        fade = 1 - (now - b.leaving) / 0.4
+        if fade <= 0 then
+          b:Hide(); b.art, b.leaving = nil, nil
+          for _, em in ipairs(b.embers) do em:Hide() end
+        end
       end
-      b.time:SetText(label)
+      if b.art then
+        b:SetAlpha(math.max(0, fade))
+        -- burn edge: where it sits down the art, swaying sideways
+        local band = 0.06
+        local e = (top - band) + (1 - shown) * (bottom - top + band)
+        if b.mask then
+          local sway = (math.sin(now * st.lick * 0.7) * 0.10 + math.sin(now * st.lick * 1.31 + 1) * 0.05) * w
+          b.mask:ClearAllPoints()
+          b.mask:SetPoint("TOP", b, "TOP", sway, hgt - e * hgt)
+          b.tex:Show()
+        else
+          -- no masks in this client: a straight cut
+          local l, r = 0, 1
+          if side == "right" then l, r = 1, 0 end
+          b.tex:ClearAllPoints(); b.tex:SetPoint("BOTTOMLEFT"); b.tex:SetPoint("BOTTOMRIGHT")
+          b.tex:SetHeight(math.max(1, hgt * (1 - e))); b.tex:SetTexCoord(l, r, math.max(0, e), 1)
+        end
+        if shown <= 0.01 then b.tex:Hide(); b.glow:Hide() else b.glow:Show() end
+        -- spark on the burn line, on the art's own curve
+        local se = math.max(top + 0.02, math.min(bottom - 0.02, e + band * 0.6))
+        b.sparkX = Mirror(b, SpineX(spine, se)) * w
+        b.sparkY = se * hgt
+        b.spark:ClearAllPoints()
+        b.spark:SetPoint("CENTER", b, "TOPLEFT", b.sparkX, -b.sparkY)
+        local urgent = left and left < 3
+        local per = st.breathe[1] * (urgent and 0.4 or 1)
+        local pulse = 0.5 + 0.5 * math.sin(now * 6.283 / per)
+        b.spark:SetAlpha((b.leaving and 1 or 0.55 + 0.45 * pulse) * (shown > 0.01 and 1 or 0))
+        local sz = w * (0.36 + 0.1 * pulse)
+        b.spark:SetSize(sz, sz)
+        -- glow breathes; flashes on arrival and when leaving
+        local flash = math.max(0, 1 - born / 0.5)
+        if b.leaving then flash = 1 end
+        b.glow:SetAlpha(math.min(1, st.breathe[2] * (0.35 + 0.65 * pulse) + flash * 0.8))
+        if st.crackle then b.tex:SetAlpha(1 - math.random() * st.crackle) else b.tex:SetAlpha(1) end
+        -- embers while burning; a burst when a charge goes
+        if not b.leaving and shown > 0.01 then
+          if b.lastF and f < b.lastF - 0.05 then self:Embers(b, 8) end
+          if now >= (b.nextEmber or 0) then
+            self:Embers(b, 1)
+            b.nextEmber = now + st.every * (urgent and 0.6 or 1) * (0.6 + math.random() * 0.8)
+          end
+        end
+        b.lastF = f
+        b.time:SetText(label)
+      end
     end
   end
 end
@@ -317,7 +461,7 @@ function M:PlaceCounter()
   local c = self.counter
   if not c then return end
   c:ClearAllPoints()
-  c:SetPoint("CENTER", h, "CENTER", 0, (self.db.bracketSize or 320) / 2 - 20)
+  c:SetPoint("CENTER", h, "CENTER", 0, (self.db.bracketSize or 460) * 0.31 - 10) -- just under the tops of the art
 end
 
 function M:Pip(i)
@@ -596,8 +740,8 @@ function M:BuildPage(outer)
   toggle(card("Flank brackets", "Procs with art show as glowing brackets either side of you instead of icons."), "brackets", function() M:Layout() end)
   toggle(card("Names under them", "The proc's name and time left under each bracket."), "bracketNames", function() M:Layout() end)
   local sr = card("Size", "How tall the brackets are.")
-  W.Slider(sr, function() return M.db.bracketSize or 300 end, function(v) M.db.bracketSize = v; M:PlaceBrackets(); M:PlaceCounter(); M:TickBrackets() end,
-    180, 500, 10, function(v) return v .. " px" end, 140):SetPoint("RIGHT", -12, 0)
+  W.Slider(sr, function() return M.db.bracketSize or 460 end, function(v) M.db.bracketSize = v; M:PlaceBrackets(); M:PlaceCounter(); M:TickBrackets() end,
+    260, 700, 10, function(v) return v .. " px" end, 140):SetPoint("RIGHT", -12, 0)
   local gr = card("Distance", "How far from the middle of the screen they sit.")
   W.Slider(gr, function() return M.db.bracketGap or 70 end, function(v) M.db.bracketGap = v; M:PlaceBrackets() end,
     20, 400, 5, function(v) return v .. " px" end, 140):SetPoint("RIGHT", -12, 0)

@@ -732,7 +732,7 @@ end)
 step("test alert with brackets", function() CB:Test(); print("  left:", side("left"), "right:", side("right"), "icons:", icons()); assert(side("left") and side("right")) end)
 step("brackets moved out on upgrade", function()
   CB.db.bracketLayout = nil; CB.db.bracketGap = 70; CB.db.bracketSize = 300
-  CB:Migrate(); print("  gap", CB.db.bracketGap, "size", CB.db.bracketSize); assert(CB.db.bracketGap == 220 and CB.db.bracketSize == 320)
+  CB:Migrate(); print("  gap", CB.db.bracketGap, "size", CB.db.bracketSize); assert(CB.db.bracketGap == 220 and CB.db.bracketSize == 460)
   CB.db.bracketGap = 150; CB:Migrate(); assert(CB.db.bracketGap == 150, "only once")
 end)
 step("Arcane Blast stacks show as pips", function()
@@ -749,6 +749,30 @@ step("Arcane Blast stacks show as pips", function()
   stacks = 2; CB.db.off.abstacks = true; FIRE("UNIT_AURA", "player"); assert(not c:IsShown(), "turned off")
   CB.db.off.abstacks = nil
   C_UnitAuras.GetAuraDataBySpellName = get; FIRE("UNIT_AURA", "player"); assert(not c:IsShown())
+end)
+step("bracket animation runs: arrive, burn, charge burst, leave", function()
+  local b = CB.holder.sides.left
+  CB.db.brackets = true
+  CB.active = {}; CB:Layout() -- clear the test alert's entries (its timer never runs here)
+  for _, s in pairs(CB.holder.sides) do s:Hide(); s.art, s.leaving = nil, nil end
+  PAURAS["Missile Barrage"] = GetTime() + 15; FIRE("UNIT_AURA", "player")
+  assert(b.a and b.art == "arcane", "on the left")
+  local t0 = GetTime
+  local now = t0()
+  GetTime = function() return now end
+  for _, dt in ipairs({ 0.1, 0.4, 1, 5 }) do now = now + dt; CB:TickBrackets() end
+  print("  spark at", math.floor(b.sparkX or -1), math.floor(b.sparkY or -1), "glow", b.glow:GetAlpha())
+  assert(b.sparkX and b.sparkY and b.sparkY > 0)
+  PAURAS["Missile Barrage"] = nil; FIRE("UNIT_AURA", "player")
+  assert(b.leaving and not b.a, "leaving")
+  now = now + 0.5; CB:TickBrackets()
+  print("  after fade: shown", b:IsShown())
+  assert(not b:IsShown(), "gone after the fade")
+  GetTime = t0
+end)
+step("every art has a spine and a texture name", function()
+  for name, a in pairs(R.ProcArt) do assert(#a.spine == 33 and a.top < a.bottom, name) end
+  for _, p in ipairs(CB.classes.MAGE.procs) do assert(R.ProcArt[p.art], p.key) end
 end)
 step("proccheck", function() SlashCmdList.ROZZAUI("proccheck"); local o = CB:Why(); assert(#o >= 7) end)
 step("mage procs page", function() R.Hub.pages.procs = nil; R.Hub:Open("procs") end)

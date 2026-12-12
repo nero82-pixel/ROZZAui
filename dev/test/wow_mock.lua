@@ -8,6 +8,8 @@ local function newObj(kind, name, parent)
   local o = { __kind = kind, __scripts = {}, __shown = true, __w = 0, __h = 0, __text = "", __parent = parent, __events = {} }
   return setmetatable(o, { __index = function(t, k)
     if type(k) == "string" and k:sub(1, 2) == "__" then return nil end
+    -- like WoW: methods are Capitalised; anything else unset (b.key, b.leaving) is nil
+    if type(k) == "string" and k:sub(1, 1):match("%l") then return nil end
     local f = Methods[k]; if f then return f end
     return function() return nil end
   end })
@@ -32,6 +34,7 @@ function Methods.IsShown(s) return s.__shown end
 function Methods.IsVisible(s) return s.__shown end
 function Methods.CreateFontString(s) return newObj("FontString", nil, s) end
 function Methods.CreateTexture(s) return newObj("Texture", nil, s) end
+function Methods.CreateMaskTexture(s) return newObj("MaskTexture", nil, s) end
 function Methods.SetText(s, t) s.__text = t or ""; if s.__kind == "FontString" and t and t ~= "" then log("TEXT", t) end end
 function Methods.GetText(s) return s.__text end
 function Methods.GetStringWidth(s) return #(s.__text or "") * 6 end
