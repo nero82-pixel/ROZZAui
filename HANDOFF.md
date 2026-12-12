@@ -2,7 +2,7 @@
 
 ROZZAui is Myles's all-in-one, modular addon for **World of Warcraft: Forever** (WoW's Forever realms, run on the modern "Mainline" client: interface 16001/16000). It replaces most of his other addons with one simple, good-looking, non-intrusive UI that grows a module at a time. This file is everything a new session needs to carry on.
 
-Version at handoff: **1.3.0** (1.0.0 is on GitHub; 1.0.1–1.3.0 local only) (`## Version:` in `ROZZAui.toc`).
+Version at handoff: **1.3.1** (1.0.0 is on GitHub; 1.0.1–1.3.1 local only) (`## Version:` in `ROZZAui.toc`).
 
 ---
 
@@ -288,6 +288,8 @@ The mock is not the game. Anything secure (clicks, macros, buying, marking) has 
 - Burn runs over the art's own top..bottom (art fills ~19%-84% of the texture), tips ~75% across. Default size 460 (`bracketLayout = 3` scales existing sizes by 1.45). No MaskTexture in the client: falls back to the straight cut.
 - Holy, nature and shadow art are in but unused until those classes get procs.
 - Test mock now returns nil for unset lowercase fields (like WoW), not a function.
+
+**1.3.1** (local, /reload): Myles: after Test alert "the whole rozza ui freezes and you cant click anything within rozzaui". Cause not found from here. Made it fail safe: the bracket OnUpdate runs under pcall and on an error stops and prints it once; bracket placement errors print once and fall back to icons; the test's 15s tidy-up hands the mouse back first. The holder (now LOW strata) never takes the mouse; a small "Drag to move" grip shows during the test instead of a 440px drag area. If it recurs, the printed error says where.
 
 Still open, check in game:
 11. **Buffs mouse wheel**: confirmed working 2026-12-12.

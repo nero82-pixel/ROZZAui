@@ -124,7 +124,12 @@ function M:Layout()
   for key, a in pairs(self.active) do list[#list + 1] = { key = key, a = a } end
   table.sort(list, function(x, y) return x.a.t < y.a.t end)
   -- procs with art go to the brackets if a side is free; the rest are icons
-  list = self:PlaceOnBrackets(list)
+  local ok, placed = pcall(self.PlaceOnBrackets, self, list)
+  if ok then list = placed
+  elseif not self.saidError then
+    self.saidError = true
+    R:Print("proc brackets hit an error, showing icons instead: " .. tostring(placed))
+  end
   local n = #list
   for i, e in ipairs(list) do
     local c = self:Icon(i)
@@ -191,15 +196,25 @@ function M:BuildBrackets()
   if self.holder then return end
   local h = CreateFrame("Frame", "ROZZAuiProcBrackets", UIParent)
   h:SetSize(40, 40)
+  h:SetFrameStrata("LOW") -- under every window; the holder itself never takes the mouse
   h:SetMovable(true); h:EnableMouse(false)
   local p = self.db.bracketPos
   if p and p[1] then h:SetPoint(p[1], UIParent, p[2], p[3], p[4]) else h:SetPoint("CENTER", UIParent, "CENTER", 0, 40) end
-  h:SetScript("OnDragStart", function(s) s:StartMoving() end)
-  h:SetScript("OnDragStop", function(s)
-    s:StopMovingOrSizing()
-    local a, _, rp, x, y = s:GetPoint()
+  -- a small grip between the brackets, only while testing, to drag them
+  local grip = CreateFrame("Frame", nil, UIParent, "BackdropTemplate")
+  grip:SetSize(150, 30); grip:SetPoint("CENTER", h, "CENTER", 0, 0)
+  grip:SetFrameStrata("MEDIUM")
+  W.Skin(grip, "raised", "gold")
+  local gt = W.Text(grip, "Drag to move", 12, "goldText", "bold", "CENTER"); gt:SetPoint("CENTER")
+  grip:EnableMouse(true); grip:RegisterForDrag("LeftButton")
+  grip:SetScript("OnDragStart", function() h:StartMoving() end)
+  grip:SetScript("OnDragStop", function()
+    h:StopMovingOrSizing()
+    local a, _, rp, x, y = h:GetPoint()
     M.db.bracketPos = { a, rp, x, y }
   end)
+  grip:Hide()
+  self.grip = grip
   h.sides = {}
   for _, side in ipairs({ "left", "right" }) do
     local b = CreateFrame("Frame", nil, h)
@@ -238,7 +253,12 @@ function M:BuildBrackets()
     s.elapsed = s.elapsed + el
     if s.elapsed < 0.016 then return end
     s.elapsed = 0
-    M:TickBrackets()
+    -- an error here would repeat every frame: stop the animation and say why, once
+    local ok, err = pcall(M.TickBrackets, M)
+    if not ok then
+      s:SetScript("OnUpdate", nil)
+      R:Print("proc brackets stopped after an error (please send this to Myles's helper): " .. tostring(err))
+    end
   end)
   self.holder = h
   self:PlaceBrackets()
@@ -250,7 +270,7 @@ function M:PlaceBrackets()
   local hgt = self.db.bracketSize or 460
   local w = hgt / 2
   local gap = self.db.bracketGap or 220 -- centre of the screen to the art's tips
-  h:SetSize(math.max(40, gap * 2), hgt * 0.7) -- the grab area between them when testing
+  h:SetSize(math.max(40, gap * 2), hgt * 0.7)
   for side, b in pairs(h.sides) do
     local dir = side == "left" and -1 or 1
     b:SetSize(w, hgt)
@@ -656,14 +676,16 @@ function M:Test()
   local ck = cls and cls.counters and cls.counters[1]
   if ck and self.db.counters then self.counterTest = { k = ck, n = (ck.max or 4) - 1 }; self:ScanCounters() end
   self.frame:EnableMouse(true); self.frame:RegisterForDrag("LeftButton")
-  if self.holder then self.holder:EnableMouse(true); self.holder:RegisterForDrag("LeftButton") end
-  R:Print("proc alert test: drag the icon, or drag between the brackets, to move them. Gone in 15 seconds.")
+  if self.grip and self.db.brackets then self.grip:Show() end
+  R:Print("proc alert test: drag the icon, or the 'Drag to move' grip between the brackets. Gone in 15 seconds.")
   C_Timer.After(15, function()
-    for _, k in ipairs(keys) do M.active[k] = nil end
-    M:Layout()
-    M.counterTest = nil; M:ScanCounters()
+    -- always hand the mouse back, even if tidying up fails
     M.frame:EnableMouse(false)
-    if M.holder then M.holder:EnableMouse(false) end
+    if M.grip then M.grip:Hide() end
+    for _, k in ipairs(keys) do M.active[k] = nil end
+    M.counterTest = nil
+    local ok, err = pcall(function() M:Layout(); M:ScanCounters() end)
+    if not ok then R:Print("proc test tidy-up error: " .. tostring(err)) end
   end)
 end
 
