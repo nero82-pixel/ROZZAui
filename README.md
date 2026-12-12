@@ -21,7 +21,7 @@ If you do use the source ZIP, rename the folder from `ROZZAui-main` to `ROZZAui`
 | Map nodes | Herb and ore spots you gather, pinned on the world map | Playfulls Nodes |
 | Threat | Small threat meter in combat, tiny DPS meter | ForeverThreat |
 | Social | Thanks people who buff you (limits you set: per person, every N seconds, or "thank everyone" spaced out), emote wheel on the ` key | TFTB, EmoteForever |
-| Buffs | Missing-buff reminder for you, your group and players nearby, plus food, flasks, oils and poisons: click, key or mouse wheel to cast (out of combat only) | BuffTap |
+| Buffs | Missing-buff reminder for you, your group and your target, plus food, flasks, oils and poisons: click, key or mouse wheel to cast (out of combat only) | BuffTap |
 | Combat cues | Big proc alerts, Shadow Word: Death kill icon with adjustable leeway, right-click an enemy to shoot your wand, wand sound volume | MageProcs, MeffortSuite (wand) |
 | Target finder | Type names, press Find (from a macro on your bar) to target and mark the nearest match | |
 | Info strip | Gold (all characters), session gain, bags, durability, AH scan age | minimap buttons |

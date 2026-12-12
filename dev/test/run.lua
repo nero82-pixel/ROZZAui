@@ -445,7 +445,7 @@ print("---- BUFFS: group and nearby ----")
 do
   -- you're buffed; party1 (Tankard) and party2 (Healy) aren't
   PAURAS["Arcane Intellect"] = GetTime() + 1700
-  UAURAS = { party1 = {}, party2 = {}, party3 = {}, party4 = {}, nameplate1 = {}, nameplate2 = {} }
+  UAURAS = { party1 = {}, party2 = {}, party3 = {}, party4 = {}, target = {} }
   local getAura = C_UnitAuras.GetAuraDataBySpellName
   C_UnitAuras.GetAuraDataBySpellName = function(unit, name)
     if unit == "player" then return getAura(unit, name) end
@@ -453,8 +453,8 @@ do
     if a then return { name = name, expirationTime = a } end
   end
   local NAMES = { party1 = "Tankard Stone", party2 = "Healy Bright", party3 = "Far Away", party4 = "Dps Dan",
-                  nameplate1 = "Kind Stranger", nameplate2 = "Other Stranger" }
-  local INRANGE = { party1 = true, party2 = true, party4 = true, nameplate1 = true, nameplate2 = true }
+                  target = "Kind Stranger" }
+  local INRANGE = { party1 = true, party2 = true, party4 = true, target = true }
   local oIG, oSub, oUE, oUN, oGUID = IsInGroup, GetNumSubgroupMembers, UnitExists, UnitName, UnitGUID
   IsInGroup = function() return true end
   GetNumSubgroupMembers = function() return 4 end
@@ -497,10 +497,10 @@ do
   step("nearby off by default", function() assert(BU:Next() == nil) end)
   step("nearby on, 80% mana", function()
     BU.db.nearby = true
-    local n = BU:Next(); print("  next:", n and n.spell, n and n.who, "nearby", n and n.nearby); assert(n and n.unit == "nameplate1" and n.nearby)
+    local n = BU:Next(); print("  next:", n and n.spell, n and n.who, "nearby", n and n.nearby); assert(n and n.unit == "target" and n.nearby)
     BU:Update(); print("  sub:", (BU.btn.sub:GetText():gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")))
   end)
-  step("buffcheck", function() SlashCmdList.ROZZAUI("buffcheck"); local o = BU:Why(); assert(#o >= 4) end)
+  step("buffcheck", function() SlashCmdList.ROZZAUI("buffcheck"); local o = BU:Why(); assert(#o >= 3 and table.concat(o, "\n"):find("Kind Stranger")) end)
   step("no range answer for strangers: 28-yard check decides", function()
     local r = C_Spell.IsSpellInRange; C_Spell.IsSpellInRange = function() return nil end
     CheckInteractDistance = function() return true end
@@ -538,16 +538,20 @@ do
     BU.db.wheel = false; C_CurveUtil = nil; UnitPowerPercent = nil
     MANA = 80; issecretvalue = nil; BU:Update()
   end)
-  step("nameplate stranger: cast through a target macro", function()
+  step("your target: cast straight on them", function()
     BU.btn.cur = nil
     local n = BU:Next(); BU:Update()
-    print("  unit", n.unit, "type", BU.btn:GetAttribute("type"), "|", BU.btn:GetAttribute("macrotext"))
-    if n.unit:find("^nameplate") then
-      assert(BU.btn:GetAttribute("type") == "macro" and BU.btn:GetAttribute("macrotext"):find("/target " .. n.unit, 1, true))
-      assert(BU.wheelBtn:GetAttribute("type") == "macro")
-    else
-      assert(BU.btn:GetAttribute("type") == "spell" and BU.btn:GetAttribute("unit") == n.unit)
-    end
+    print("  unit", n.unit, "type", BU.btn:GetAttribute("type"))
+    assert(n.unit == "target" and BU.btn:GetAttribute("type") == "spell" and BU.btn:GetAttribute("unit") == "target")
+  end)
+  step("strangers by nameplate aren't offered", function()
+    local savedNames = NAMES.target
+    NAMES.target = nil; NAMES.nameplate1 = "Plate Stranger"; UAURAS.nameplate1 = {}
+    BU.btn.cur = nil; BU.seen = {}
+    local n = BU:Next()
+    print("  no target, a stranger's nameplate on screen: next", n and n.who)
+    assert(not (n and n.nearby))
+    NAMES.target = savedNames; NAMES.nameplate1 = nil; UAURAS.nameplate1 = nil; BU.seen = {}
   end)
   step("range edge: no flicker", function()
     local gt = GetTime
@@ -582,11 +586,11 @@ do
     UnitPowerPercent = function() return 0.3 end
     assert(BU.ManaPct() == 30 and BU:Next() == nil); UnitPowerPercent = nil
   end)
-  step("buffed strangers drop off", function()
-    UAURAS.nameplate1["Arcane Intellect"] = GetTime() + 1700
-    local n = BU:Next(); assert(n and n.unit == "nameplate2")
-    UAURAS.nameplate2["Arcane Brilliance"] = GetTime() + 3000
+  step("buffed target drops off; a new target is offered", function()
+    UAURAS.target["Arcane Intellect"] = GetTime() + 1700
     assert(BU:Next() == nil)
+    NAMES.target = "Other Stranger"; UAURAS.target = {}; BU.seen = {}
+    local n = BU:Next(); assert(n and n.who and n.nearby, "new target")
   end)
   step("group page", function() R.Hub.pages.buffs = nil; R.Hub:Open("buffs") end)
   BU.db.nearby = false; BU.tried = {}

@@ -6,7 +6,7 @@
 -- shows as an icon. Click it, press its key (Key Bindings > AddOns > ROZZAui),
 -- or (optional) roll the mouse wheel to cast it on yourself. Then the same
 -- for your party or raid (group versions when 3+ need it), and optionally
--- friendly players nearby while you're above half mana. Nothing is cast
+-- a friendly player you target while you're above half mana. Nothing is cast
 -- without your click or key press, and nothing happens in combat: auras can't
 -- be read there on Forever, and the wheel goes back to zooming the camera.
 local _, R = ...
@@ -17,7 +17,7 @@ local M = R:NewModule("buffs", {
   name = "Buffs",
   icon = "buffs",
   order = 35,
-  desc = "Missing buffs for you, your group and players nearby, plus food, flasks, oils and poisons. Cast with a click, key or the mouse wheel.",
+  desc = "Missing buffs for you, your group and your target, plus food, flasks, oils and poisons. Cast with a click, key or the mouse wheel.",
   replaces = "BuffTap",
   defaults = {
     reminder = true, wheel = false, refreshMin = 3, pauseMounted = true, pauseResting = false,
@@ -340,7 +340,8 @@ local function ManaFade(b)
 end
 M.ManaFade = ManaFade
 
--- Friendly players around you, by nameplate (and your target / mouseover).
+-- The friendly player you have targeted (not in your group). Only the target
+-- since 0.11.7: Myles found offers to strangers by nameplate too busy.
 -- why (optional) collects the ones left out and the reason.
 local function Nearby(why)
   local out, seen = {}, {}
@@ -358,13 +359,7 @@ local function Nearby(why)
     if Bool(UnitInParty(u)) or Bool(UnitInRaid(u)) then return no(u, "in your group") end
     out[#out + 1] = u
   end
-  -- your target first: "target" is a unit the click can cast on for sure
   add("target")
-  if C_NamePlate and C_NamePlate.GetNamePlates then
-    for _, plate in ipairs(C_NamePlate.GetNamePlates() or {}) do
-      add(plate.namePlateUnitToken or (plate.UnitFrame and plate.UnitFrame.unit))
-    end
-  end
   return out
 end
 
@@ -407,9 +402,6 @@ function M:Why()
   local first = self:Next()
   if first and not first.nearby then say("first up: " .. first.spell .. (first.who and (" for " .. first.who) or "") .. " (yours and your group's come first)") end
   if C_Secrets and C_Secrets.ShouldAurasBeSecret and C_Secrets.ShouldAurasBeSecret() then say("auras are hidden right now") end
-  local plates = C_NamePlate and C_NamePlate.GetNamePlates and C_NamePlate.GetNamePlates() or {}
-  local fr = GetCVar and GetCVar("nameplateShowFriends")
-  say("nameplates on screen: " .. #plates .. (fr == "0" and "  (friendly nameplates are OFF: Shift+V)" or ""))
   local why = {}
   local units = Nearby(why)
   for _, w in ipairs(why) do say("  " .. UnitLabel(w[1]) .. ": " .. w[2]) end
@@ -430,7 +422,7 @@ function M:Why()
       end
     end
   end
-  if #units == 0 and #why == 0 then say("  no friendly players found") end
+  if #units == 0 and #why == 0 then say("  no one targeted") end
   for _, s in ipairs(out) do R:Print(s) end
   return out
 end
@@ -700,7 +692,7 @@ function M:BuildPage(outer)
     W.Caps(page, "Other players"):SetPoint("TOPLEFT", PAD, y); y = y - 20
     toggle(card("Buff your group", "Party and raid members in range, after your own buffs."), "group")
     toggle(card("Use the group version", "When 3 or more in one group need it and you have the reagent."), "groupSpells")
-    toggle(card("Buff nearby players", "Strangers near you, while above " .. (M.db.nearbyMana or 50) .. "% mana. Needs friendly nameplates (Shift+V)."), "nearby")
+    toggle(card("Buff your target", "A friendly player you target who isn't in your group, while above " .. (M.db.nearbyMana or 50) .. "% mana."), "nearby")
   end
 
   if M.BuildConsumables then
@@ -737,12 +729,10 @@ function M:OnEnable()
   R:On("UNIT_AURA", function(unit, info)
     if unit == "player" then if M.LearnFromAura then M:LearnFromAura(info) end soon()
     elseif type(unit) == "string" and not IsSecret(unit) then
-      if (M.db.group and (unit:find("^party") or unit:find("^raid"))) or (M.db.nearby and unit:find("^nameplate")) then soon() end
+      if (M.db.group and (unit:find("^party") or unit:find("^raid"))) or (M.db.nearby and unit == "target") then soon() end
     end
   end)
   R:On("GROUP_ROSTER_UPDATE", soon)
-  R:On("NAME_PLATE_UNIT_ADDED", function() if M.db.nearby then soon() end end)
-  R:On("NAME_PLATE_UNIT_REMOVED", function() if M.db.nearby then soon() end end)
   R:On("PLAYER_TARGET_CHANGED", function() if M.db.nearby then soon() end end)
   -- mana crossing the line for nearby buffing
   R:On("UNIT_POWER_UPDATE", function(unit)

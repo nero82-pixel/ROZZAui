@@ -1,6 +1,6 @@
 # ROZZAui: road to 1.0
 
-Version now: 0.11.6. Tick items off as they're done. Detail for each is in HANDOFF.md (numbers in brackets).
+Version now: 0.11.7. Tick items off as they're done. Detail for each is in HANDOFF.md (numbers in brackets).
 
 ## 1. Bugs to fix (code, no game needed)
 
@@ -16,7 +16,8 @@ All fixed in 0.11.6 (tests pass, not yet seen in game):
 
 Turn on `/rozza debug` while testing so errors show.
 
-- [ ] Buffs: click casts, mouse wheel casts, group buffs, nearby buffs; the mana fade (#3, #11)
+- [x] Buffs: click casts, mouse wheel casts, group buffs, the mana fade (#3, #11). Confirmed 2026-12-12; nearby strangers dropped, your target only (0.11.7)
+- [ ] Buffs: buffing a targeted friendly player outside your group (0.11.7)
 - [ ] Combat cues: proc alerts, SW:D icon and Leeway slider, wand on right-click (and camera still turns), wand sound
 - [ ] Target finder: still parked ("enough on the target for now")
 - [ ] DPS meter: shows real numbers (field names never checked) (#5)

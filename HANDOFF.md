@@ -2,7 +2,7 @@
 
 ROZZAui is Myles's all-in-one, modular addon for **World of Warcraft: Forever** (WoW's Forever realms, run on the modern "Mainline" client: interface 16001/16000). It replaces most of his other addons with one simple, good-looking, non-intrusive UI that grows a module at a time. This file is everything a new session needs to carry on.
 
-Version at handoff: **0.11.6** (0.11.5 is on GitHub; 0.11.6 local only) (`## Version:` in `ROZZAui.toc`).
+Version at handoff: **0.11.7** (0.11.5 is on GitHub; 0.11.6–0.11.7 local only) (`## Version:` in `ROZZAui.toc`).
 
 ---
 
@@ -108,7 +108,7 @@ The mock is not the game. Anything secure (clicks, macros, buying, marking) has 
 | Farm | Sessions with vendor / AH / craft values, gold looted, history | working |
 | Map nodes | Herb/ore pins | working |
 | Threat | Threat meter, DPS meter (2 decimals) | DPS field names unverified |
-| Buffs | Missing class buffs for you, your group and nearby players, and picked consumables (click; class buffs also wheel/key) | **needs in-game test** |
+| Buffs | Missing class buffs for you, your group and your target, and picked consumables (click; class buffs also wheel/key) | working (target buffing since 0.11.7 untested) |
 | Combat cues | Proc alerts from the game's spell glow, SW:D kill icon (priests), wand on right-click, wand sound volume | **needs in-game test** (new in 0.11.0) |
 | Target finder | `ROZZAfind` macro on the action bar: targets nearest match, `/tm !N`, drops dead targets, several names step through skull, cross, square... | **needs in-game test**; Myles parked it ("enough on the target for now") |
 | Social | Buff thanks (rate limits, per person, "thank everyone" mode, random emote, ignores warrior shouts), emote wheel on ` | working |
@@ -258,8 +258,10 @@ The mock is not the game. Anything secure (clicks, macros, buying, marking) has 
 - 15: DPS bars use one kind throughout: per second (`amountPerSecond`, full = `maxAmountPerSecond` or the top source's) when the game gives it, else total.
 - 18: `Core/Boot.lua` PLAYER_LOGIN calls `R.Sniper.SoundBack()` before modules start, so crash-changed sound settings come back with Economy off too.
 
+**0.11.7** (local): Myles confirmed Buffs click casting, mouse wheel, group buffs and the mana fade. He asked to drop nearby buffing of strangers unless they're targeted: `Nearby()` now only looks at "target" (no nameplate scan, no nameplate events). The setting key is still `nearby`, card renamed "Buff your target". The nameplate macro path in Update stays but is no longer reached.
+
 Still open, check in game:
-11. **Buffs mouse wheel**: fixed in 0.10.26 (own key-down button `ROZZAuiBuffWheel`); confirm in game.
+11. **Buffs mouse wheel**: confirmed working 2026-12-12.
 12-15, 18: fixed in 0.11.6 (above). 16: fixed in 0.10.22.
 17. Event handler errors only show with `/rozza debug` on: have Myles turn it on while testing Buffs and the finder.
 28. **AH "Waiting on" is 5% below the AH window's Incoming Amounts** (1g 85s 92c vs 1g 95s 71c = exactly 95%). `Ledger.lua:111` takes the 5% cut off "Incoming Amount", assuming it's gross. **Waiting on Myles:** when the Greater Mystic Essence sale mail arrives, does the invoice say 22s 92c (cut already taken: remove the extra cut in `ReadOwned` and fix the "after the 5% cut" note) or about 21s 77c (ROZZAui is right: just make the wording clearer)?
