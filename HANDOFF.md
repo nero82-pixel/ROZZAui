@@ -20,7 +20,7 @@ Earlier sessions ran in the cloud and couldn't reach his PC, so installs went vi
 
 **Next up:** Myles tests 0.10.13 in game (see the "Done in 0.10.13" list in section 8 for what to check), then works through the still-open items 11–18, and 28 once he's checked the Greater Mystic Essence sale invoice.
 
-Work from the repo. The Buffs module and the Target finder went out before Myles finished testing them in game, so treat both as unconfirmed until he reports back.
+Work from the repo. Buffs and the Target finder were confirmed in game 2026-12-12 (only buffing a target outside your group is unchecked).
 
 ## 2. Working rules (Myles's)
 
@@ -29,7 +29,6 @@ Work from the repo. The Buffs module and the Target finder went out before Myles
   - a **full restart of WoW** when a file is added to the `.toc` or `Bindings.xml` changes (the game only reads those at start-up).
 - Bump `## Version:` in `ROZZAui.toc` for each install, and commit locally with a message like `ROZZAui 0.10.12: what changed`.
 - **Push to GitHub only when he says so.** A push to `main` also rebuilds the "latest" release zip (`.github/workflows/release.yml`), which is how other people install it.
-- **Buffs module and Target finder still need in-game testing** (ask Myles how it went).
 - He tests in game and reports with screenshots. Keep replies short and concrete: what changed, what to do in game, what to look for.
 - Licences matter (section 7): never copy code from addons whose licence doesn't allow it.
 
@@ -102,15 +101,15 @@ The mock is not the game. Anything secure (clicks, macros, buying, marking) has 
 | Module | Does | Status |
 |---|---|---|
 | Info strip | Gold with session spend/earn by source, AH money due (sold, in mail), all characters; bag space; durability | working |
-| Economy | Vendor/AH prices on tooltips (Auctioneer or Goldwright switch); craft panel with vendor, AH and craft-then-disenchant routes; Deals; disenchant Shopping list (pay-up-to prices for cloth/leather); Sniper | sniper 0.10.x being tested now |
-| Sniper | Every few seconds while watching: browse the AH, flag snipe-list items, vendor profit, disenchant profit (min profit, min return %, spend cap). Buy (gear 1 click; commodities Buy + Confirm), re-check after each buy and after failures (3 tries), timeouts at every step, tooltip tag "ROZZAsnipe: bought to VENDOR/DISENCHANT", background sound and chime-only while watching | in testing |
+| Economy | Vendor/AH prices on tooltips (Auctioneer or Goldwright switch); craft panel with vendor, AH and craft-then-disenchant routes; Deals; disenchant Shopping list (pay-up-to prices for cloth/leather); Sniper | working (sniper confirmed 2026-12-12; tweaks later) |
+| Sniper | Every few seconds while watching: browse the AH, flag snipe-list items, vendor profit, disenchant profit (min profit, min return %, spend cap). Buy (gear 1 click; commodities Buy + Confirm), re-check after each buy and after failures (3 tries), timeouts at every step, tooltip tag "ROZZAsnipe: bought to VENDOR/DISENCHANT", background sound and chime-only while watching | working: panel, Checking speed, no dropped requests confirmed 2026-12-12 |
 | Bags | Single bag window by category, bank window, alts, mail tracking, stack/fill bank, junk selling, Buy tab | working |
 | Farm | Sessions with vendor / AH / craft values, gold looted, history | working |
 | Map nodes | Herb/ore pins | working |
 | Threat | Threat meter, DPS meter (2 decimals) | DPS field names unverified |
 | Buffs | Missing class buffs for you, your group and your target, and picked consumables (click; class buffs also wheel/key) | working (target buffing since 0.11.7 untested) |
 | Combat cues | Proc alerts from the game's spell glow, SW:D kill icon (priests), wand on right-click, wand sound volume | SW:D, Leeway slider, wand right-click and wand sound confirmed working 2026-12-12; proc alerts deferred (TODO-v1 section 3) |
-| Target finder | `ROZZAfind` macro on the action bar: targets nearest match, `/tm !N`, drops dead targets, several names step through skull, cross, square... | **needs in-game test**; Myles parked it ("enough on the target for now") |
+| Target finder | `ROZZAfind` macro on the action bar: targets nearest match, `/tm !N`, drops dead targets, several names step through skull, cross, square... | working as intended, confirmed 2026-12-12 (tweak only if bugs turn up) |
 | Social | Buff thanks (rate limits, per person, "thank everyone" mode, random emote, ignores warrior shouts), emote wheel on ` | working |
 
 ## 7. Licences of addons used for reference
@@ -126,8 +125,8 @@ The mock is not the game. Anything secure (clicks, macros, buying, marking) has 
 
 ## 8. Open items
 
-1. Get Myles's in-game results for the Buffs module and the Target finder (pushed before testing was finished).
-2. Sniper: real-world limits on Forever (how often the AH can be browsed without dropped requests) are unknown; default 5 s. Watch for his reports.
+1. Done 2026-12-12: Buffs and Target finder confirmed working.
+2. Done 2026-12-12: Sniper browse rate fine, no dropped requests; Checking fast enough.
 3. Buffs: confirm the reminder button casts on click (it uses `LeftButtonUp` + `useOnKeyDown=false`; addon secure buttons have been unreliable on Forever, see the finder).
 4. "Class extras" roadmap card is gone (0.11.0): group buffing and poisons are in Buffs, procs/SW:D/wand in Combat cues. Left from it: buff-based procs (e.g. Clearcasting, which has no spell glow). Myles (2026-12-12): the Holy Fire proc that makes the next Holy Nova free doesn't show; proc alerts as a whole moved to TODO-v1 section 3 (decide for 1.0 or later). Still planned: Fishing, Graphics. Goal: version 1.
 5. DPS meter: `C_DamageMeter` field names were never verified.
@@ -249,7 +248,7 @@ The mock is not the game. Anything secure (clicks, macros, buying, marking) has 
 - Battle.net friends (and their remembered alts) on another server number but the same realm name (connected realms) are offered: `MailableServer` in Mail.lua.
 - `/rozza mailcheck` prints what the game returns for character and Battle.net friends and why each is or isn't offered. If friends still don't show, get that output.
 
-**0.11.5** (local): mailcheck showed the real cause. Myles is on server 6797, his Battle.net friend's character (same world, Redridge) on 6923, and Forever gives no realm names (GetRealmName and gameAccountInfo.realmName both empty). `MailableServer` now offers a friend when there are no realm names to compare. His character friends list is empty (0); his alts are all under S6797. Unconfirmed: that mail to a 6923 character actually sends.
+**0.11.5** (local): mailcheck showed the real cause. Myles is on server 6797, his Battle.net friend's character (same world, Redridge) on 6923, and Forever gives no realm names (GetRealmName and gameAccountInfo.realmName both empty). `MailableServer` now offers a friend when there are no realm names to compare. His character friends list is empty (0); his alts are all under S6797. Confirmed 2026-12-12: mail to the friend works.
 
 **0.11.6** (local): the code bugs from TODO-v1.md section 1 (items 12-15, 18 below), tests pass, not seen in game:
 - 12: `FarmValues:Item` caches each item's values 30 s (`V.CACHE_SECS`), not while the vendor price is still loading; cleared on PRICES_CHANGED and RECIPES_UPDATED. The old body is `V:Work`.
@@ -264,4 +263,4 @@ Still open, check in game:
 11. **Buffs mouse wheel**: confirmed working 2026-12-12.
 12-15, 18: fixed in 0.11.6 (above). 16: fixed in 0.10.22.
 17. Event handler errors only show with `/rozza debug` on: have Myles turn it on while testing Buffs and the finder.
-28. **AH "Waiting on" is 5% below the AH window's Incoming Amounts** (1g 85s 92c vs 1g 95s 71c = exactly 95%). `Ledger.lua:111` takes the 5% cut off "Incoming Amount", assuming it's gross. **Waiting on Myles:** when the Greater Mystic Essence sale mail arrives, does the invoice say 22s 92c (cut already taken: remove the extra cut in `ReadOwned` and fix the "after the 5% cut" note) or about 21s 77c (ROZZAui is right: just make the wording clearer)?
+28. **Closed 2026-12-12: Myles confirmed "Waiting on" is correct (cut taken off). No change.** **AH "Waiting on" is 5% below the AH window's Incoming Amounts** (1g 85s 92c vs 1g 95s 71c = exactly 95%). `Ledger.lua:111` takes the 5% cut off "Incoming Amount", assuming it's gross. **Waiting on Myles:** when the Greater Mystic Essence sale mail arrives, does the invoice say 22s 92c (cut already taken: remove the extra cut in `ReadOwned` and fix the "after the 5% cut" note) or about 21s 77c (ROZZAui is right: just make the wording clearer)?

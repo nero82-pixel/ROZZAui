@@ -19,13 +19,13 @@ Turn on `/rozza debug` while testing so errors show.
 - [x] Buffs: click casts, mouse wheel casts, group buffs, the mana fade (#3, #11). Confirmed 2026-12-12; nearby strangers dropped, your target only (0.11.7)
 - [ ] Buffs: buffing a targeted friendly player outside your group (0.11.7)
 - [x] Combat cues: SW:D icon and Leeway slider, wand on right-click, wand sound. Confirmed 2026-12-12 (proc alerts moved to section 3)
-- [ ] Target finder: still parked ("enough on the target for now")
+- [x] Target finder: working as intended. Confirmed 2026-12-12 (tweak only if bugs turn up)
 - [ ] DPS meter: shows real numbers (field names never checked) (#5)
 - [ ] Flight timer: times a flight and counts down the second time
-- [ ] Sniper: new taller panel and scrolling, rules (how many finds a broad rule gives), how long "Checking" lasts, how fast you can browse without dropped requests (#2)
-- [ ] Disenchant values after the 0.11.3 table fix look right
-- [ ] Mail: friend shows in Send to, and mail to them actually arrives
-- [ ] AH "Waiting on" 5% lower than the AH window: what the sale mail says (#28)
+- [x] Sniper: panel working, "Checking" fast enough, no dropped requests. Confirmed 2026-12-12 (further tweaks later) (#2)
+- [x] Disenchant values after the 0.11.3 table fix look right. Confirmed 2026-12-12
+- [x] Mail: friend shows in Send to, and mail to them arrives. Confirmed 2026-12-12
+- [x] AH "Waiting on" 5% lower than the AH window is correct (the AH cut). Confirmed 2026-12-12 (#28)
 
 ## 3. Decide: build for 1.0, or later
 
