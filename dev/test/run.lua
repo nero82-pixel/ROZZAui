@@ -730,7 +730,27 @@ step("brackets off: back to icons", function()
   CB.db.brackets = true; PAURAS["Clearcasting"] = nil; FIRE("UNIT_AURA", "player")
 end)
 step("test alert with brackets", function() CB:Test(); print("  left:", side("left"), "right:", side("right"), "icons:", icons()); assert(side("left") and side("right")) end)
-step("proccheck", function() SlashCmdList.ROZZAUI("proccheck"); local o = CB:Why(); assert(#o >= 6) end)
+step("brackets moved out on upgrade", function()
+  CB.db.bracketLayout = nil; CB.db.bracketGap = 70; CB.db.bracketSize = 300
+  CB:Migrate(); print("  gap", CB.db.bracketGap, "size", CB.db.bracketSize); assert(CB.db.bracketGap == 220 and CB.db.bracketSize == 320)
+  CB.db.bracketGap = 150; CB:Migrate(); assert(CB.db.bracketGap == 150, "only once")
+end)
+step("Arcane Blast stacks show as pips", function()
+  CB.counterTest = nil -- the test alert above leaves its demo counter up until its timer
+  local get = C_UnitAuras.GetAuraDataBySpellName
+  local stacks = 3
+  C_UnitAuras.GetAuraDataBySpellName = function(u, n, f) if n == "Arcane Blast" and f == "HARMFUL" then return { name = n, applications = stacks } end end
+  FIRE("UNIT_AURA", "player")
+  local c = CB.counter
+  local lit = 0; for i = 1, 4 do if c.pips[i]:IsShown() and c.pips[i].lit:IsShown() then lit = lit + 1 end end
+  print("  counter shown:", c:IsShown(), "lit:", lit)
+  assert(c:IsShown() and lit == 3)
+  stacks = 0; FIRE("UNIT_AURA", "player"); assert(not c:IsShown(), "gone at 0")
+  stacks = 2; CB.db.off.abstacks = true; FIRE("UNIT_AURA", "player"); assert(not c:IsShown(), "turned off")
+  CB.db.off.abstacks = nil
+  C_UnitAuras.GetAuraDataBySpellName = get; FIRE("UNIT_AURA", "player"); assert(not c:IsShown())
+end)
+step("proccheck", function() SlashCmdList.ROZZAUI("proccheck"); local o = CB:Why(); assert(#o >= 7) end)
 step("mage procs page", function() R.Hub.pages.procs = nil; R.Hub:Open("procs") end)
 step("class with nothing listed: page", function() PCLASS = "PALADIN"; R.Hub.pages.procs = nil; R.Hub:Open("procs"); PCLASS = "MAGE" end)
 step("page", function() R.Hub.pages.buffs = nil; R.Hub:Open("buffs") end)

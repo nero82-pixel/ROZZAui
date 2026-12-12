@@ -2,7 +2,7 @@
 
 ROZZAui is Myles's all-in-one, modular addon for **World of Warcraft: Forever** (WoW's Forever realms, run on the modern "Mainline" client: interface 16001/16000). It replaces most of his other addons with one simple, good-looking, non-intrusive UI that grows a module at a time. This file is everything a new session needs to carry on.
 
-Version at handoff: **1.2.0** (1.0.0 is on GitHub; 1.0.1–1.2.0 local only) (`## Version:` in `ROZZAui.toc`).
+Version at handoff: **1.2.1** (1.0.0 is on GitHub; 1.0.1–1.2.1 local only) (`## Version:` in `ROZZAui.toc`).
 
 ---
 
@@ -278,6 +278,8 @@ The mock is not the game. Anything secure (clicks, macros, buying, marking) has 
 - Burn down: visible part = bottom `fill` of the texture (`exp`/`dur` from the buff); charges: `applications / charges`; hidden (secret) or glow-only: full. Ghost copy at 14% shows what's gone. Alpha flicker per art (arcane fast crackle, frost slow).
 - Settings: Flank brackets on/off, names under them, size (default 300 px tall), distance (centre to tips, default 70). Test alert shows a pair burning down over 15s; drag between them to move (`bracketPos`).
 - Myles may redraw fire/frost in Photoshop; send 2x size transparent PNGs drawn on the same crescent.
+
+**1.2.1** (local, new pip textures: full restart): brackets confirmed showing in game, but too close and low. Defaults now size 320, distance 220, holder CENTER +40 (from Myles's marked screenshot); `bracketLayout = 2` moves existing setups once. New **stack counters** (`def.counters`): pips over your head (holder centre, size/2 - 20 up), lit per stack, pulse at max. Mage: Arcane Blast (debuff on you, 36032, max 4, cyan). Read via GetPlayerAuraBySpellID then by name HARMFUL/HELPFUL; secret stack count hides it (proccheck says "hidden by the game"). Art: `dev/art/pips.py` makes `pip.tga`/`pip_empty.tga` (white, tinted in code). Note: in the test mock, unset frame fields return a function, so module state lives on M (e.g. `M.counter`), not on frames.
 
 Still open, check in game:
 11. **Buffs mouse wheel**: confirmed working 2026-12-12.

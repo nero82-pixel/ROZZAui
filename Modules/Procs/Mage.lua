@@ -26,4 +26,10 @@ M:Class("MAGE", {
       desc = "Your next Arcane Missiles is instant and fires faster.",
       auras = { "Missile Barrage", "Arcane Missiles!" }, ids = { 44401, 79683 }, glow = { "Arcane Missiles" }, art = "arcane", side = "left" },
   },
+  -- pips over your head; Arcane Blast is a debuff on you that stacks per cast
+  counters = {
+    { key = "abstacks", label = "Arcane Blast",
+      desc = "Pips over your head for your Arcane Blast stacks. All four lit: it pulses.",
+      auras = { "Arcane Blast" }, ids = { 36032 }, max = 4, color = { 0.37, 0.9, 1 } },
+  },
 })

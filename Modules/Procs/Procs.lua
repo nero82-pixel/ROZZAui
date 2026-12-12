@@ -13,6 +13,8 @@
 --   def.procs    { key, label, desc, auras = {names}, ids = {spellIDs}, glow = {spell names},
 --                  art = texture name in Media/Procs (shows as flank brackets),
 --                  side = "left"|"right" (its home side), charges = max charges }
+--   def.counters { key, label, auras = {names}, ids = {spellIDs}, max, color = {r,g,b} }
+--                  stack counters shown as pips over your head (Arcane Blast)
 --   def.Options  optional: function(M, card, caps, toggle) for extra settings
 --   def.Enable   optional: function(M) at login
 -- The page only shows the class you're playing.
@@ -28,7 +30,7 @@ local M = R:NewModule("procs", {
   replaces = "MageProcs, Shadow Word: Death indicator",
   defaults = {
     on = true, sound = true, glows = true, pos = {}, off = {},
-    brackets = true, bracketSize = 300, bracketGap = 70, bracketNames = true, bracketPos = {},
+    brackets = true, bracketSize = 320, bracketGap = 220, bracketNames = true, bracketPos = {}, counters = true,
     swd = true, swdMode = "kill", swdRisk = 0, swdSound = true, swdPos = {},
   },
 })
@@ -46,6 +48,11 @@ local function GetSpellInfo(s) return R.modules.buffs.SpellInfo(s) end
 local MOVE = { procs = "on", procSound = "sound", procPos = "pos",
   swd = "swd", swdMode = "swdMode", swdRisk = "swdRisk", swdSound = "swdSound", swdPos = "swdPos" }
 function M:Migrate()
+  -- 1.2.1: brackets moved out wide and up (Myles's screenshot); first layout was too close and low
+  if (self.db.bracketLayout or 1) < 2 then
+    self.db.bracketSize, self.db.bracketGap, self.db.bracketPos = 320, 220, {}
+    self.db.bracketLayout = 2
+  end
   if self.db.migrated then return end
   for _, from in ipairs({ "buffs", "combat" }) do
     local old = R.db.modules[from]
@@ -59,6 +66,7 @@ function M:Migrate()
 end
 
 local function ProcOn(p) return M.db.off[p.key] ~= true end
+local function Num(v) return type(v) == "number" and not IsSecret(v) and v or nil end
 
 ---------------------------------------------------------------------------
 -- The alert row
@@ -148,7 +156,7 @@ function M:BuildBrackets()
   h:SetSize(40, 40)
   h:SetMovable(true); h:EnableMouse(false)
   local p = self.db.bracketPos
-  if p and p[1] then h:SetPoint(p[1], UIParent, p[2], p[3], p[4]) else h:SetPoint("CENTER", UIParent, "CENTER", 0, -40) end
+  if p and p[1] then h:SetPoint(p[1], UIParent, p[2], p[3], p[4]) else h:SetPoint("CENTER", UIParent, "CENTER", 0, 40) end
   h:SetScript("OnDragStart", function(s) s:StartMoving() end)
   h:SetScript("OnDragStop", function(s)
     s:StopMovingOrSizing()
@@ -284,6 +292,107 @@ function M:TickBrackets()
   end
 end
 
+---------------------------------------------------------------------------
+-- Stack counters: pips over your head for a stacking buff or debuff on you
+-- (Arcane Blast). Lit pips = stacks; all lit pulses.
+---------------------------------------------------------------------------
+local PIP = 22
+function M:BuildCounter()
+  local h = self.holder
+  if not h or self.counter then return end
+  local c = CreateFrame("Frame", nil, h)
+  c:SetSize(PIP * 5, PIP)
+  c.pips = {}
+  c.pulse = c:CreateAnimationGroup(); c.pulse:SetLooping("BOUNCE")
+  local pa = c.pulse:CreateAnimation("Alpha"); pa:SetFromAlpha(1); pa:SetToAlpha(0.55); pa:SetDuration(0.35)
+  c.fade = c:CreateAnimationGroup()
+  local fa = c.fade:CreateAnimation("Alpha"); fa:SetFromAlpha(0); fa:SetToAlpha(1); fa:SetDuration(0.15)
+  c:Hide()
+  self.counter = c
+  self:PlaceCounter()
+end
+
+function M:PlaceCounter()
+  local h = self.holder
+  local c = self.counter
+  if not c then return end
+  c:ClearAllPoints()
+  c:SetPoint("CENTER", h, "CENTER", 0, (self.db.bracketSize or 320) / 2 - 20)
+end
+
+function M:Pip(i)
+  local c = self.counter
+  if c.pips[i] then return c.pips[i] end
+  local p = CreateFrame("Frame", nil, c)
+  p:SetSize(PIP, PIP)
+  p.empty = p:CreateTexture(nil, "ARTWORK"); p.empty:SetAllPoints(); p.empty:SetTexture(ART .. "pip_empty")
+  p.lit = p:CreateTexture(nil, "OVERLAY"); p.lit:SetAllPoints(); p.lit:SetTexture(ART .. "pip")
+  p.glow = p:CreateTexture(nil, "OVERLAY"); p.glow:SetPoint("CENTER"); p.glow:SetSize(PIP * 1.8, PIP * 1.8)
+  p.glow:SetTexture(ART .. "pip"); p.glow:SetBlendMode("ADD"); p.glow:SetAlpha(0.45)
+  c.pips[i] = p
+  return p
+end
+
+-- The stacking aura for a counter, or nil. Debuffs (Arcane Blast) and buffs both.
+local function FindCounter(k)
+  local U = C_UnitAuras
+  if not U then return nil end
+  for _, id in ipairs(k.ids or {}) do
+    if U.GetPlayerAuraBySpellID then
+      local ok, a = pcall(U.GetPlayerAuraBySpellID, id)
+      if ok and a then return a end
+    end
+  end
+  for _, n in ipairs(k.auras or {}) do
+    for _, filter in ipairs({ "HARMFUL", "HELPFUL" }) do
+      if U.GetAuraDataBySpellName then
+        local ok, a = pcall(U.GetAuraDataBySpellName, "player", n, filter)
+        if ok and a then return a end
+      end
+    end
+  end
+end
+
+function M:ScanCounters()
+  local h = self.holder
+  local c = self.counter
+  if not c then return end
+  local cls = self:MyClass()
+  local show, k, stacks
+  if self.db.on and self.db.counters and cls then
+    for _, kk in ipairs(cls.counters or {}) do
+      if self.db.off[kk.key] ~= true then
+        local a = FindCounter(kk)
+        local n = a and Num(a.applications)
+        if n and n > 0 then show, k, stacks = true, kk, n; break end
+      end
+    end
+  end
+  if self.counterTest then show, k, stacks = true, self.counterTest.k, self.counterTest.n end
+  if not show then
+    if c:IsShown() then c.pulse:Stop(); c:Hide() end
+    c.last = nil
+    return
+  end
+  local max = k.max or 4
+  local col = k.color or { 0.37, 0.9, 1 }
+  c:SetSize(PIP * max + 6 * (max - 1), PIP)
+  for i = 1, max do
+    local p = self:Pip(i)
+    p:ClearAllPoints()
+    p:SetPoint("LEFT", c, "LEFT", (i - 1) * (PIP + 6), 0)
+    local on = i <= stacks
+    p.lit:SetShown(on); p.glow:SetShown(on)
+    p.lit:SetVertexColor(col[1], col[2], col[3]); p.glow:SetVertexColor(col[1], col[2], col[3])
+    p.empty:SetVertexColor(col[1], col[2], col[3])
+    p:Show()
+  end
+  for i = max + 1, #c.pips do c.pips[i]:Hide() end
+  if not c:IsShown() then c:Show(); c.fade:Play() end
+  if stacks >= max then if not c.pulse:IsPlaying() then c.pulse:Play() end else c.pulse:Stop() end
+  c.last = stacks
+end
+
 -- source is "aura" or "glow"; up true/false
 function M:Set(key, source, up, info)
   local a = self.active[key]
@@ -309,7 +418,6 @@ end
 ---------------------------------------------------------------------------
 -- Seeing procs
 ---------------------------------------------------------------------------
-local function Num(v) return type(v) == "number" and not IsSecret(v) and v or nil end
 
 -- The buff for this proc on you, or nil. A buff whose details are hidden
 -- (secret) still counts as there.
@@ -401,12 +509,15 @@ function M:Test()
   self.active.test = { t = now, test = true, name = (#keys > 0) and "Other glows" or (p and p.label or "Proc"), icon = p and ProcIcon(p) or 135808 }
   keys[#keys + 1] = "test"
   self:Layout()
+  local ck = cls and cls.counters and cls.counters[1]
+  if ck and self.db.counters then self.counterTest = { k = ck, n = (ck.max or 4) - 1 }; self:ScanCounters() end
   self.frame:EnableMouse(true); self.frame:RegisterForDrag("LeftButton")
   if self.holder then self.holder:EnableMouse(true); self.holder:RegisterForDrag("LeftButton") end
   R:Print("proc alert test: drag the icon, or drag between the brackets, to move them. Gone in 15 seconds.")
   C_Timer.After(15, function()
     for _, k in ipairs(keys) do M.active[k] = nil end
     M:Layout()
+    M.counterTest = nil; M:ScanCounters()
     M.frame:EnableMouse(false)
     if M.holder then M.holder:EnableMouse(false) end
   end)
@@ -425,6 +536,11 @@ function M:Why()
     local a = self.active["p:" .. p.key]
     say("  " .. p.label .. ": " .. (not ProcOn(p) and "off" or FindAura(p) and "buff found" or "no buff")
       .. (a and a.glow and ", spell glowing" or ""))
+  end
+  for _, k in ipairs(cls and cls.counters or {}) do
+    local a = FindCounter(k)
+    local n = a and a.applications
+    say("  " .. k.label .. " stacks: " .. (not ProcOn(k) and "off" or not a and "none" or IsSecret(n) and "hidden by the game" or tostring(n)))
   end
   -- your buffs, so a missing proc's real name can be found
   local list = {}
@@ -480,11 +596,12 @@ function M:BuildPage(outer)
   toggle(card("Flank brackets", "Procs with art show as glowing brackets either side of you instead of icons."), "brackets", function() M:Layout() end)
   toggle(card("Names under them", "The proc's name and time left under each bracket."), "bracketNames", function() M:Layout() end)
   local sr = card("Size", "How tall the brackets are.")
-  W.Slider(sr, function() return M.db.bracketSize or 300 end, function(v) M.db.bracketSize = v; M:PlaceBrackets(); M:TickBrackets() end,
+  W.Slider(sr, function() return M.db.bracketSize or 300 end, function(v) M.db.bracketSize = v; M:PlaceBrackets(); M:PlaceCounter(); M:TickBrackets() end,
     180, 500, 10, function(v) return v .. " px" end, 140):SetPoint("RIGHT", -12, 0)
   local gr = card("Distance", "How far from the middle of the screen they sit.")
   W.Slider(gr, function() return M.db.bracketGap or 70 end, function(v) M.db.bracketGap = v; M:PlaceBrackets() end,
-    20, 300, 5, function(v) return v .. " px" end, 140):SetPoint("RIGHT", -12, 0)
+    20, 400, 5, function(v) return v .. " px" end, 140):SetPoint("RIGHT", -12, 0)
+  toggle(card("Stack counters", "Pips over your head for stacking spells (mage: Arcane Blast)."), "counters", function() M:ScanCounters() end)
 
   if cls then
     if cls.procs and #cls.procs > 0 then
@@ -492,6 +609,10 @@ function M:BuildPage(outer)
       for _, p in ipairs(cls.procs) do
         local row = card(p.label, p.desc or "")
         W.Toggle(row, function() return ProcOn(p) end, function(v) M.db.off[p.key] = (not v) or nil; refresh() end):SetPoint("RIGHT", -12, 0)
+      end
+      for _, k in ipairs(cls.counters or {}) do
+        local row = card(k.label .. " stacks", k.desc or "")
+        W.Toggle(row, function() return ProcOn(k) end, function(v) M.db.off[k.key] = (not v) or nil; M:ScanCounters() end):SetPoint("RIGHT", -12, 0)
       end
     end
     if cls.Options then cls.Options(M, card, caps, toggle) end
@@ -510,10 +631,11 @@ function M:OnEnable()
   self:Migrate()
   self:Build()
   self:BuildBrackets()
+  self:BuildCounter()
   R:On("SPELL_ACTIVATION_OVERLAY_GLOW_SHOW", function(id) M:OnGlow(true, id) end)
   R:On("SPELL_ACTIVATION_OVERLAY_GLOW_HIDE", function(id) M:OnGlow(false, id) end)
-  R:On("UNIT_AURA", function(unit) if unit == "player" then M:ScanAuras() end end)
-  R:On("PLAYER_ENTERING_WORLD", function() M:ScanAuras() end)
+  R:On("UNIT_AURA", function(unit) if unit == "player" then M:ScanAuras(); M:ScanCounters() end end)
+  R:On("PLAYER_ENTERING_WORLD", function() M:ScanAuras(); M:ScanCounters() end)
   local cls = self:MyClass()
   if cls and cls.Enable then cls.Enable(self) end
   self:ScanAuras()
