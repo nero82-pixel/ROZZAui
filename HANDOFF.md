@@ -2,7 +2,7 @@
 
 ROZZAui is Myles's all-in-one, modular addon for **World of Warcraft: Forever** (WoW's Forever realms, run on the modern "Mainline" client: interface 16001/16000). It replaces most of his other addons with one simple, good-looking, non-intrusive UI that grows a module at a time. This file is everything a new session needs to carry on.
 
-Version at handoff: **0.11.5** (0.10.25 is on GitHub; 0.10.26–0.11.5 local only) (`## Version:` in `ROZZAui.toc`).
+Version at handoff: **0.11.5** (on GitHub, pushed 2026-12-12) (`## Version:` in `ROZZAui.toc`).
 
 ---
 
