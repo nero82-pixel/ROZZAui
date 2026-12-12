@@ -17,11 +17,11 @@ All fixed in 0.11.6 (tests pass, not yet seen in game):
 Turn on `/rozza debug` while testing so errors show.
 
 - [x] Buffs: click casts, mouse wheel casts, group buffs, the mana fade (#3, #11). Confirmed 2026-12-12; nearby strangers dropped, your target only (0.11.7)
-- [ ] Buffs: buffing a targeted friendly player outside your group (0.11.7)
+- [x] Buffs: buffing a targeted friendly player outside your group (0.11.7). Confirmed 2026-12-12
 - [x] Combat cues: SW:D icon and Leeway slider, wand on right-click, wand sound. Confirmed 2026-12-12 (proc alerts moved to section 3)
 - [x] Target finder: working as intended. Confirmed 2026-12-12 (tweak only if bugs turn up)
-- [ ] DPS meter: shows real numbers (field names never checked) (#5)
-- [ ] Flight timer: times a flight and counts down the second time
+- [x] DPS meter: shows real numbers. Confirmed 2026-12-12 (#5)
+- [x] Flight timer: times a flight and counts down the second time. Confirmed 2026-12-12
 - [x] Sniper: panel working, "Checking" fast enough, no dropped requests. Confirmed 2026-12-12 (further tweaks later) (#2)
 - [x] Disenchant values after the 0.11.3 table fix look right. Confirmed 2026-12-12
 - [x] Mail: friend shows in Send to, and mail to them arrives. Confirmed 2026-12-12

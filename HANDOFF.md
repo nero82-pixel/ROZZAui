@@ -20,7 +20,7 @@ Earlier sessions ran in the cloud and couldn't reach his PC, so installs went vi
 
 **Next up:** Myles tests 0.10.13 in game (see the "Done in 0.10.13" list in section 8 for what to check), then works through the still-open items 11–18, and 28 once he's checked the Greater Mystic Essence sale invoice.
 
-Work from the repo. Buffs and the Target finder were confirmed in game 2026-12-12 (only buffing a target outside your group is unchecked).
+Work from the repo. Buffs and the Target finder were confirmed in game 2026-12-12 (target buffing too).
 
 ## 2. Working rules (Myles's)
 
@@ -106,8 +106,8 @@ The mock is not the game. Anything secure (clicks, macros, buying, marking) has 
 | Bags | Single bag window by category, bank window, alts, mail tracking, stack/fill bank, junk selling, Buy tab | working |
 | Farm | Sessions with vendor / AH / craft values, gold looted, history | working |
 | Map nodes | Herb/ore pins | working |
-| Threat | Threat meter, DPS meter (2 decimals) | DPS field names unverified |
-| Buffs | Missing class buffs for you, your group and your target, and picked consumables (click; class buffs also wheel/key) | working (target buffing since 0.11.7 untested) |
+| Threat | Threat meter, DPS meter (2 decimals) | working (DPS confirmed 2026-12-12) |
+| Buffs | Missing class buffs for you, your group and your target, and picked consumables (click; class buffs also wheel/key) | working (target buffing confirmed 2026-12-12) |
 | Combat cues | Proc alerts from the game's spell glow, SW:D kill icon (priests), wand on right-click, wand sound volume | SW:D, Leeway slider, wand right-click and wand sound confirmed working 2026-12-12; proc alerts deferred (TODO-v1 section 3) |
 | Target finder | `ROZZAfind` macro on the action bar: targets nearest match, `/tm !N`, drops dead targets, several names step through skull, cross, square... | working as intended, confirmed 2026-12-12 (tweak only if bugs turn up) |
 | Social | Buff thanks (rate limits, per person, "thank everyone" mode, random emote, ignores warrior shouts), emote wheel on ` | working |
@@ -129,7 +129,7 @@ The mock is not the game. Anything secure (clicks, macros, buying, marking) has 
 2. Done 2026-12-12: Sniper browse rate fine, no dropped requests; Checking fast enough.
 3. Buffs: confirm the reminder button casts on click (it uses `LeftButtonUp` + `useOnKeyDown=false`; addon secure buttons have been unreliable on Forever, see the finder).
 4. "Class extras" roadmap card is gone (0.11.0): group buffing and poisons are in Buffs, procs/SW:D/wand in Combat cues. Left from it: buff-based procs (e.g. Clearcasting, which has no spell glow). Myles (2026-12-12): the Holy Fire proc that makes the next Holy Nova free doesn't show; proc alerts as a whole moved to TODO-v1 section 3 (decide for 1.0 or later). Still planned: Fishing, Graphics. Goal: version 1.
-5. DPS meter: `C_DamageMeter` field names were never verified.
+5. Done 2026-12-12: DPS meter shows real numbers (confirmed in game).
 6. Ideas offered but not asked for: minimap pins for map nodes.
 
 ### Code review to-do (from the 0.10.12 review)
