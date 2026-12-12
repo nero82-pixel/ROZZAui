@@ -365,21 +365,34 @@ end
 
 function M:NextNearby(refresh)
   if not self.db.nearby then return nil end
-  if not ManaOK() then return nil end
+  if not ManaOK() then M.why = "mana below the line"; return nil end
   local units = Nearby()
   if #units == 0 then return nil end
-  for _, def in ipairs(self:Defs()) do
-    local spell = def.others and On(def) and self:SpellFor(def)
-    if spell then
-      for _, u in ipairs(units) do
-        local guid = UnitGUID(u)
-        if not IsSecret(guid) and not Skipped(guid) and Steady(guid, (Reachable(u, spell, true))) then
+  for _, u in ipairs(units) do
+    local guid = UnitGUID(u)
+    if IsSecret(guid) then M.why = "can't identify your target"
+    elseif Skipped(guid) then M.why = "target skipped (didn't take it)"
+    else
+      -- the buffs they're missing, and whether any of them reaches: one range
+      -- answer per person, so different spells can't flip it every second
+      local due, reach, why = {}, false, nil
+      for _, def in ipairs(self:Defs()) do
+        local spell = def.others and On(def) and self:SpellFor(def)
+        if spell then
           local yes, left = Needs(def, u, refresh)
           if yes then
-            local _, icon = M.Known(spell)
-            return { def = def, spell = spell, icon = icon, unit = u, guid = guid, who = UnitLabel(u), left = left, nearby = true }
+            due[#due + 1] = { def = def, spell = spell, left = left }
+            local ok, r = Reachable(u, spell, true)
+            if ok then reach = true else why = why or r end
           end
         end
+      end
+      if #due == 0 then M.why = "target has every buff"
+      elseif not Steady(guid, reach) then M.why = "target " .. (reach and "just came in range" or (why or "out of range"))
+      else
+        local d = due[1]
+        local _, icon = M.Known(d.spell)
+        return { def = d.def, spell = d.spell, icon = icon, unit = u, guid = guid, who = UnitLabel(u), left = d.left, nearby = true }
       end
     end
   end
@@ -429,10 +442,11 @@ end
 
 -- The next buff to cast, or nil: { def, spell, icon, left, unit, who, nearby }
 function M:Next()
-  if InCombatLockdown() or UnitIsDeadOrGhost("player") then return nil end
-  if C_Secrets and C_Secrets.ShouldAurasBeSecret and C_Secrets.ShouldAurasBeSecret() then return nil end
-  if self.db.pauseMounted and (IsMounted() or UnitOnTaxi("player")) then return nil end
-  if self.db.pauseResting and IsResting() then return nil end
+  M.why = nil
+  if InCombatLockdown() or UnitIsDeadOrGhost("player") then M.why = "combat or dead"; return nil end
+  if C_Secrets and C_Secrets.ShouldAurasBeSecret and C_Secrets.ShouldAurasBeSecret() then M.why = "auras hidden by the game"; return nil end
+  if self.db.pauseMounted and (IsMounted() or UnitOnTaxi("player")) then M.why = "mounted"; return nil end
+  if self.db.pauseResting and IsResting() then M.why = "resting"; return nil end
   local refresh = (self.db.refreshMin or 3) * 60
   for _, def in ipairs(self:Defs()) do
     if On(def) then
@@ -575,6 +589,12 @@ function M:Update()
   if not self.btn or InCombatLockdown() then return end
   local cur = self.db.reminder and self:Next() or nil
   local b, wb = self.btn, self.wheelBtn
+  -- /rozza debug: say when the button comes and goes, and why
+  local said = cur and (cur.spell .. (cur.who and (" for " .. cur.who) or "")) or nil
+  if said ~= self.lastSaid then
+    R:Debug("buff button: " .. (said and ("shows " .. said) or ("hides (" .. (M.why or "nothing due") .. ")")))
+    self.lastSaid = said
+  end
   b.cur = cur
   ClearOverrideBindings(self.wheelOwner)
   -- the reminder and the wheel button always do the same thing

@@ -2,7 +2,7 @@
 
 ROZZAui is Myles's all-in-one, modular addon for **World of Warcraft: Forever** (WoW's Forever realms, run on the modern "Mainline" client: interface 16001/16000). It replaces most of his other addons with one simple, good-looking, non-intrusive UI that grows a module at a time. This file is everything a new session needs to carry on.
 
-Version at handoff: **1.0.0** (released and on GitHub 2026-12-12) (`## Version:` in `ROZZAui.toc`).
+Version at handoff: **1.0.1** (1.0.0 is on GitHub; 1.0.1 local only) (`## Version:` in `ROZZAui.toc`).
 
 ---
 
@@ -260,6 +260,8 @@ The mock is not the game. Anything secure (clicks, macros, buying, marking) has 
 **0.11.7** (local): Myles confirmed Buffs click casting, mouse wheel, group buffs and the mana fade. He asked to drop nearby buffing of strangers unless they're targeted: `Nearby()` now only looks at "target" (no nameplate scan, no nameplate events). The setting key is still `nearby`, card renamed "Buff your target". The nameplate macro path in Update stays but is no longer reached.
 
 **1.0.0** (pushed 2026-12-12): every section 2 check in `TODO-v1.md` confirmed in game. The five extras (Fishing, Graphics, buff-based proc alerts, minimap pins, sniper DE-follow max) moved to 2.0: Settings roadmap tag now reads "IN 2.0" (`Core/Widgets.lua` TAGS.planned), README has a "Coming in 2.0" list and a Flight timer row.
+
+**1.0.1** (local): Myles: after targeting someone once, the target-buff icon popped in and out every couple of seconds. Cause not proven. `NextNearby` now takes one range answer per person (any missing buff in reach) instead of feeding each spell's range into `Steady` in turn, which could flip it; buffs they already have no longer count. With `/rozza debug` on, chat says each time the button shows or hides and why (`M.why`: combat, mounted, resting, mana, skipped, has every buff, out of range...). If it still flickers, ask for those debug lines.
 
 Still open, check in game:
 11. **Buffs mouse wheel**: confirmed working 2026-12-12.
