@@ -30,7 +30,7 @@ local M = R:NewModule("procs", {
   replaces = "MageProcs, Shadow Word: Death indicator",
   defaults = {
     on = true, sound = true, glows = true, pos = {}, off = {},
-    brackets = true, bracketSize = 460, bracketGap = 220, bracketNames = true, bracketPos = {}, counters = true,
+    brackets = true, bracketSize = 460, bracketGap = 220, bracketNames = true, bracketPos = {}, counters = true, counterPos = {},
     swd = true, swdMode = "kill", swdRisk = 0, swdSound = true, swdPos = {},
   },
 })
@@ -471,6 +471,16 @@ function M:BuildCounter()
   local pa = c.pulse:CreateAnimation("Alpha"); pa:SetFromAlpha(1); pa:SetToAlpha(0.55); pa:SetDuration(0.35)
   c.fade = c:CreateAnimationGroup()
   local fa = c.fade:CreateAnimation("Alpha"); fa:SetFromAlpha(0); fa:SetToAlpha(1); fa:SetDuration(0.15)
+  -- movable on its own: while testing it takes the mouse and says so
+  c:SetMovable(true); c:SetClampedToScreen(true); c:EnableMouse(false)
+  c:SetScript("OnDragStart", function(s) s:StartMoving() end)
+  c:SetScript("OnDragStop", function(s)
+    s:StopMovingOrSizing()
+    local a, _, rp, x, y = s:GetPoint()
+    M.db.counterPos = { a, rp, x, y }
+  end)
+  c.hint = W.Text(c, "Drag the pips", 11, "goldText", "bold", "CENTER")
+  c.hint:SetPoint("BOTTOM", c, "TOP", 0, 6); c.hint:SetShadowOffset(1, -1); c.hint:Hide()
   c:Hide()
   self.counter = c
   self:PlaceCounter()
@@ -481,7 +491,9 @@ function M:PlaceCounter()
   local c = self.counter
   if not c then return end
   c:ClearAllPoints()
-  c:SetPoint("CENTER", h, "CENTER", 0, (self.db.bracketSize or 460) * 0.31 - 10) -- just under the tops of the art
+  local p = self.db.counterPos
+  if p and p[1] then c:SetPoint(p[1], UIParent, p[2], p[3], p[4])
+  else c:SetPoint("CENTER", h, "CENTER", 0, (self.db.bracketSize or 460) * 0.31 - 10) end -- just under the tops of the art
 end
 
 function M:Pip(i)
@@ -674,7 +686,10 @@ function M:Test()
   keys[#keys + 1] = "test"
   self:Layout()
   local ck = cls and cls.counters and cls.counters[1]
-  if ck and self.db.counters then self.counterTest = { k = ck, n = (ck.max or 4) - 1 }; self:ScanCounters() end
+  if ck and self.db.counters then
+    self.counterTest = { k = ck, n = (ck.max or 4) - 1 }; self:ScanCounters()
+    if self.counter then self.counter:EnableMouse(true); self.counter:RegisterForDrag("LeftButton"); self.counter.hint:Show() end
+  end
   self.frame:EnableMouse(true); self.frame:RegisterForDrag("LeftButton")
   if self.grip and self.db.brackets then self.grip:Show() end
   R:Print("proc alert test: drag the icon, or the 'Drag to move' grip between the brackets. Gone in 15 seconds.")
@@ -682,6 +697,7 @@ function M:Test()
     -- always hand the mouse back, even if tidying up fails
     M.frame:EnableMouse(false)
     if M.grip then M.grip:Hide() end
+    if M.counter then M.counter:EnableMouse(false); M.counter.hint:Hide() end
     for _, k in ipairs(keys) do M.active[k] = nil end
     M.counterTest = nil
     local ok, err = pcall(function() M:Layout(); M:ScanCounters() end)
@@ -768,6 +784,8 @@ function M:BuildPage(outer)
   W.Slider(gr, function() return M.db.bracketGap or 70 end, function(v) M.db.bracketGap = v; M:PlaceBrackets() end,
     20, 400, 5, function(v) return v .. " px" end, 140):SetPoint("RIGHT", -12, 0)
   toggle(card("Stack counters", "Pips over your head for stacking spells (mage: Arcane Blast)."), "counters", function() M:ScanCounters() end)
+  local cr = card("Stack counter position", "Test alert lets you drag the pips anywhere. Reset puts them back above you.")
+  W.Button(cr, "Reset", "secondary", function() M.db.counterPos = {}; M:PlaceCounter() end):SetPoint("RIGHT", -12, 0)
 
   if cls then
     if cls.procs and #cls.procs > 0 then
