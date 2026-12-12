@@ -22,7 +22,7 @@ If you do use the source ZIP, rename the folder from `ROZZAui-main` to `ROZZAui`
 | Threat | Small threat meter in combat, tiny DPS meter | ForeverThreat |
 | Social | Thanks people who buff you (limits you set: per person, every N seconds, or "thank everyone" spaced out), emote wheel on the ` key | TFTB, EmoteForever |
 | Buffs | Missing-buff reminder for you, your group and your target, plus food, flasks, oils and poisons: click, key or mouse wheel to cast (out of combat only) | BuffTap |
-| Procs | Big proc alerts from your buffs and spell glows, set up per class (mage: Clearcasting, Hot Streak, Fingers of Frost, Brain Freeze, Missile Barrage; priest: Shadow Word: Death kill icon with adjustable leeway) | MageProcs |
+| Procs | Proc alerts as glowing flank brackets either side of you (burning down as the proc runs out, splitting for charges), or big icons, from your buffs and spell glows, set up per class (mage: Clearcasting, Hot Streak, Fingers of Frost, Brain Freeze, Missile Barrage; priest: Shadow Word: Death kill icon with adjustable leeway) | MageProcs |
 | Combat cues | Right-click an enemy to shoot your wand, wand sound volume | MeffortSuite (wand) |
 | Target finder | Type names, press Find (from a macro on your bar) to target and mark the nearest match | |
 | Flight timer | Times each flight path and counts down the next time you take it | |

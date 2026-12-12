@@ -10,7 +10,9 @@
 --
 -- Each class file (Mage.lua, Priest.lua...) calls M:Class(file, def):
 --   def.name     shown as the section header
---   def.procs    { key, label, desc, auras = {names}, ids = {spellIDs}, glow = {spell names} }
+--   def.procs    { key, label, desc, auras = {names}, ids = {spellIDs}, glow = {spell names},
+--                  art = texture name in Media/Procs (shows as flank brackets),
+--                  side = "left"|"right" (its home side), charges = max charges }
 --   def.Options  optional: function(M, card, caps, toggle) for extra settings
 --   def.Enable   optional: function(M) at login
 -- The page only shows the class you're playing.
@@ -26,6 +28,7 @@ local M = R:NewModule("procs", {
   replaces = "MageProcs, Shadow Word: Death indicator",
   defaults = {
     on = true, sound = true, glows = true, pos = {}, off = {},
+    brackets = true, bracketSize = 300, bracketGap = 70, bracketNames = true, bracketPos = {},
     swd = true, swdMode = "kill", swdRisk = 0, swdSound = true, swdPos = {},
   },
 })
@@ -107,6 +110,8 @@ function M:Layout()
   local list = {}
   for key, a in pairs(self.active) do list[#list + 1] = { key = key, a = a } end
   table.sort(list, function(x, y) return x.a.t < y.a.t end)
+  -- procs with art go to the brackets if a side is free; the rest are icons
+  list = self:PlaceOnBrackets(list)
   local n = #list
   for i, e in ipairs(list) do
     local c = self:Icon(i)
@@ -123,6 +128,162 @@ function M:Layout()
   for i = n + 1, #f.icons do f.icons[i]:Hide(); f.icons[i].key = nil end
 end
 
+---------------------------------------------------------------------------
+-- Flank brackets: a crescent of art either side of you, for procs that have
+-- art. Each proc has a home side; if that's taken it uses the other, and if
+-- both are taken it falls back to an icon. Timed procs burn down from the
+-- top; procs with charges lose a share per charge used.
+-- Textures are 256x512, crescent bowing left with its tips ~89% across; the
+-- right side is the same texture flipped.
+---------------------------------------------------------------------------
+local ART = "Interface\\AddOns\\ROZZAui\\Media\\Procs\\"
+local TIPS = 0.89
+-- flicker: seconds per half-pulse, and how low it dips
+local FLICKER = { arcane = { 0.11, 0.72 }, clearcast = { 0.13, 0.75 }, brainfreeze = { 0.13, 0.75 },
+  fire = { 0.18, 0.8 }, frost = { 1.4, 0.86 } }
+
+function M:BuildBrackets()
+  if self.holder then return end
+  local h = CreateFrame("Frame", "ROZZAuiProcBrackets", UIParent)
+  h:SetSize(40, 40)
+  h:SetMovable(true); h:EnableMouse(false)
+  local p = self.db.bracketPos
+  if p and p[1] then h:SetPoint(p[1], UIParent, p[2], p[3], p[4]) else h:SetPoint("CENTER", UIParent, "CENTER", 0, -40) end
+  h:SetScript("OnDragStart", function(s) s:StartMoving() end)
+  h:SetScript("OnDragStop", function(s)
+    s:StopMovingOrSizing()
+    local a, _, rp, x, y = s:GetPoint()
+    M.db.bracketPos = { a, rp, x, y }
+  end)
+  h.sides = {}
+  for _, side in ipairs({ "left", "right" }) do
+    local b = CreateFrame("Frame", nil, h)
+    b.side = side
+    b.ghost = b:CreateTexture(nil, "BACKGROUND")
+    b.ghost:SetAllPoints(); b.ghost:SetAlpha(0.14)
+    b.tex = b:CreateTexture(nil, "ARTWORK")
+    b.tex:SetPoint("BOTTOMLEFT"); b.tex:SetPoint("BOTTOMRIGHT")
+    b.name = W.Text(h, "", 13, "goldText", "bold", "CENTER")
+    b.time = W.Text(h, "", 11, "muted", nil, "CENTER")
+    b.name:SetShadowOffset(1, -1); b.time:SetShadowOffset(1, -1)
+    b.flicker = b.tex:CreateAnimationGroup()
+    b.flicker:SetLooping("BOUNCE")
+    b.flickerA = b.flicker:CreateAnimation("Alpha")
+    b.fade = b:CreateAnimationGroup()
+    local fa = b.fade:CreateAnimation("Alpha"); fa:SetFromAlpha(0); fa:SetToAlpha(1); fa:SetDuration(0.2)
+    b:Hide()
+    h.sides[side] = b
+  end
+  h.elapsed = 0
+  h:SetScript("OnUpdate", function(s, el)
+    s.elapsed = s.elapsed + el
+    if s.elapsed < 0.05 then return end
+    s.elapsed = 0
+    M:TickBrackets()
+  end)
+  self.holder = h
+  self:PlaceBrackets()
+end
+
+function M:PlaceBrackets()
+  local h = self.holder
+  if not h then return end
+  local hgt = self.db.bracketSize or 300
+  local w = hgt / 2
+  local gap = self.db.bracketGap or 70 -- centre of the screen to the bracket's tips
+  h:SetSize(math.max(40, gap * 2), hgt) -- the grab area between them when testing
+  for side, b in pairs(h.sides) do
+    local dir = side == "left" and -1 or 1
+    b:SetSize(w, hgt)
+    b:ClearAllPoints()
+    b:SetPoint("CENTER", h, "CENTER", dir * (gap + (TIPS - 0.5) * w), 0)
+    b.name:ClearAllPoints()
+    b.name:SetPoint("TOP", b, "BOTTOM", -dir * (TIPS - 0.5) * w * 0.6, -2)
+    b.time:ClearAllPoints()
+    b.time:SetPoint("TOP", b.name, "BOTTOM", 0, -1)
+  end
+end
+
+-- Takes the sorted active list, puts what fits on the brackets, returns the rest.
+function M:PlaceOnBrackets(list)
+  local h = self.holder
+  if not h then return list end
+  local taken, rest = {}, {}
+  if self.db.brackets then
+    -- newest first, so a fresh proc gets its home side
+    for i = #list, 1, -1 do
+      local e = list[i]
+      local art = e.a.art
+      if art then
+        local home = e.a.side == "right" and "right" or "left"
+        local other = home == "left" and "right" or "left"
+        local side = (not taken[home] and home) or (not taken[other] and other) or nil
+        if side then taken[side] = e; e.onBracket = true end
+      end
+    end
+  end
+  for _, e in ipairs(list) do if not e.onBracket then rest[#rest + 1] = e end end
+  for side, b in pairs(h.sides) do
+    local e = taken[side]
+    if e then
+      local a = e.a
+      if b.key ~= e.key or not b:IsShown() then
+        local file = ART .. a.art
+        b.tex:SetTexture(file); b.ghost:SetTexture(file)
+        local l, r = 0, 1
+        if side == "right" then l, r = 1, 0 end
+        b.ghost:SetTexCoord(l, r, 0, 1)
+        local fl = FLICKER[a.art] or { 0.2, 0.85 }
+        b.flicker:Stop()
+        b.flickerA:SetFromAlpha(1); b.flickerA:SetToAlpha(fl[2]); b.flickerA:SetDuration(fl[1])
+        b:Show(); b.fade:Play(); b.flicker:Play()
+      end
+      b.key, b.a = e.key, a
+      b.name:SetText(self.db.bracketNames and (a.name or "") or "")
+      b.name:SetShown(self.db.bracketNames); b.time:SetShown(self.db.bracketNames)
+    elseif b:IsShown() then
+      b.flicker:Stop(); b:Hide(); b.key, b.a = nil, nil
+      b.name:Hide(); b.time:Hide()
+    end
+  end
+  self:TickBrackets()
+  return rest
+end
+
+-- How much of the bracket is left: charges, else time, else full.
+function M.BracketFill(a, now)
+  if a.max and a.max > 1 and a.stacks and a.stacks > 0 then
+    return math.min(1, a.stacks / a.max), a.stacks .. " of " .. a.max
+  end
+  if a.exp and a.dur and a.dur > 0 then
+    local left = math.max(0, a.exp - now)
+    return math.min(1, left / a.dur), (left >= 1 and math.floor(left + 0.5) .. "s" or "")
+  end
+  return 1, ""
+end
+
+function M:TickBrackets()
+  local h = self.holder
+  if not h then return end
+  local now = GetTime()
+  for side, b in pairs(h.sides) do
+    if b.a and b:IsShown() then
+      local f, label = M.BracketFill(b.a, now)
+      local hgt = b:GetHeight()
+      if f <= 0.01 then
+        b.tex:Hide()
+      else
+        b.tex:Show()
+        b.tex:SetHeight(math.max(1, hgt * f))
+        local l, r = 0, 1
+        if side == "right" then l, r = 1, 0 end
+        b.tex:SetTexCoord(l, r, 1 - f, 1)
+      end
+      b.time:SetText(label)
+    end
+  end
+end
+
 -- source is "aura" or "glow"; up true/false
 function M:Set(key, source, up, info)
   local a = self.active[key]
@@ -136,7 +297,8 @@ function M:Set(key, source, up, info)
     if info then
       a.name = info.name or a.name
       a.icon = info.icon or a.icon
-      if source == "aura" then a.exp, a.dur = info.exp, info.dur end
+      a.art, a.side, a.max = info.art or a.art, info.side or a.side, info.max or a.max
+      if source == "aura" then a.exp, a.dur, a.stacks = info.exp, info.dur, info.stacks end
     end
   elseif a then
     a[source] = nil
@@ -186,7 +348,8 @@ function M:ScanAuras()
     local a = ProcOn(p) and FindAura(p)
     if a then
       self:Set("p:" .. p.key, "aura", true, { name = p.label, icon = ProcIcon(p, a),
-        exp = Num(a.expirationTime), dur = Num(a.duration) })
+        exp = Num(a.expirationTime), dur = Num(a.duration), stacks = Num(a.applications),
+        art = p.art, side = p.side, max = p.charges })
     else
       self:Set("p:" .. p.key, "aura", false)
     end
@@ -210,7 +373,7 @@ function M:OnGlow(show, id)
   local p = self:ProcForGlow(id)
   if p then
     if not ProcOn(p) then return end
-    self:Set("p:" .. p.key, "glow", show, { name = p.label, icon = ProcIcon(p) })
+    self:Set("p:" .. p.key, "glow", show, { name = p.label, icon = ProcIcon(p), art = p.art, side = p.side, max = p.charges })
   else
     if show and not self.db.glows then return end
     local name, icon = GetSpellInfo(id)
@@ -221,15 +384,31 @@ end
 
 function M:Test()
   local cls = self:MyClass()
+  local now = GetTime()
+  local keys = {}
+  -- one bracket proc per side (burning down over the test), plus an icon
+  local used = {}
+  for _, p in ipairs(cls and cls.procs or {}) do
+    if self.db.brackets and p.art and not used[p.side or "left"] then
+      used[p.side or "left"] = true
+      local key = "test:" .. p.key
+      self.active[key] = { t = now, test = true, name = p.label, icon = ProcIcon(p), art = p.art, side = p.side,
+        exp = now + 15, dur = 15 }
+      keys[#keys + 1] = key
+    end
+  end
   local p = cls and cls.procs and cls.procs[1]
-  local key = "test"
-  self.active[key] = { t = GetTime(), test = true, name = p and p.label or "Proc", icon = p and ProcIcon(p) or 135808 }
+  self.active.test = { t = now, test = true, name = (#keys > 0) and "Other glows" or (p and p.label or "Proc"), icon = p and ProcIcon(p) or 135808 }
+  keys[#keys + 1] = "test"
   self:Layout()
   self.frame:EnableMouse(true); self.frame:RegisterForDrag("LeftButton")
-  R:Print("proc alert test: drag it where you want it. It goes away in 15 seconds.")
+  if self.holder then self.holder:EnableMouse(true); self.holder:RegisterForDrag("LeftButton") end
+  R:Print("proc alert test: drag the icon, or drag between the brackets, to move them. Gone in 15 seconds.")
   C_Timer.After(15, function()
-    M.active[key] = nil; M:Layout()
+    for _, k in ipairs(keys) do M.active[k] = nil end
+    M:Layout()
     M.frame:EnableMouse(false)
+    if M.holder then M.holder:EnableMouse(false) end
   end)
 end
 
@@ -272,7 +451,7 @@ function M:BuildPage(outer)
   local PAD, y = 22, -20
   local cls = self:MyClass()
   W.Text(page, "Procs", 16, "text", "bold"):SetPoint("TOPLEFT", PAD, y)
-  local sub = W.Text(page, "A big icon pops up when one of your spells procs, until you use it or it runs out.", 12, "muted")
+  local sub = W.Text(page, "When one of your spells procs, glowing brackets light up either side of you (or a big icon) until you use it or it runs out.", 12, "muted")
   sub:SetPoint("TOPLEFT", PAD, y - 24); sub:SetPoint("RIGHT", page, "RIGHT", -PAD, 0); sub:SetWordWrap(true)
   y = y - 66
 
@@ -291,11 +470,21 @@ function M:BuildPage(outer)
   local function refresh() M:ScanAuras() end
 
   caps("Alerts")
-  toggle(card("Proc alerts", "Big icons for your procs."), "on", function() if not M.db.on then M.active = {}; M:Layout() else refresh() end end)
+  toggle(card("Proc alerts", "Brackets or big icons for your procs."), "on", function() if not M.db.on then M.active = {}; M:Layout() else refresh() end end)
   toggle(card("Sound", "A short chime when a proc starts."), "sound")
   toggle(card("Other spell glows", "Also show any spell the game lights up that isn't listed below."), "glows")
   local tr = card("Position", "Shows a test alert for 15 seconds so you can drag it.")
   W.Button(tr, "Test alert", "primary", function() M:Test() end):SetPoint("RIGHT", -12, 0)
+
+  caps("Flank brackets")
+  toggle(card("Flank brackets", "Procs with art show as glowing brackets either side of you instead of icons."), "brackets", function() M:Layout() end)
+  toggle(card("Names under them", "The proc's name and time left under each bracket."), "bracketNames", function() M:Layout() end)
+  local sr = card("Size", "How tall the brackets are.")
+  W.Slider(sr, function() return M.db.bracketSize or 300 end, function(v) M.db.bracketSize = v; M:PlaceBrackets(); M:TickBrackets() end,
+    180, 500, 10, function(v) return v .. " px" end, 140):SetPoint("RIGHT", -12, 0)
+  local gr = card("Distance", "How far from the middle of the screen they sit.")
+  W.Slider(gr, function() return M.db.bracketGap or 70 end, function(v) M.db.bracketGap = v; M:PlaceBrackets() end,
+    20, 300, 5, function(v) return v .. " px" end, 140):SetPoint("RIGHT", -12, 0)
 
   if cls then
     if cls.procs and #cls.procs > 0 then
@@ -320,6 +509,7 @@ end
 function M:OnEnable()
   self:Migrate()
   self:Build()
+  self:BuildBrackets()
   R:On("SPELL_ACTIVATION_OVERLAY_GLOW_SHOW", function(id) M:OnGlow(true, id) end)
   R:On("SPELL_ACTIVATION_OVERLAY_GLOW_HIDE", function(id) M:OnGlow(false, id) end)
   R:On("UNIT_AURA", function(unit) if unit == "player" then M:ScanAuras() end end)
