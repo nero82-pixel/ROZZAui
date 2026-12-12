@@ -1148,6 +1148,25 @@ do
   step("pick it", function() R.BagMail.sug.rows[1]:GetScript("OnClick")(R.BagMail.sug.rows[1]) end)
   print("  To:", box:GetText(), "list shown", R.BagMail.sug:IsShown())
   assert(box:GetText() == "Bobina Quickfoot" and not R.BagMail.sug:IsShown())
+  step("12 alts don't push friends out", function()
+    local chars = R.modules.bags.db.chars.S6925
+    for i = 1, 12 do chars["Alt" .. string.char(64 + i)] = chars["Alt" .. string.char(64 + i)] or {} end
+    box:SetText(""); box.__scripts.OnTextChanged(box)
+    local t = table.concat(rows(), "\n")
+    print("  first rows:", (t:gsub("\n", " / ")))
+    assert(t:find("Bobby Strongarm") and t:find("Carla Fenwick"))
+    for i = 1, 12 do chars["Alt" .. string.char(64 + i)] = nil end
+  end)
+  step("friend on a connected realm (other server number, same realm name)", function()
+    BN[1].gameAccountInfo.playerGuid = "Player-7000-0001"
+    BN[1].gameAccountInfo.realmName = GetRealmName()
+    local t = {}
+    for _, p in ipairs(R.BagMail:People()) do t[#t + 1] = p.name end
+    assert(table.concat(t, ","):find("Bobby Strongarm"), table.concat(t, ","))
+    BN[1].gameAccountInfo.realmName = "Elsewhere"
+    for _, p in ipairs(R.BagMail:People()) do assert(not (p.name == "Bobby Strongarm" and p.online), "other realm") end
+  end)
+  step("mailcheck", function() SlashCmdList.ROZZAUI("mailcheck") end)
   BNGetNumFriends, C_BattleNet, C_FriendList = nil, nil, nil
 end
 print("---- THREAT ----")

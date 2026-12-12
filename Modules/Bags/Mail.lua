@@ -88,6 +88,13 @@ local function SameServer(guid)
   local s = Server(guid)
   return not s or ("S" .. s) == D.GroupKey()
 end
+-- A Battle.net friend's character you can mail: same server, or (connected
+-- realms have their own server number) the same realm name as yours.
+local function MailableServer(g)
+  if SameServer(g.playerGuid) then return true end
+  local theirs, mine = Plain(g.realmName), Plain(GetRealmName and GetRealmName())
+  return theirs ~= nil and theirs == mine
+end
 local function SameGame(info)
   local p = info and info.wowProjectID
   return not (p and WOW_PROJECT_ID and not R.IsSecret(p) and p ~= WOW_PROJECT_ID)
@@ -147,8 +154,8 @@ function Mail:People()
     seen[name:lower()] = #list + 1
     list[#list + 1] = { name = name, note = note, online = online, label = label }
   end
-  -- your own characters
-  for _, c in ipairs(D.Characters()) do add(c.name, "your alt") end
+  -- Friends come before your alts: with 10+ alts they'd otherwise fill
+  -- every row and no friend would ever show until you typed.
   -- Battle.net friends on a character now
   local online, tags = {}, {}
   if BNGetNumFriends and C_BattleNet and C_BattleNet.GetFriendAccountInfo then
@@ -161,7 +168,7 @@ function Mail:People()
           tags[tag] = true
           for _, g in ipairs(GameAccounts(i)) do
             local name = Plain(g.characterName)
-            if name and IsWoW(g) and SameGame(g) and SameServer(g.playerGuid) and g.isOnline ~= false then
+            if name and IsWoW(g) and SameGame(g) and MailableServer(g) and g.isOnline ~= false then
               online[name] = true
               add(name, tag:match("^[^#]+"), true, tag:match("^[^#]+"))
             end
@@ -180,19 +187,68 @@ function Mail:People()
       end
     end
   end
+  -- your own characters
+  for _, c in ipairs(D.Characters()) do add(c.name, "your alt") end
   -- Battle.net friends' other characters (only friends still on your list)
   for tag, chars in pairs(FriendAlts()) do
     if tags[tag] or not next(tags) then
       local who = tag:match("^[^#]+")
       local names = {}
       for name, c in pairs(chars) do
-        if not online[name] and SameServer(c.guid) then names[#names + 1] = name end
+        if not online[name] and MailableServer({ playerGuid = c.guid, realmName = c.realm }) then names[#names + 1] = name end
       end
       table.sort(names)
       for _, name in ipairs(names) do add(name, who .. "'s alt", false, who) end
     end
   end
   return list
+end
+
+-- /rozza mailcheck: what the game gives us for friends, and why each is or isn't offered
+function Mail:Why()
+  local say = function(s) R:Print(s) end
+  local function show(v) if R.IsSecret(v) then return "(hidden)" end return tostring(v) end
+  say("Mail suggestions: you are " .. show(D.Me()) .. ", server " .. show(D.GroupKey()) .. ", realm " .. show(GetRealmName and GetRealmName()))
+  if C_FriendList and C_FriendList.GetNumFriends then
+    local n = C_FriendList.GetNumFriends()
+    say("Character friends: " .. show(n))
+    if type(n) == "number" and not R.IsSecret(n) then
+      for i = 1, math.min(n, 15) do
+        local f = C_FriendList.GetFriendInfoByIndex(i)
+        say("  " .. i .. ": " .. (f and (show(f.name) .. (f.connected and " online" or " offline")) or "no info"))
+      end
+    end
+  else
+    say("Character friends: the game has no friend list API here")
+  end
+  if BNGetNumFriends and C_BattleNet and C_BattleNet.GetFriendAccountInfo then
+    local total = BNGetNumFriends()
+    say("Battle.net friends: " .. show(total))
+    if type(total) == "number" and not R.IsSecret(total) then
+      for i = 1, math.min(total, 15) do
+        local acc = C_BattleNet.GetFriendAccountInfo(i)
+        local who = acc and (Plain(acc.accountName) and "a friend" or "?") or "no info"
+        local tag = acc and Plain(acc.battleTag)
+        local games = GameAccounts(i)
+        if #games == 0 then say("  " .. i .. ": " .. (tag and tag:match("^[^#]+") or who) .. ": not in a game") end
+        for _, g in ipairs(games) do
+          local name = Plain(g.characterName)
+          local why = not name and "no character name"
+            or not IsWoW(g) and ("playing " .. show(g.clientProgram))
+            or not SameGame(g) and ("other WoW version (" .. show(g.wowProjectID) .. " vs " .. show(WOW_PROJECT_ID) .. ")")
+            or not MailableServer(g) and ("other server " .. show(Server(g.playerGuid)) .. ", realm " .. show(g.realmName))
+            or g.isOnline == false and "offline" or "offered"
+          say("  " .. i .. ": " .. (tag and tag:match("^[^#]+") or who) .. " on " .. show(name) .. ": " .. why)
+        end
+      end
+    end
+  else
+    say("Battle.net friends: not available")
+  end
+  local p = self:People()
+  local alts, friends = 0, 0
+  for _, x in ipairs(p) do if x.note == "your alt" then alts = alts + 1 else friends = friends + 1 end end
+  say("Offered: " .. friends .. " friends, " .. alts .. " of your characters.")
 end
 
 -- People whose name (any word of it) or friend's name starts with what's typed

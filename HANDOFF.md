@@ -2,7 +2,7 @@
 
 ROZZAui is Myles's all-in-one, modular addon for **World of Warcraft: Forever** (WoW's Forever realms, run on the modern "Mainline" client: interface 16001/16000). It replaces most of his other addons with one simple, good-looking, non-intrusive UI that grows a module at a time. This file is everything a new session needs to carry on.
 
-Version at handoff: **0.11.3** (0.10.25 is on GitHub; 0.10.26–0.11.3 local only) (`## Version:` in `ROZZAui.toc`).
+Version at handoff: **0.11.4** (0.10.25 is on GitHub; 0.10.26–0.11.4 local only) (`## Version:` in `ROZZAui.toc`).
 
 ---
 
@@ -243,6 +243,11 @@ The mock is not the game. Anything secure (clicks, macros, buying, marking) has 
 - `P.Cut()` with Goldwright as the source uses `Goldwright.CUT[house side]` (measured from sale mails), rounded to a whole percent; the 5%/15% setting is the fallback.
 - Price source checked, no change: mats come from `P.AHAvg`/`P.AHMin` through `Goldwright.ItemData`, which already takes the newest of the data pack, your own full scan and your last search of that item. Sniper caches DE values for 2 min.
 - To recheck the table: scratchpad script `de_compare.py` (loads both files in lupa and diffs Results against DISENCHANT_GROUPS); the test "disenchant table matches Forever's groups" spot-checks it.
+
+**0.11.4** (local): mail "send to" list wasn't showing friends (Myles: his alts show, friends don't). Not reproduced, guessed causes fixed:
+- Order is now online Battle.net friends, character friends, your alts, then friends' alts. Before, alts came first and with 10+ alts filled every row until you typed.
+- Battle.net friends (and their remembered alts) on another server number but the same realm name (connected realms) are offered: `MailableServer` in Mail.lua.
+- `/rozza mailcheck` prints what the game returns for character and Battle.net friends and why each is or isn't offered. If friends still don't show, get that output.
 
 Still open, check in game:
 11. **Buffs mouse wheel**: fixed in 0.10.26 (own key-down button `ROZZAuiBuffWheel`); confirm in game.
