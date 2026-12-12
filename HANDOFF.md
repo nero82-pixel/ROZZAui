@@ -109,7 +109,7 @@ The mock is not the game. Anything secure (clicks, macros, buying, marking) has 
 | Map nodes | Herb/ore pins | working |
 | Threat | Threat meter, DPS meter (2 decimals) | DPS field names unverified |
 | Buffs | Missing class buffs for you, your group and your target, and picked consumables (click; class buffs also wheel/key) | working (target buffing since 0.11.7 untested) |
-| Combat cues | Proc alerts from the game's spell glow, SW:D kill icon (priests), wand on right-click, wand sound volume | **needs in-game test** (new in 0.11.0) |
+| Combat cues | Proc alerts from the game's spell glow, SW:D kill icon (priests), wand on right-click, wand sound volume | SW:D, Leeway slider, wand right-click and wand sound confirmed working 2026-12-12; proc alerts deferred (TODO-v1 section 3) |
 | Target finder | `ROZZAfind` macro on the action bar: targets nearest match, `/tm !N`, drops dead targets, several names step through skull, cross, square... | **needs in-game test**; Myles parked it ("enough on the target for now") |
 | Social | Buff thanks (rate limits, per person, "thank everyone" mode, random emote, ignores warrior shouts), emote wheel on ` | working |
 
@@ -129,7 +129,7 @@ The mock is not the game. Anything secure (clicks, macros, buying, marking) has 
 1. Get Myles's in-game results for the Buffs module and the Target finder (pushed before testing was finished).
 2. Sniper: real-world limits on Forever (how often the AH can be browsed without dropped requests) are unknown; default 5 s. Watch for his reports.
 3. Buffs: confirm the reminder button casts on click (it uses `LeftButtonUp` + `useOnKeyDown=false`; addon secure buttons have been unreliable on Forever, see the finder).
-4. "Class extras" roadmap card is gone (0.11.0): group buffing and poisons are in Buffs, procs/SW:D/wand in Combat cues. Left from it: buff-based procs (e.g. Clearcasting, which has no spell glow). Still planned: Fishing, Graphics. Goal: version 1.
+4. "Class extras" roadmap card is gone (0.11.0): group buffing and poisons are in Buffs, procs/SW:D/wand in Combat cues. Left from it: buff-based procs (e.g. Clearcasting, which has no spell glow). Myles (2026-12-12): the Holy Fire proc that makes the next Holy Nova free doesn't show; proc alerts as a whole moved to TODO-v1 section 3 (decide for 1.0 or later). Still planned: Fishing, Graphics. Goal: version 1.
 5. DPS meter: `C_DamageMeter` field names were never verified.
 6. Ideas offered but not asked for: minimap pins for map nodes.
 

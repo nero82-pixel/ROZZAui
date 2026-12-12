@@ -18,7 +18,7 @@ Turn on `/rozza debug` while testing so errors show.
 
 - [x] Buffs: click casts, mouse wheel casts, group buffs, the mana fade (#3, #11). Confirmed 2026-12-12; nearby strangers dropped, your target only (0.11.7)
 - [ ] Buffs: buffing a targeted friendly player outside your group (0.11.7)
-- [ ] Combat cues: proc alerts, SW:D icon and Leeway slider, wand on right-click (and camera still turns), wand sound
+- [x] Combat cues: SW:D icon and Leeway slider, wand on right-click, wand sound. Confirmed 2026-12-12 (proc alerts moved to section 3)
 - [ ] Target finder: still parked ("enough on the target for now")
 - [ ] DPS meter: shows real numbers (field names never checked) (#5)
 - [ ] Flight timer: times a flight and counts down the second time
@@ -31,7 +31,7 @@ Turn on `/rozza debug` while testing so errors show.
 
 - [ ] Fishing module (double-click cast, auto lure, catch log)
 - [ ] Graphics module (settings and presets in one panel)
-- [ ] Buff-based proc alerts (Clearcasting etc., no spell glow)
+- [ ] Proc alerts (Combat cues): not yet checked in game. Missing: the Holy Fire proc that makes the next Holy Nova cost no mana doesn't show; alerts only come from the game's spell glow, and this one probably needs reading from your buffs instead (like Clearcasting)
 - [ ] Minimap pins for map nodes (idea only)
 - [ ] Sniper "follow DE value" auto-max (idea only)
 
