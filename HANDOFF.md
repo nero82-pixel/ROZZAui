@@ -2,7 +2,7 @@
 
 ROZZAui is Myles's all-in-one, modular addon for **World of Warcraft: Forever** (WoW's Forever realms, run on the modern "Mainline" client: interface 16001/16000). It replaces most of his other addons with one simple, good-looking, non-intrusive UI that grows a module at a time. This file is everything a new session needs to carry on.
 
-Version at handoff: **0.11.4** (0.10.25 is on GitHub; 0.10.26–0.11.4 local only) (`## Version:` in `ROZZAui.toc`).
+Version at handoff: **0.11.5** (0.10.25 is on GitHub; 0.10.26–0.11.5 local only) (`## Version:` in `ROZZAui.toc`).
 
 ---
 
@@ -248,6 +248,8 @@ The mock is not the game. Anything secure (clicks, macros, buying, marking) has 
 - Order is now online Battle.net friends, character friends, your alts, then friends' alts. Before, alts came first and with 10+ alts filled every row until you typed.
 - Battle.net friends (and their remembered alts) on another server number but the same realm name (connected realms) are offered: `MailableServer` in Mail.lua.
 - `/rozza mailcheck` prints what the game returns for character and Battle.net friends and why each is or isn't offered. If friends still don't show, get that output.
+
+**0.11.5** (local): mailcheck showed the real cause. Myles is on server 6797, his Battle.net friend's character (same world, Redridge) on 6923, and Forever gives no realm names (GetRealmName and gameAccountInfo.realmName both empty). `MailableServer` now offers a friend when there are no realm names to compare. His character friends list is empty (0); his alts are all under S6797. Unconfirmed: that mail to a 6923 character actually sends.
 
 Still open, check in game:
 11. **Buffs mouse wheel**: fixed in 0.10.26 (own key-down button `ROZZAuiBuffWheel`); confirm in game.

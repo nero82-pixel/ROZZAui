@@ -1165,6 +1165,13 @@ do
     assert(table.concat(t, ","):find("Bobby Strongarm"), table.concat(t, ","))
     BN[1].gameAccountInfo.realmName = "Elsewhere"
     for _, p in ipairs(R.BagMail:People()) do assert(not (p.name == "Bobby Strongarm" and p.online), "other realm") end
+    -- Forever: other server number, no realm names anywhere
+    BN[1].gameAccountInfo.realmName = nil
+    local grn = GetRealmName; GetRealmName = function() return "" end
+    local found
+    for _, p in ipairs(R.BagMail:People()) do if p.name == "Bobby Strongarm" and p.online then found = true end end
+    GetRealmName = grn
+    assert(found, "no realm names: offered")
   end)
   step("mailcheck", function() SlashCmdList.ROZZAUI("mailcheck") end)
   BNGetNumFriends, C_BattleNet, C_FriendList = nil, nil, nil

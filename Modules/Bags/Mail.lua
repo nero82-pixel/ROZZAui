@@ -89,11 +89,15 @@ local function SameServer(guid)
   return not s or ("S" .. s) == D.GroupKey()
 end
 -- A Battle.net friend's character you can mail: same server, or (connected
--- realms have their own server number) the same realm name as yours.
+-- realms have their own server number) the same realm name as yours. Forever
+-- gives no realm names at all and puts friends in the same world on other
+-- server numbers (Myles 6797, his friend 6923), so with no names to compare
+-- they're offered; the mailbox says so if one can't be sent to.
 local function MailableServer(g)
   if SameServer(g.playerGuid) then return true end
   local theirs, mine = Plain(g.realmName), Plain(GetRealmName and GetRealmName())
-  return theirs ~= nil and theirs == mine
+  if not (theirs and mine) then return true end
+  return theirs == mine
 end
 local function SameGame(info)
   local p = info and info.wowProjectID
