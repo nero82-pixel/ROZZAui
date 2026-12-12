@@ -1,4 +1,5 @@
--- Combat cues: Shadow Word: Death indicator (priests).
+-- Procs, priest: Shadow Word: Death indicator. It works like a proc: a
+-- big icon when the kill is on.
 --
 -- When your target is low enough for Shadow Word: Death to finish it (so no
 -- backlash), a big SW:D icon lights up. "Kill range" compares the target's
@@ -11,7 +12,7 @@
 local _, R = ...
 local T, W = R.T, R.W
 local IsSecret = R.IsSecret
-local M = R.modules.combat
+local M = R.modules.procs
 
 local SWD = "Shadow Word: Death"
 local COEF = 0.429      -- share of shadow spell power SW:D gets
@@ -190,7 +191,7 @@ function M:EnableDeath()
 end
 
 ---------------------------------------------------------------------------
--- Settings (Buffs page, priests only)
+-- Settings (Procs page, priest section)
 ---------------------------------------------------------------------------
 function M:BuildDeathOptions(card, caps, toggle)
   if select(2, UnitClass("player")) ~= "PRIEST" then return end
@@ -225,3 +226,13 @@ function M:BuildDeathOptions(card, caps, toggle)
   local tr = card("Position", "Shows the icon for 15 seconds so you can drag it.")
   W.Button(tr, "Test", "primary", function() M:TestDeath() end):SetPoint("RIGHT", -12, 0)
 end
+
+-- Priest section of the Procs page. Holy Fire's proc that makes the next
+-- Holy Nova free isn't listed yet: its buff name on Forever is still unknown
+-- (/rozza proccheck with it up will show it).
+M:Class("PRIEST", {
+  name = "Priest",
+  procs = {},
+  Options = function(m, card, caps, toggle) m:BuildDeathOptions(card, caps, toggle) end,
+  Enable = function(m) m:EnableDeath() end,
+})

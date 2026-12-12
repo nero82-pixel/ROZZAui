@@ -401,14 +401,16 @@ step("wand right-click", function()
   assert(not noWand and not off)
   CB.db.wandClick = true
 end)
-step("old settings move to combat cues", function()
-  local CB = R.modules.combat
-  CB.db.migrated = nil
+step("old settings move: wand to combat cues, procs and SW:D to Procs", function()
+  local CB, PR = R.modules.combat, R.modules.procs
+  CB.db.migrated = nil; PR.db.migrated = nil
   R.db.modules.buffs.swdMode = 25; R.db.modules.buffs.procSound = false; R.db.modules.threat.wandVolume = 50
-  CB:Migrate()
-  print("  swdMode", CB.db.swdMode, "procSound", CB.db.procSound, "wandVolume", CB.db.wandVolume, "left in buffs", R.db.modules.buffs.swdMode)
-  assert(CB.db.swdMode == 25 and CB.db.procSound == false and CB.db.wandVolume == 50 and R.db.modules.buffs.swdMode == nil and R.db.modules.threat.wandVolume == nil)
-  CB.db.swdMode = "kill"; CB.db.procSound = true; CB.db.wandVolume = 25
+  R.db.modules.combat.swdRisk = 10; R.db.modules.combat.procPos = { "TOP", "TOP", 1, 2 }
+  CB:Migrate(); PR:Migrate()
+  print("  procs: swdMode", PR.db.swdMode, "sound", PR.db.sound, "swdRisk", PR.db.swdRisk, "| combat wandVolume", CB.db.wandVolume)
+  assert(PR.db.swdMode == 25 and PR.db.sound == false and PR.db.swdRisk == 10 and PR.db.pos[1] == "TOP")
+  assert(CB.db.wandVolume == 50 and R.db.modules.buffs.swdMode == nil and R.db.modules.combat.swdRisk == nil and R.db.modules.threat.wandVolume == nil)
+  PR.db.swdMode = "kill"; PR.db.sound = true; PR.db.swdRisk = 0; PR.db.pos = {}; CB.db.wandVolume = 25
 end)
 step("combat cues page", function() R.Hub.pages.combat = nil; R.Hub:Open("combat") end)
 step("threat no tank word", function() R.modules.threat:Test() end)
@@ -600,8 +602,8 @@ do
   PAURAS["Arcane Intellect"] = GetTime() + 60
   BU:Update()
 end
-print("---- COMBAT CUES: Shadow Word: Death ----")
-local CB = R.modules.combat
+print("---- PROCS: Shadow Word: Death (priest) ----")
+local CB = R.modules.procs
 do
   PCLASS = "PRIEST"
   SPELLS["Shadow Word: Death"] = { 32379, 136149 }; KNOWN[32379] = true
@@ -640,13 +642,50 @@ do
     assert(CB.swd:IsShown() and CB.swd:GetAlpha() == 1)
     issecretvalue = nil; C_CurveUtil = nil; UnitHealthPercent = nil
   end)
-  step("page shows SW:D options", function() R.Hub.pages.combat = nil; R.Hub:Open("combat") end)
+  step("procs page shows SW:D options for priests", function() R.Hub.pages.procs = nil; R.Hub:Open("procs") end)
   step("test button", function() CB:TestDeath(); assert(CB.swd:IsShown()) end)
   CB.db.swdMode = "kill"; HP = 5000; CB.swd.testing = false; CB:UpdateDeath()
   PCLASS = "MAGE"
 end
-step("proc glow", function() FIRE("SPELL_ACTIVATION_OVERLAY_GLOW_SHOW", 133); local c = CB.procFrame.icons[1]; print("  proc icon:", c and c:IsShown(), c and c.name:GetText())
-  FIRE("SPELL_ACTIVATION_OVERLAY_GLOW_HIDE", 133); print("  after hide:", c:IsShown()) end)
+print("---- PROCS: mage ----")
+step("other spell glow", function() FIRE("SPELL_ACTIVATION_OVERLAY_GLOW_SHOW", 133); local c = CB.frame.icons[1]; print("  proc icon:", c and c:IsShown(), c and c.name:GetText())
+  assert(c and c:IsShown())
+  FIRE("SPELL_ACTIVATION_OVERLAY_GLOW_HIDE", 133); print("  after hide:", c:IsShown()); assert(not c:IsShown()) end)
+step("Clearcasting buff shows (it has no glow)", function()
+  PAURAS["Clearcasting"] = GetTime() + 15
+  FIRE("UNIT_AURA", "player")
+  local c = CB.frame.icons[1]; print("  icon:", c and c:IsShown(), c and c.name:GetText())
+  assert(c and c:IsShown() and c.name:GetText() == "Clearcasting")
+  PAURAS["Clearcasting"] = nil; FIRE("UNIT_AURA", "player"); assert(not c:IsShown())
+end)
+step("Pyroblast glow is Hot Streak, once even with the buff too", function()
+  SPELLS["Pyroblast"] = { 11366, 135808 }
+  FIRE("SPELL_ACTIVATION_OVERLAY_GLOW_SHOW", 11366)
+  PAURAS["Hot Streak"] = GetTime() + 10; FIRE("UNIT_AURA", "player")
+  local shown = 0; for _, c in ipairs(CB.frame.icons) do if c:IsShown() then shown = shown + 1 end end
+  print("  shown:", shown, CB.frame.icons[1].name:GetText())
+  assert(shown == 1 and CB.frame.icons[1].name:GetText() == "Hot Streak")
+  FIRE("SPELL_ACTIVATION_OVERLAY_GLOW_HIDE", 11366); assert(CB.frame.icons[1]:IsShown(), "buff still up")
+  PAURAS["Hot Streak"] = nil; FIRE("UNIT_AURA", "player"); assert(not CB.frame.icons[1]:IsShown())
+end)
+step("a proc turned off doesn't show", function()
+  CB.db.off.clearcasting = true
+  PAURAS["Clearcasting"] = GetTime() + 15; FIRE("UNIT_AURA", "player")
+  local c = CB.frame.icons[1]; assert(not (c and c:IsShown()))
+  CB.db.off.clearcasting = nil; PAURAS["Clearcasting"] = nil; FIRE("UNIT_AURA", "player")
+end)
+step("hidden buff details still count", function()
+  issecretvalue = function(v) return v == "SECRET" end
+  local get = C_UnitAuras.GetAuraDataBySpellName
+  C_UnitAuras.GetAuraDataBySpellName = function(u, n) if n == "Missile Barrage" then return { name = "SECRET", expirationTime = "SECRET" } end end
+  FIRE("UNIT_AURA", "player")
+  local c = CB.frame.icons[1]; print("  secret buff:", c and c:IsShown(), c and c.name:GetText())
+  assert(c and c:IsShown() and c.name:GetText() == "Missile Barrage")
+  C_UnitAuras.GetAuraDataBySpellName = get; issecretvalue = nil; FIRE("UNIT_AURA", "player")
+end)
+step("proccheck", function() SlashCmdList.ROZZAUI("proccheck"); local o = CB:Why(); assert(#o >= 6) end)
+step("mage procs page", function() R.Hub.pages.procs = nil; R.Hub:Open("procs") end)
+step("class with nothing listed: page", function() PCLASS = "PALADIN"; R.Hub.pages.procs = nil; R.Hub:Open("procs"); PCLASS = "MAGE" end)
 step("page", function() R.Hub.pages.buffs = nil; R.Hub:Open("buffs") end)
 step("other class page", function() PCLASS = "PALADIN"; R.Hub.pages.buffs = nil; R.Hub:Open("buffs"); PCLASS = "MAGE" end)
 

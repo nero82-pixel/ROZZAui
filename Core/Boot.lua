@@ -60,6 +60,8 @@ SlashCmdList.ROZZAUI = function(msg)
   elseif msg == "debug" then
     R.db.debug = not R.db.debug
     R:Print("debug " .. (R.db.debug and "on" or "off"))
+  elseif msg == "proccheck" and R.modules.procs and R.modules.procs.Why then
+    R.modules.procs:Why()
   elseif msg == "buffcheck" and R.modules.buffs and R.modules.buffs.Why then
     R.modules.buffs:Why()
   elseif msg == "mailcheck" and R.BagMail and R.BagMail.Why then

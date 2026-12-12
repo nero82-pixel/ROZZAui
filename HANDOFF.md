@@ -2,7 +2,7 @@
 
 ROZZAui is Myles's all-in-one, modular addon for **World of Warcraft: Forever** (WoW's Forever realms, run on the modern "Mainline" client: interface 16001/16000). It replaces most of his other addons with one simple, good-looking, non-intrusive UI that grows a module at a time. This file is everything a new session needs to carry on.
 
-Version at handoff: **1.0.1** (1.0.0 is on GitHub; 1.0.1 local only) (`## Version:` in `ROZZAui.toc`).
+Version at handoff: **1.1.0** (1.0.0 is on GitHub; 1.0.1–1.1.0 local only) (`## Version:` in `ROZZAui.toc`).
 
 ---
 
@@ -51,7 +51,8 @@ Modules/
   Nodes/               herb/ore map pins
   Threat/              threat meter, tiny DPS meter
   Buffs/               missing-buff reminder (secure button): self, group, nearby; consumables, poisons
-  Combat/              Combat cues: proc alerts, SW:D kill icon (Death.lua), wand right-click + wand sound
+  Combat/              Combat cues: wand right-click + wand sound
+  Procs/               Procs: alert row, buff + glow watching, per-class sections (Mage.lua; Death.lua = priest SW:D)
   Finder/              target finder (ROZZAfind macro)
   Social/              buff thanks, emote wheel
 Media/                 icons (TGA), fonts (Inter, Marcellus + licences)
@@ -108,7 +109,8 @@ The mock is not the game. Anything secure (clicks, macros, buying, marking) has 
 | Map nodes | Herb/ore pins | working |
 | Threat | Threat meter, DPS meter (2 decimals) | working (DPS confirmed 2026-12-12) |
 | Buffs | Missing class buffs for you, your group and your target, and picked consumables (click; class buffs also wheel/key) | working (target buffing confirmed 2026-12-12) |
-| Combat cues | Proc alerts from the game's spell glow, SW:D kill icon (priests), wand on right-click, wand sound volume | working: SW:D, Leeway slider, wand right-click and wand sound confirmed 2026-12-12; glow proc alerts not checked, buff-based procs in 2.0 |
+| Combat cues | Wand on right-click, wand sound volume | working (confirmed 2026-12-12) |
+| Procs | Proc alerts from your buffs and the game's spell glow, per class (page shows your class only). Mage: Clearcasting, Hot Streak, Fingers of Frost, Brain Freeze, Missile Barrage. Priest: SW:D kill icon | new in 1.1.0, mage procs untested; SW:D confirmed 2026-12-12 |
 | Target finder | `ROZZAfind` macro on the action bar: targets nearest match, `/tm !N`, drops dead targets, several names step through skull, cross, square... | working as intended, confirmed 2026-12-12 (tweak only if bugs turn up) |
 | Social | Buff thanks (rate limits, per person, "thank everyone" mode, random emote, ignores warrior shouts), emote wheel on ` | working |
 
@@ -262,6 +264,12 @@ The mock is not the game. Anything secure (clicks, macros, buying, marking) has 
 **1.0.0** (pushed 2026-12-12): every section 2 check in `TODO-v1.md` confirmed in game. The five extras (Fishing, Graphics, buff-based proc alerts, minimap pins, sniper DE-follow max) moved to 2.0: Settings roadmap tag now reads "IN 2.0" (`Core/Widgets.lua` TAGS.planned), README has a "Coming in 2.0" list and a Flight timer row.
 
 **1.0.1** (local): Myles: after targeting someone once, the target-buff icon popped in and out every couple of seconds. Cause not proven. `NextNearby` now takes one range answer per person (any missing buff in reach) instead of feeding each spell's range into `Steady` in turn, which could flip it; buffs they already have no longer count. With `/rozza debug` on, chat says each time the button shows or hides and why (`M.why`: combat, mounted, resting, mana, skipped, has every buff, out of range...). If it still flickers, ask for those debug lines.
+
+**1.1.0** (local, new .toc lines: full restart): new **Procs** module (Myles: "start work on a procs module... sub categories for each class... start with mage"; SW:D moves there as it works like a proc).
+- `Modules/Procs/Procs.lua` (id `procs`, order 35, icon `combat`): alert row moved from Combat cues; a proc shows while its buff is on you (`C_UnitAuras.GetPlayerAuraBySpellID` by ID, then `GetAuraDataBySpellName`; a buff with secret details still counts) or one of its listed spells glows. Unlisted glows still show ("Other spell glows" setting). Per-proc on/off (`db.off[key]`). Cooldown swipe when the buff's time is readable. `M:Class(file, def)` registers a class; the page shows only yours. `/rozza proccheck` lists each proc's state and your buffs with IDs (to learn names on Forever).
+- `Modules/Procs/Mage.lua`: Clearcasting (12536), Hot Streak (48108, glow Pyroblast), Fingers of Frost (44544/74396, no glow link: Ice Lance glows on any frozen target), Brain Freeze ("Fireball!"/57761, glow Frostfire Bolt), Missile Barrage (44401/79683, glow Arcane Missiles). Names/IDs are the usual ones, not checked on Forever.
+- `Modules/Procs/Death.lua` (git mv from Combat; `M = R.modules.procs`), registered as the PRIEST class with SW:D options. Holy Fire → free Holy Nova still to add once its buff name is known (proccheck).
+- Settings move: `procs/procSound/procPos` → `on/sound/pos`, `swd*` same names, from Combat cues (and Buffs) db into Procs. Combat cues now wand only.
 
 Still open, check in game:
 11. **Buffs mouse wheel**: confirmed working 2026-12-12.

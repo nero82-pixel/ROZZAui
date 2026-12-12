@@ -33,7 +33,7 @@ Not in 1.0. Fishing and Graphics show in Settings tagged "IN 2.0"; README lists 
 
 - [ ] Fishing module (double-click cast, auto lure, catch log)
 - [ ] Graphics module (settings and presets in one panel)
-- [ ] Proc alerts (Combat cues): not yet checked in game. Missing: the Holy Fire proc that makes the next Holy Nova cost no mana doesn't show; alerts only come from the game's spell glow, and this one probably needs reading from your buffs instead (like Clearcasting)
+- [~] Proc alerts: started in 1.1.0 as the Procs module (mage first, SW:D moved in). Was: not yet checked in game. Missing: the Holy Fire proc that makes the next Holy Nova cost no mana doesn't show; alerts only come from the game's spell glow, and this one probably needs reading from your buffs instead (like Clearcasting)
 - [ ] Minimap pins for map nodes (idea only)
 - [ ] Sniper "follow DE value" auto-max (idea only)
 
