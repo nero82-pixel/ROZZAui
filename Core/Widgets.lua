@@ -158,7 +158,7 @@ local TAGS = {
   best    = { "gold", "bg", "BEST" },
   skip    = { "lossBg", "loss", "SKIP" },
   built   = { "gainBg", "gain", "ON" },
-  planned = { "raised2", "muted", "PLANNED" },
+  planned = { "raised2", "muted", "IN 2.0" },
 }
 W.TAGS = TAGS
 

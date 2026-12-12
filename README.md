@@ -24,7 +24,16 @@ If you do use the source ZIP, rename the folder from `ROZZAui-main` to `ROZZAui`
 | Buffs | Missing-buff reminder for you, your group and your target, plus food, flasks, oils and poisons: click, key or mouse wheel to cast (out of combat only) | BuffTap |
 | Combat cues | Big proc alerts, Shadow Word: Death kill icon with adjustable leeway, right-click an enemy to shoot your wand, wand sound volume | MageProcs, MeffortSuite (wand) |
 | Target finder | Type names, press Find (from a macro on your bar) to target and mark the nearest match | |
+| Flight timer | Times each flight path and counts down the next time you take it | |
 | Info strip | Gold (all characters), session gain, bags, durability, AH scan age | minimap buttons |
+
+### Coming in 2.0
+
+- Fishing: double-click to cast, auto lure, catch log
+- Graphics: extra graphics settings and presets in one panel
+- Proc alerts from buffs (e.g. the Holy Fire proc that makes your next Holy Nova free)
+- Minimap pins for herb and ore spots
+- Sniper max price that follows an item's disenchant value
 
 AH prices come from Auctioneer or Goldwright (both optional; pick one in Economy > Options). Disenchant estimates are adapted from [BlazeDisenchant](https://github.com/Blazeflack/BlazeDisenchant) (MIT, see `Modules/Economy/Disenchant-LICENSE.txt`). Each module can be turned off in Settings.
 

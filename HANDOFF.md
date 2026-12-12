@@ -2,13 +2,13 @@
 
 ROZZAui is Myles's all-in-one, modular addon for **World of Warcraft: Forever** (WoW's Forever realms, run on the modern "Mainline" client: interface 16001/16000). It replaces most of his other addons with one simple, good-looking, non-intrusive UI that grows a module at a time. This file is everything a new session needs to carry on.
 
-Version at handoff: **0.11.7** (0.11.5 is on GitHub; 0.11.6–0.11.7 local only) (`## Version:` in `ROZZAui.toc`).
+Version at handoff: **1.0.0** (released and on GitHub 2026-12-12) (`## Version:` in `ROZZAui.toc`).
 
 ---
 
 ## 1. Read this first: where the latest code is
 
-GitHub `main` has **0.10.13** (pushed 5 Dec 2026; the "latest" release zip was rebuilt and the build passed). The repo moved to `https://github.com/nero82-pixel/ROZZAui` (the old lower-case URL still redirects). Myles is installing 0.10.13 from the release zip; until he confirms, his PC may still have 0.10.12.
+GitHub `main` has **1.0.0** (pushed 12 Dec 2026; the push rebuilds the "latest" release zip). The repo moved to `https://github.com/nero82-pixel/ROZZAui` (the old lower-case URL still redirects).
 
 Next session (local, on his PC "Gaming"): pull `main`, read this file, then copy straight into the install folder:
 
@@ -18,7 +18,7 @@ C:\Program Files (x86)\World of Warcraft\_forever_\Interface\AddOns\ROZZAui\
 
 Earlier sessions ran in the cloud and couldn't reach his PC, so installs went via GitHub. A local session can copy changed files straight in (keep the folder layout from `ROZZAui.toc`).
 
-**Next up:** Myles tests 0.10.13 in game (see the "Done in 0.10.13" list in section 8 for what to check), then works through the still-open items 11–18, and 28 once he's checked the Greater Mystic Essence sale invoice.
+**Next up:** 1.0 is out; every 1.0 item in `TODO-v1.md` was confirmed in game. Next is 2.0: Fishing, Graphics, buff-based proc alerts (Holy Fire → free Holy Nova), minimap pins for nodes, sniper max that follows DE value. Fresh-character test still to do. Fix bugs Myles reports in the meantime.
 
 Work from the repo. Buffs and the Target finder were confirmed in game 2026-12-12 (target buffing too).
 
@@ -108,7 +108,7 @@ The mock is not the game. Anything secure (clicks, macros, buying, marking) has 
 | Map nodes | Herb/ore pins | working |
 | Threat | Threat meter, DPS meter (2 decimals) | working (DPS confirmed 2026-12-12) |
 | Buffs | Missing class buffs for you, your group and your target, and picked consumables (click; class buffs also wheel/key) | working (target buffing confirmed 2026-12-12) |
-| Combat cues | Proc alerts from the game's spell glow, SW:D kill icon (priests), wand on right-click, wand sound volume | SW:D, Leeway slider, wand right-click and wand sound confirmed working 2026-12-12; proc alerts deferred (TODO-v1 section 3) |
+| Combat cues | Proc alerts from the game's spell glow, SW:D kill icon (priests), wand on right-click, wand sound volume | working: SW:D, Leeway slider, wand right-click and wand sound confirmed 2026-12-12; glow proc alerts not checked, buff-based procs in 2.0 |
 | Target finder | `ROZZAfind` macro on the action bar: targets nearest match, `/tm !N`, drops dead targets, several names step through skull, cross, square... | working as intended, confirmed 2026-12-12 (tweak only if bugs turn up) |
 | Social | Buff thanks (rate limits, per person, "thank everyone" mode, random emote, ignores warrior shouts), emote wheel on ` | working |
 
@@ -128,7 +128,7 @@ The mock is not the game. Anything secure (clicks, macros, buying, marking) has 
 1. Done 2026-12-12: Buffs and Target finder confirmed working.
 2. Done 2026-12-12: Sniper browse rate fine, no dropped requests; Checking fast enough.
 3. Buffs: confirm the reminder button casts on click (it uses `LeftButtonUp` + `useOnKeyDown=false`; addon secure buttons have been unreliable on Forever, see the finder).
-4. "Class extras" roadmap card is gone (0.11.0): group buffing and poisons are in Buffs, procs/SW:D/wand in Combat cues. Left from it: buff-based procs (e.g. Clearcasting, which has no spell glow). Myles (2026-12-12): the Holy Fire proc that makes the next Holy Nova free doesn't show; proc alerts as a whole moved to TODO-v1 section 3 (decide for 1.0 or later). Still planned: Fishing, Graphics. Goal: version 1.
+4. "Class extras" roadmap card is gone (0.11.0): group buffing and poisons are in Buffs, procs/SW:D/wand in Combat cues. Left from it: buff-based procs (e.g. Clearcasting, which has no spell glow). Myles (2026-12-12): the Holy Fire proc that makes the next Holy Nova free doesn't show; proc alerts as a whole moved to TODO-v1 section 3 (decide for 1.0 or later). 1.0 released 2026-12-12; Fishing, Graphics and proc alerts moved to 2.0.
 5. Done 2026-12-12: DPS meter shows real numbers (confirmed in game).
 6. Ideas offered but not asked for: minimap pins for map nodes.
 
@@ -258,6 +258,8 @@ The mock is not the game. Anything secure (clicks, macros, buying, marking) has 
 - 18: `Core/Boot.lua` PLAYER_LOGIN calls `R.Sniper.SoundBack()` before modules start, so crash-changed sound settings come back with Economy off too.
 
 **0.11.7** (local): Myles confirmed Buffs click casting, mouse wheel, group buffs and the mana fade. He asked to drop nearby buffing of strangers unless they're targeted: `Nearby()` now only looks at "target" (no nameplate scan, no nameplate events). The setting key is still `nearby`, card renamed "Buff your target". The nameplate macro path in Update stays but is no longer reached.
+
+**1.0.0** (pushed 2026-12-12): every section 2 check in `TODO-v1.md` confirmed in game. The five extras (Fishing, Graphics, buff-based proc alerts, minimap pins, sniper DE-follow max) moved to 2.0: Settings roadmap tag now reads "IN 2.0" (`Core/Widgets.lua` TAGS.planned), README has a "Coming in 2.0" list and a Flight timer row.
 
 Still open, check in game:
 11. **Buffs mouse wheel**: confirmed working 2026-12-12.

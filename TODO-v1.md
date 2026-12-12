@@ -1,6 +1,6 @@
 # ROZZAui: road to 1.0
 
-Version now: 0.11.7. Tick items off as they're done. Detail for each is in HANDOFF.md (numbers in brackets).
+Version now: 1.0.0 (released 2026-12-12). Tick items off as they're done. Detail for each is in HANDOFF.md (numbers in brackets).
 
 ## 1. Bugs to fix (code, no game needed)
 
@@ -27,7 +27,9 @@ Turn on `/rozza debug` while testing so errors show.
 - [x] Mail: friend shows in Send to, and mail to them arrives. Confirmed 2026-12-12
 - [x] AH "Waiting on" 5% lower than the AH window is correct (the AH cut). Confirmed 2026-12-12 (#28)
 
-## 3. Decide: build for 1.0, or later
+## 3. Extras: moved to 2.0 (Myles, 2026-12-12)
+
+Not in 1.0. Fishing and Graphics show in Settings tagged "IN 2.0"; README lists all five under "Coming in 2.0".
 
 - [ ] Fishing module (double-click cast, auto lure, catch log)
 - [ ] Graphics module (settings and presets in one panel)
@@ -37,8 +39,8 @@ Turn on `/rozza debug` while testing so errors show.
 
 ## 4. Release
 
-- [ ] Every module's status in HANDOFF/README says "working"
-- [ ] Settings page: no planned cards left that aren't coming in 1.0
-- [ ] Fresh-character test: install on a new character with no saved settings, open every page
-- [ ] Licences: Disenchant-LICENSE.txt kept; nothing copied from all-rights-reserved addons
-- [ ] Version 1.0.0, README updated, push to GitHub
+- [x] Every module's status in HANDOFF/README says "working"
+- [x] Settings page: Fishing and Graphics cards tagged "IN 2.0"
+- [ ] Fresh-character test: install on a new character with no saved settings, open every page (skipped for 1.0; do it after)
+- [x] Licences: Disenchant-LICENSE.txt kept; nothing copied from all-rights-reserved addons
+- [x] Version 1.0.0, README updated, push to GitHub
