@@ -2,7 +2,7 @@
 
 ROZZAui is Myles's all-in-one, modular addon for **World of Warcraft: Forever** (WoW's Forever realms, run on the modern "Mainline" client: interface 16001/16000). It replaces most of his other addons with one simple, good-looking, non-intrusive UI that grows a module at a time. This file is everything a new session needs to carry on.
 
-Version at handoff: **1.3.2** (1.0.0 is on GitHub; 1.0.1–1.3.2 local only) (`## Version:` in `ROZZAui.toc`).
+Version at handoff: **1.3.3** (1.0.0 is on GitHub; 1.0.1–1.3.3 local only) (`## Version:` in `ROZZAui.toc`).
 
 ---
 
@@ -292,6 +292,8 @@ The mock is not the game. Anything secure (clicks, macros, buying, marking) has 
 **1.3.1** (local, /reload): Myles: after Test alert "the whole rozza ui freezes and you cant click anything within rozzaui". Cause not found from here. Made it fail safe: the bracket OnUpdate runs under pcall and on an error stops and prints it once; bracket placement errors print once and fall back to icons; the test's 15s tidy-up hands the mouse back first. The holder (now LOW strata) never takes the mouse; a small "Drag to move" grip shows during the test instead of a 440px drag area. If it recurs, the printed error says where.
 
 **1.3.2** (local, /reload): stack counter pips movable on their own (Myles: "I need the pips movable too"). During Test alert they take the mouse with a "Drag the pips" hint; saved as `counterPos` (relative to UIParent; empty = default spot above you, anchored to the brackets). Procs page: "Stack counter position" Reset button.
+
+**1.3.3** (local, /reload): small reminders (`def.minis`: icon + name + seconds, stacked above a bracket's top tip). Mage: the proc from Scroll of Imbue Quickening (Myles: "it only shows up as a buff... a small reminder, maybe above the right bracket"). Buff name not known (no web source); watching "Quickening"/"Quickened", deliberately not "Imbue Quickening" in case that's the always-on weapon imbue. Waiting on /rozza proccheck with it up for the real name/ID. Shown in Test alert.
 
 Still open, check in game:
 11. **Buffs mouse wheel**: confirmed working 2026-12-12.

@@ -15,6 +15,8 @@
 --                  side = "left"|"right" (its home side), charges = max charges }
 --   def.counters { key, label, auras = {names}, ids = {spellIDs}, max, color = {r,g,b} }
 --                  stack counters shown as pips over your head (Arcane Blast)
+--   def.minis    { key, label, desc, auras = {names}, ids = {spellIDs}, spot = "left"|"right" }
+--                  small icon reminders above that side's bracket (Imbue Quickening)
 --   def.Options  optional: function(M, card, caps, toggle) for extra settings
 --   def.Enable   optional: function(M) at login
 -- The page only shows the class you're playing.
@@ -254,7 +256,7 @@ function M:BuildBrackets()
     if s.elapsed < 0.016 then return end
     s.elapsed = 0
     -- an error here would repeat every frame: stop the animation and say why, once
-    local ok, err = pcall(M.TickBrackets, M)
+    local ok, err = pcall(function() M:TickBrackets(); M:TickMinis() end)
     if not ok then
       s:SetScript("OnUpdate", nil)
       R:Print("proc brackets stopped after an error (please send this to Myles's helper): " .. tostring(err))
@@ -569,6 +571,88 @@ function M:ScanCounters()
   c.last = stacks
 end
 
+---------------------------------------------------------------------------
+-- Small reminders: a little icon with its name and time above a bracket, for
+-- buffs worth knowing about but not worth a whole bracket (mage: the proc
+-- from Scroll of Imbue Quickening). Several stack upwards.
+---------------------------------------------------------------------------
+local MINI = 30
+function M:Mini(i)
+  self.minis = self.minis or {}
+  if self.minis[i] then return self.minis[i] end
+  local m = CreateFrame("Frame", nil, self.holder, "BackdropTemplate")
+  m:SetSize(MINI, MINI)
+  W.Skin(m, "raised", "gold")
+  m.tex = m:CreateTexture(nil, "ARTWORK")
+  m.tex:SetPoint("TOPLEFT", 2, -2); m.tex:SetPoint("BOTTOMRIGHT", -2, 2)
+  m.tex:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+  m.cd = CreateFrame("Cooldown", nil, m, "CooldownFrameTemplate")
+  m.cd:SetAllPoints(m.tex)
+  if m.cd.SetReverse then m.cd:SetReverse(true) end
+  if m.cd.SetHideCountdownNumbers then m.cd:SetHideCountdownNumbers(true) end
+  m.name = W.Text(m, "", 12, "goldText", "bold"); m.name:SetShadowOffset(1, -1)
+  m.time = W.Text(m, "", 10, "muted"); m.time:SetShadowOffset(1, -1)
+  local ag = m:CreateAnimationGroup()
+  local a1 = ag:CreateAnimation("Scale"); a1:SetScale(1.25, 1.25); a1:SetDuration(0.1); a1:SetOrder(1)
+  local a2 = ag:CreateAnimation("Scale"); a2:SetScale(1 / 1.25, 1 / 1.25); a2:SetDuration(0.16); a2:SetOrder(2)
+  m.pop = ag
+  m:Hide()
+  self.minis[i] = m
+  return m
+end
+
+function M:ScanMinis()
+  local h = self.holder
+  if not h then return end
+  local cls = self:MyClass()
+  local up = {}
+  if self.db.on and cls then
+    for _, k in ipairs(cls.minis or {}) do
+      -- FindAura and ProcIcon are defined further down: reach them through M
+      local a = ProcOn(k) and M.FindAura(k)
+      if a then up[#up + 1] = { k = k, exp = Num(a.expirationTime), dur = Num(a.duration), icon = M.ProcIcon(k, a) } end
+    end
+  end
+  for _, t in ipairs(self.miniTest or {}) do up[#up + 1] = t end
+  local n = { left = 0, right = 0 }
+  for i, u in ipairs(up) do
+    local m = self:Mini(i)
+    local spot = u.k.spot == "left" and "left" or "right"
+    local b = h.sides[spot]
+    local top, _, spine = Span(b.art or "arcane")
+    n[spot] = n[spot] + 1
+    local x = Mirror(b, SpineX(spine, top)) * b:GetWidth()
+    m:ClearAllPoints()
+    m:SetPoint("BOTTOM", b, "TOPLEFT", x, -top * b:GetHeight() + 12 + (n[spot] - 1) * (MINI + 8))
+    m.name:ClearAllPoints(); m.time:ClearAllPoints()
+    if spot == "right" then
+      m.name:SetPoint("TOPLEFT", m, "TOPRIGHT", 6, -1); m.name:SetJustifyH("LEFT")
+      m.time:SetPoint("TOPLEFT", m.name, "BOTTOMLEFT", 0, -1); m.time:SetJustifyH("LEFT")
+    else
+      m.name:SetPoint("TOPRIGHT", m, "TOPLEFT", -6, -1); m.name:SetJustifyH("RIGHT")
+      m.time:SetPoint("TOPRIGHT", m.name, "BOTTOMRIGHT", 0, -1); m.time:SetJustifyH("RIGHT")
+    end
+    m.name:SetText(u.k.label)
+    m.tex:SetTexture(u.icon)
+    m.exp = u.exp
+    if u.exp and u.dur and u.dur > 0 then m.cd:SetCooldown(u.exp - u.dur, u.dur); m.cd:Show() else m.cd:Hide() end
+    if not m:IsShown() or m.key ~= u.k.key then m:Show(); m.pop:Play() end
+    m.key = u.k.key
+  end
+  for i = #up + 1, #(self.minis or {}) do self.minis[i]:Hide(); self.minis[i].key = nil end
+  self:TickMinis()
+end
+
+function M:TickMinis()
+  local now = GetTime()
+  for _, m in ipairs(self.minis or {}) do
+    if m:IsShown() then
+      local left = m.exp and (m.exp - now)
+      m.time:SetText(left and left >= 1 and (math.floor(left + 0.5) .. "s") or "")
+    end
+  end
+end
+
 -- source is "aura" or "glow"; up true/false
 function M:Set(key, source, up, info)
   local a = self.active[key]
@@ -624,6 +708,7 @@ local function ProcIcon(p, a)
   for _, s in ipairs(p.glow or {}) do local _, i = GetSpellInfo(s); if i and not IsSecret(i) then return i end end
   return 134400
 end
+M.ProcIcon = ProcIcon
 
 function M:ScanAuras()
   local cls = self:MyClass()
@@ -690,6 +775,11 @@ function M:Test()
     self.counterTest = { k = ck, n = (ck.max or 4) - 1 }; self:ScanCounters()
     if self.counter then self.counter:EnableMouse(true); self.counter:RegisterForDrag("LeftButton"); self.counter.hint:Show() end
   end
+  self.miniTest = {}
+  for _, k in ipairs(cls and cls.minis or {}) do
+    self.miniTest[#self.miniTest + 1] = { k = k, exp = now + 15, dur = 15, icon = ProcIcon(k) }
+  end
+  self:ScanMinis()
   self.frame:EnableMouse(true); self.frame:RegisterForDrag("LeftButton")
   if self.grip and self.db.brackets then self.grip:Show() end
   R:Print("proc alert test: drag the icon, or the 'Drag to move' grip between the brackets. Gone in 15 seconds.")
@@ -699,8 +789,8 @@ function M:Test()
     if M.grip then M.grip:Hide() end
     if M.counter then M.counter:EnableMouse(false); M.counter.hint:Hide() end
     for _, k in ipairs(keys) do M.active[k] = nil end
-    M.counterTest = nil
-    local ok, err = pcall(function() M:Layout(); M:ScanCounters() end)
+    M.counterTest = nil; M.miniTest = nil
+    local ok, err = pcall(function() M:Layout(); M:ScanCounters(); M:ScanMinis() end)
     if not ok then R:Print("proc test tidy-up error: " .. tostring(err)) end
   end)
 end
@@ -723,6 +813,9 @@ function M:Why()
     local a = FindCounter(k)
     local n = a and a.applications
     say("  " .. k.label .. " stacks: " .. (not ProcOn(k) and "off" or not a and "none" or IsSecret(n) and "hidden by the game" or tostring(n)))
+  end
+  for _, k in ipairs(cls and cls.minis or {}) do
+    say("  " .. k.label .. " (small): " .. (not ProcOn(k) and "off" or FindAura(k) and "buff found" or "no buff"))
   end
   -- your buffs, so a missing proc's real name can be found
   local list = {}
@@ -798,6 +891,10 @@ function M:BuildPage(outer)
         local row = card(k.label .. " stacks", k.desc or "")
         W.Toggle(row, function() return ProcOn(k) end, function(v) M.db.off[k.key] = (not v) or nil; M:ScanCounters() end):SetPoint("RIGHT", -12, 0)
       end
+      for _, k in ipairs(cls.minis or {}) do
+        local row = card(k.label .. " (small reminder)", k.desc or "")
+        W.Toggle(row, function() return ProcOn(k) end, function(v) M.db.off[k.key] = (not v) or nil; M:ScanMinis() end):SetPoint("RIGHT", -12, 0)
+      end
     end
     if cls.Options then cls.Options(M, card, caps, toggle) end
   else
@@ -818,8 +915,8 @@ function M:OnEnable()
   self:BuildCounter()
   R:On("SPELL_ACTIVATION_OVERLAY_GLOW_SHOW", function(id) M:OnGlow(true, id) end)
   R:On("SPELL_ACTIVATION_OVERLAY_GLOW_HIDE", function(id) M:OnGlow(false, id) end)
-  R:On("UNIT_AURA", function(unit) if unit == "player" then M:ScanAuras(); M:ScanCounters() end end)
-  R:On("PLAYER_ENTERING_WORLD", function() M:ScanAuras(); M:ScanCounters() end)
+  R:On("UNIT_AURA", function(unit) if unit == "player" then M:ScanAuras(); M:ScanCounters(); M:ScanMinis() end end)
+  R:On("PLAYER_ENTERING_WORLD", function() M:ScanAuras(); M:ScanCounters(); M:ScanMinis() end)
   local cls = self:MyClass()
   if cls and cls.Enable then cls.Enable(self) end
   self:ScanAuras()

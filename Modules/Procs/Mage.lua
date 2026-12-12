@@ -26,6 +26,14 @@ M:Class("MAGE", {
       desc = "Your next Arcane Missiles is instant and fires faster.",
       auras = { "Missile Barrage", "Arcane Missiles!" }, ids = { 44401, 79683 }, glow = { "Arcane Missiles" }, art = "arcane", side = "left" },
   },
+  -- small reminders above a bracket. The Quickening buff name is a guess
+  -- (not "Imbue Quickening": that may be the weapon imbue itself, up all
+  -- the time); /rozza proccheck with it up lists the real name to put here.
+  minis = {
+    { key = "quickening", label = "Quickening", spot = "right",
+      desc = "The proc from Scroll of Imbue Quickening: a small icon above the right bracket while it lasts.",
+      auras = { "Quickening", "Quickened" } },
+  },
   -- pips over your head; Arcane Blast is a debuff on you that stacks per cast
   counters = {
     { key = "abstacks", label = "Arcane Blast",

@@ -774,7 +774,20 @@ step("every art has a spine and a texture name", function()
   for name, a in pairs(R.ProcArt) do assert(#a.spine == 33 and a.top < a.bottom, name) end
   for _, p in ipairs(CB.classes.MAGE.procs) do assert(R.ProcArt[p.art], p.key) end
 end)
-step("proccheck", function() SlashCmdList.ROZZAUI("proccheck"); local o = CB:Why(); assert(#o >= 7) end)
+step("Quickening shows as a small reminder above the right bracket", function()
+  CB.miniTest = nil
+  PAURAS["Quickening"] = GetTime() + 12; FIRE("UNIT_AURA", "player")
+  local m = CB.minis and CB.minis[1]
+  print("  mini:", m and m:IsShown(), m and m.name:GetText())
+  assert(m and m:IsShown() and m.name:GetText() == "Quickening")
+  CB:TickMinis(); print("  time:", m.time:GetText())
+  PAURAS["Quickening"] = nil; FIRE("UNIT_AURA", "player")
+  assert(not m:IsShown(), "gone with the buff")
+  CB.db.off.quickening = true; PAURAS["Quickening"] = GetTime() + 12; FIRE("UNIT_AURA", "player")
+  assert(not m:IsShown(), "turned off")
+  CB.db.off.quickening = nil; PAURAS["Quickening"] = nil; FIRE("UNIT_AURA", "player")
+end)
+step("proccheck", function() SlashCmdList.ROZZAUI("proccheck"); local o = CB:Why(); assert(#o >= 8) end)
 step("mage procs page", function() R.Hub.pages.procs = nil; R.Hub:Open("procs") end)
 step("class with nothing listed: page", function() PCLASS = "PALADIN"; R.Hub.pages.procs = nil; R.Hub:Open("procs"); PCLASS = "MAGE" end)
 step("page", function() R.Hub.pages.buffs = nil; R.Hub:Open("buffs") end)
