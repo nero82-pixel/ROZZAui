@@ -8,13 +8,13 @@ M:Class("SHAMAN", {
   procs = {
     { key = "clearcasting", label = "Clearcasting",
       desc = "Elemental Focus: your next damage spells cost less mana.",
-      auras = { "Clearcasting" }, ids = { 16246 }, art = "clearcast", side = "right" },
+      auras = { "Clearcasting" }, ids = { 16246 }, art = "clearcast", side = "top" },
     { key = "stormstrike", label = "Stormstrike",
       desc = "Your next Lightning Bolt, Chain Lightning or Earth Shock hits harder.",
       auras = { "Stormstrike" }, art = "nature", side = "left" },
     { key = "maelstrom5", label = "Maelstrom Weapon",
       desc = "Five stacks: Lightning Bolt is instant. Fewer stacks show as pips.",
-      glow = { "Lightning Bolt" }, art = "arcane", side = "left" },
+      glow = { "Lightning Bolt" }, art = "arcane", side = "right" },
   },
   minis = {
     { key = "flurry", label = "Flurry", spot = "right", startOff = true,

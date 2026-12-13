@@ -16,7 +16,7 @@ M:Class("WARRIOR", {
       glow = { "Revenge" }, art = "steel", side = "right" },
     { key = "victory", label = "Victory Rush",
       desc = "You got a killing blow: Victory Rush is usable.",
-      auras = { "Victorious" }, glow = { "Victory Rush" }, art = "rage", side = "right" },
+      auras = { "Victorious" }, glow = { "Victory Rush" }, art = "rage", side = "top" },
   },
   minis = {
     { key = "enrage", label = "Enrage", spot = "left",

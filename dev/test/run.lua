@@ -698,14 +698,23 @@ step("Missile Barrage takes the left", function()
   print("  left:", side("left"), "right:", side("right"), "icons:", icons())
   assert(side("left") == "Missile Barrage" and side("right") == "Clearcasting")
 end)
-step("a third proc with both sides taken shows as an icon", function()
+step("a third proc with both sides taken goes on the top arc; a fourth is an icon", function()
   SPELLS["Pyroblast"] = { 11366, 135808 }
   FIRE("SPELL_ACTIVATION_OVERLAY_GLOW_SHOW", 11366)
-  print("  left:", side("left"), "right:", side("right"), "icons:", icons(), CB.frame.icons[1].name:GetText())
-  assert(icons() == 1 and side("left") and side("right"))
+  print("  left:", side("left"), "right:", side("right"), "top:", side("top"), "icons:", icons())
+  assert(icons() == 0 and side("left") and side("right") and side("top") == "Heating Up")
+  -- the top arc lies down: wider than tall, spark on the art's curve inside it
+  local tb = CB.holder.sides.top
+  CB:TickBrackets()
+  print("  top size:", tb:GetWidth(), tb:GetHeight(), "spark:", tb.sparkX, tb.sparkY)
+  assert(tb:GetWidth() > tb:GetHeight() and tb.sparkX > 0 and tb.sparkX <= tb:GetWidth() and tb.sparkY > 0 and tb.sparkY < tb:GetHeight())
+  PAURAS["Fingers of Frost"] = GetTime() + 15; FIRE("UNIT_AURA", "player")
+  print("  fourth:", icons(), CB.frame.icons[1].name:GetText())
+  assert(icons() == 1)
+  PAURAS["Fingers of Frost"] = nil
   FIRE("SPELL_ACTIVATION_OVERLAY_GLOW_HIDE", 11366)
   PAURAS["Missile Barrage"] = nil; PAURAS["Clearcasting"] = nil; FIRE("UNIT_AURA", "player")
-  assert(not side("left") and not side("right") and icons() == 0)
+  assert(not side("left") and not side("right") and not side("top") and icons() == 0)
 end)
 step("home side taken: uses the other side", function()
   PAURAS["Hot Streak"] = GetTime() + 10; FIRE("UNIT_AURA", "player")
@@ -782,7 +791,7 @@ step("every art has a spine and a texture name", function()
         assert(not seen[p.key], file .. " duplicate key " .. p.key); seen[p.key] = true
         assert(p.label and (p.auras or p.glow or p.ids), file .. " " .. p.key .. " has nothing to watch")
         if p.art then assert(R.ProcArt[p.art], file .. " " .. p.key .. " art " .. p.art) end
-        if p.side then assert(p.side == "left" or p.side == "right", p.key) end
+        if p.side then assert(p.side == "left" or p.side == "right" or p.side == "top", p.key) end
         if p.spot then assert(p.spot == "left" or p.spot == "right", p.key) end
         n = n + 1
       end

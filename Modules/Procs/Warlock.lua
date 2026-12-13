@@ -14,6 +14,6 @@ M:Class("WARLOCK", {
       auras = { "Decimation" }, glow = { "Soul Fire" }, art = "fire", side = "right" },
     { key = "backlash", label = "Backlash",
       desc = "You were hit: your next Shadow Bolt or Incinerate is instant.",
-      auras = { "Backlash" }, art = "fire", side = "right" },
+      auras = { "Backlash" }, art = "fire", side = "top" },
   },
 })

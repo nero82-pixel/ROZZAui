@@ -1,4 +1,5 @@
 # Effect textures for the proc brackets (Media/Procs):
+#   burnmask_h.tga is it turned a quarter clockwise (512x256), for the top arc
 #   burnmask.tga  256x512 mask: hidden above a ragged, feathered edge across the
 #                 middle, shown below. Slid down the bracket to burn it away;
 #                 slid sideways to make the edge lick.
@@ -35,6 +36,8 @@ for x in range(W):
         px[x, y] = int(255 * max(0, min(1, v)))
 mask = mask.filter(ImageFilter.GaussianBlur(1.2))
 Image.merge("RGBA", (mask, mask, mask, mask)).save(os.path.join(out, "burnmask.tga"))
+# the same turned a quarter clockwise, for the top arc: hidden to the right of the edge
+Image.merge("RGBA", (mask, mask, mask, mask)).rotate(-90, expand=True).save(os.path.join(out, "burnmask_h.tga"))
 
 # --- spark -------------------------------------------------------------------
 S, N = 4, 128

@@ -12,7 +12,8 @@
 --   def.name     shown as the section header
 --   def.procs    { key, label, desc, auras = {names}, ids = {spellIDs}, glow = {spell names},
 --                  art = texture name in Media/Procs (shows as flank brackets),
---                  side = "left"|"right" (its home side), charges = max charges }
+--                  side = "left"|"right"|"top" (its home; top = the arc over both, for a
+--                  class's rarest third proc), charges = max charges, topArt = art for the top arc }
 --   def.counters { key, label, auras = {names}, ids = {spellIDs}, max, color = {r,g,b} }
 --                  stack counters shown as pips over your head (Arcane Blast)
 --   def.minis    { key, label, desc, auras = {names}, ids = {spellIDs}, spot = "left"|"right" }
@@ -173,6 +174,11 @@ end
 --  * losing a charge throws a burst; leaving flares and fades out
 -- Textures are 512x1024, art bowing left with its tips ~75% across; the right
 -- side is the same texture flipped.
+--
+-- A third bracket, "top", arcs over the other two for a class's rarest third
+-- proc: the same texture turned a quarter clockwise (bowing up, tips down,
+-- the art's top at the right), burning from right to left. In there, art
+-- point (x, y) shows at (1 - y, x). A proc can name topArt for its own piece.
 ---------------------------------------------------------------------------
 local ART = "Interface\\AddOns\\ROZZAui\\Media\\Procs\\"
 local TIPS = 0.75
@@ -230,7 +236,7 @@ function M:BuildBrackets()
   grip:Hide()
   self.grip = grip
   h.sides = {}
-  for _, side in ipairs({ "left", "right" }) do
+  for _, side in ipairs({ "left", "right", "top" }) do
     local b = CreateFrame("Frame", nil, h)
     b.side = side
     b.ghost = b:CreateTexture(nil, "BACKGROUND")
@@ -241,7 +247,7 @@ function M:BuildBrackets()
     b.glow:SetAllPoints(); b.glow:SetBlendMode("ADD")
     if b.CreateMaskTexture then
       b.mask = b:CreateMaskTexture()
-      b.mask:SetTexture(ART .. "burnmask", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+      b.mask:SetTexture(ART .. (side == "top" and "burnmask_h" or "burnmask"), "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
       b.tex:AddMaskTexture(b.mask); b.glow:AddMaskTexture(b.mask)
     end
     b.spark = b:CreateTexture(nil, "OVERLAY")
@@ -286,12 +292,20 @@ function M:PlaceBrackets()
   local gap = self.db.bracketGap or 220 -- centre of the screen to the art's tips
   h:SetSize(math.max(40, gap * 2), hgt * 0.7)
   for side, b in pairs(h.sides) do
-    local dir = side == "left" and -1 or 1
-    b:SetSize(w, hgt)
     b:ClearAllPoints()
-    b:SetPoint("CENTER", h, "CENTER", dir * (gap + (TIPS - 0.5) * w), 0)
-    if b.mask then b.mask:SetSize(w * 1.6, hgt * 2) end
-    b.spark:SetSize(w * 0.42, w * 0.42)
+    if side == "top" then
+      -- same size art, lying down: tips level with the side brackets' tops
+      b:SetSize(hgt, w)
+      b:SetPoint("CENTER", h, "CENTER", 0, hgt * 0.3 + (TIPS - 0.5) * w)
+      if b.mask then b.mask:SetSize(hgt * 2, w * 1.6) end
+    else
+      local dir = side == "left" and -1 or 1
+      b:SetSize(w, hgt)
+      b:SetPoint("CENTER", h, "CENTER", dir * (gap + (TIPS - 0.5) * w), 0)
+      if b.mask then b.mask:SetSize(w * 1.6, hgt * 2) end
+    end
+    local thick = math.min(b:GetWidth(), b:GetHeight())
+    b.spark:SetSize(thick * 0.42, thick * 0.42)
     b.time:ClearAllPoints()
     b.time:SetPoint("TOP", b.name, "BOTTOM", 0, -1)
     b.placed = nil -- name moves with the art; set on next show
@@ -299,22 +313,41 @@ function M:PlaceBrackets()
 end
 
 local function Mirror(b, x) return b.side == "right" and (1 - x) or x end
+-- Where art point (x, y) (0-1 of the texture) lands in bracket b, in pixels from its top left.
+local function ArtPoint(b, x, y)
+  if b.side == "top" then return (1 - y) * b:GetWidth(), x * b:GetHeight() end
+  return Mirror(b, x) * b:GetWidth(), y * b:GetHeight()
+end
+M.ArtPoint = ArtPoint
+-- Texture coords showing art rows y0..1 the right way round for b.
+local function SetArtCoords(b, tex, y0)
+  y0 = y0 or 0
+  if b.side == "top" then tex:SetTexCoord(0, 1, 1, 1, 0, y0, 1, y0)
+  elseif b.side == "right" then tex:SetTexCoord(1, 0, y0, 1)
+  else tex:SetTexCoord(0, 1, y0, 1) end
+end
 
 function M:ShowOnSide(b, e)
   local a = e.a
-  local file = ART .. a.art
+  local art = (b.side == "top" and a.topArt) or a.art
+  local file = ART .. art
   b.tex:SetTexture(file); b.ghost:SetTexture(file); b.glow:SetTexture(file)
-  local l, r = 0, 1
-  if b.side == "right" then l, r = 1, 0 end
-  b.tex:SetTexCoord(l, r, 0, 1); b.ghost:SetTexCoord(l, r, 0, 1); b.glow:SetTexCoord(l, r, 0, 1)
+  b.tex:ClearAllPoints(); b.tex:SetAllPoints()
+  SetArtCoords(b, b.tex); SetArtCoords(b, b.ghost); SetArtCoords(b, b.glow)
   local st = Style(a.art)
   b.spark:SetVertexColor(st.tint[1], st.tint[2], st.tint[3])
   for _, em in ipairs(b.embers) do em:SetVertexColor(st.tint[1], st.tint[2], st.tint[3]) end
-  local _, bottom, spine = Span(a.art)
-  local w, hgt = b:GetWidth(), b:GetHeight()
+  local _, bottom, spine = Span(art)
   b.name:ClearAllPoints()
-  b.name:SetPoint("TOP", b, "TOPLEFT", Mirror(b, SpineX(spine, bottom)) * w, -bottom * hgt - 2)
-  b.art, b.born, b.leaving, b.lastF, b.nextEmber = a.art, GetTime(), nil, nil, 0
+  if b.side == "top" then
+    -- under the middle of the arc, inside it
+    local x, y = ArtPoint(b, SpineX(spine, 0.5), 0.5)
+    b.name:SetPoint("TOP", b, "TOPLEFT", x, -y - b:GetHeight() * 0.14)
+  else
+    local x, y = ArtPoint(b, SpineX(spine, bottom), bottom)
+    b.name:SetPoint("TOP", b, "TOPLEFT", x, -y - 2)
+  end
+  b.art, b.style, b.born, b.leaving, b.lastF, b.nextEmber = art, a.art, GetTime(), nil, nil, 0
   b:SetAlpha(1)
   b:Show()
 end
@@ -325,13 +358,21 @@ function M:PlaceOnBrackets(list)
   if not h then return list end
   local taken, rest = {}, {}
   if self.db.brackets then
-    -- newest first, so a fresh proc gets its home side
+    -- what's already showing stays put, so nothing jumps sides
+    for _, e in ipairs(list) do
+      for s, b in pairs(h.sides) do
+        if e.a.art and b.key == e.key and not b.leaving and not taken[s] then taken[s] = e; e.onBracket = true end
+      end
+    end
+    -- then new ones, newest first: home, else the other side, else the top arc
     for i = #list, 1, -1 do
       local e = list[i]
-      if e.a.art then
-        local home = e.a.side == "right" and "right" or "left"
-        local other = home == "left" and "right" or "left"
-        local side = (not taken[home] and home) or (not taken[other] and other) or nil
+      if e.a.art and not e.onBracket then
+        local home = (e.a.side == "right" or e.a.side == "top") and e.a.side or "left"
+        local side
+        for _, s in ipairs({ home, "left", "right", "top" }) do
+          if not taken[s] then side = s; break end
+        end
         if side then taken[side] = e; e.onBracket = true end
       end
     end
@@ -370,10 +411,10 @@ end
 
 -- Throw n embers off the spark, the way this art's embers go.
 function M:Embers(b, n)
-  local st = Style(b.art)
-  local w = b:GetWidth()
-  local x, y = b.sparkX or w * 0.5, b.sparkY or 0
-  local out = b.side == "left" and -1 or 1
+  local st = Style(b.style or b.art)
+  local w = math.min(b:GetWidth(), b:GetHeight())
+  local x, y = b.sparkX or b:GetWidth() * 0.5, b.sparkY or 0
+  local out = b.side == "left" and -1 or b.side == "right" and 1 or (math.random() < 0.5 and -1 or 1)
   for _ = 1, n do
     local em
     for _, c in ipairs(b.embers) do if not c:IsShown() then em = c; break end end
@@ -403,8 +444,9 @@ function M:TickBrackets()
   local now = GetTime()
   for side, b in pairs(h.sides) do
     if b:IsShown() and b.art then
-      local st = Style(b.art)
+      local st = Style(b.style or b.art)
       local w, hgt = b:GetWidth(), b:GetHeight()
+      local thick = math.min(w, hgt) -- the art's width, whichever way it lies
       local top, bottom, spine = Span(b.art)
       local f, label, left = 1, "", nil
       if b.a then f, label, left = M.BracketFill(b.a, now); b.f = f else f = b.f or 1 end
@@ -426,29 +468,37 @@ function M:TickBrackets()
         local band = 0.06
         local e = (top - band) + (1 - shown) * (bottom - top + band)
         if b.mask then
-          local sway = (math.sin(now * st.lick * 0.7) * 0.10 + math.sin(now * st.lick * 1.31 + 1) * 0.05) * w
+          local sway = (math.sin(now * st.lick * 0.7) * 0.10 + math.sin(now * st.lick * 1.31 + 1) * 0.05) * thick
           b.mask:ClearAllPoints()
-          b.mask:SetPoint("TOP", b, "TOP", sway, hgt - e * hgt)
+          if side == "top" then
+            -- the edge runs up and down, moving right to left; visible to its left
+            b.mask:SetPoint("LEFT", b, "LEFT", (1 - e) * w - w, sway)
+          else
+            b.mask:SetPoint("TOP", b, "TOP", sway, hgt - e * hgt)
+          end
           b.tex:Show()
         else
           -- no masks in this client: a straight cut
-          local l, r = 0, 1
-          if side == "right" then l, r = 1, 0 end
-          b.tex:ClearAllPoints(); b.tex:SetPoint("BOTTOMLEFT"); b.tex:SetPoint("BOTTOMRIGHT")
-          b.tex:SetHeight(math.max(1, hgt * (1 - e))); b.tex:SetTexCoord(l, r, math.max(0, e), 1)
+          local cut = math.max(0, e)
+          b.tex:ClearAllPoints()
+          if side == "top" then
+            b.tex:SetPoint("TOPLEFT"); b.tex:SetPoint("BOTTOMLEFT"); b.tex:SetWidth(math.max(1, w * (1 - cut)))
+          else
+            b.tex:SetPoint("BOTTOMLEFT"); b.tex:SetPoint("BOTTOMRIGHT"); b.tex:SetHeight(math.max(1, hgt * (1 - cut)))
+          end
+          SetArtCoords(b, b.tex, cut)
         end
         if shown <= 0.01 then b.tex:Hide(); b.glow:Hide() else b.glow:Show() end
         -- spark on the burn line, on the art's own curve
         local se = math.max(top + 0.02, math.min(bottom - 0.02, e + band * 0.6))
-        b.sparkX = Mirror(b, SpineX(spine, se)) * w
-        b.sparkY = se * hgt
+        b.sparkX, b.sparkY = ArtPoint(b, SpineX(spine, se), se)
         b.spark:ClearAllPoints()
         b.spark:SetPoint("CENTER", b, "TOPLEFT", b.sparkX, -b.sparkY)
         local urgent = left and left < 3
         local per = st.breathe[1] * (urgent and 0.4 or 1)
         local pulse = 0.5 + 0.5 * math.sin(now * 6.283 / per)
         b.spark:SetAlpha((b.leaving and 1 or 0.55 + 0.45 * pulse) * (shown > 0.01 and 1 or 0))
-        local sz = w * (0.36 + 0.1 * pulse)
+        local sz = thick * (0.36 + 0.1 * pulse)
         b.spark:SetSize(sz, sz)
         -- glow breathes; flashes on arrival and when leaving
         local flash = math.max(0, 1 - born / 0.5)
@@ -730,7 +780,7 @@ function M:ScanAuras()
     if a then
       self:Set("p:" .. p.key, "aura", true, { name = p.label, icon = ProcIcon(p, a),
         exp = Num(a.expirationTime), dur = Num(a.duration), stacks = Num(a.applications),
-        art = p.art, side = p.side, max = p.charges })
+        art = p.art, topArt = p.topArt, side = p.side, max = p.charges })
     else
       self:Set("p:" .. p.key, "aura", false)
     end
@@ -754,7 +804,7 @@ function M:OnGlow(show, id)
   local p = self:ProcForGlow(id)
   if p then
     if not ProcOn(p) then return end
-    self:Set("p:" .. p.key, "glow", show, { name = p.label, icon = ProcIcon(p), art = p.art, side = p.side, max = p.charges })
+    self:Set("p:" .. p.key, "glow", show, { name = p.label, icon = ProcIcon(p), art = p.art, topArt = p.topArt, side = p.side, max = p.charges })
   else
     if show and not self.db.glows then return end
     local name, icon = GetSpellInfo(id)
@@ -776,6 +826,18 @@ function M:Test()
       self.active[key] = { t = now, test = true, name = p.label, icon = ProcIcon(p), art = p.art, side = p.side,
         exp = now + 15, dur = 15 }
       keys[#keys + 1] = key
+    end
+  end
+  -- show the top arc too: the class's top proc, or failing that another proc with art
+  if self.db.brackets and not used.top then
+    for _, p in ipairs(cls and cls.procs or {}) do
+      if p.art and not self.active["test:" .. p.key] then
+        local key = "test:" .. p.key
+        self.active[key] = { t = now - 1, test = true, name = p.label, icon = ProcIcon(p), art = p.art, topArt = p.topArt,
+          side = "top", exp = now + 15, dur = 15 }
+        keys[#keys + 1] = key
+        break
+      end
     end
   end
   local p = cls and cls.procs and cls.procs[1]

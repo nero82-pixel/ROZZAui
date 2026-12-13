@@ -12,13 +12,11 @@ src, root = sys.argv[1], sys.argv[2]
 FILES = {  # name in the addon -> Myles's file
     "arcane": "arcane.png", "holy": "holy.png", "nature": "nature.png",
     "shadow": "shadow.png", "frost": "frost.png", "fire": "fire.png",
+    "steel": "steel.png", "rage": "rage.png",
 }
 RECOLOUR = {  # made from another piece with a brightness -> colour map
     "clearcast": ("arcane", ["#3A3F55", "#B8C2E8", "#FFFFFF"]),
     "brainfreeze": ("arcane", ["#3A1466", "#B05CFF", "#FFE2F4"]),
-    # stand-ins for physical classes until Myles draws them
-    "rage": ("fire", ["#3A0606", "#D8261A", "#FFE0C0"]),
-    "steel": ("holy", ["#23272E", "#9AA6B8", "#FFFFFF"]),
 }
 
 def hexc(h): return tuple(int(h[i:i + 2], 16) for i in (1, 3, 5))

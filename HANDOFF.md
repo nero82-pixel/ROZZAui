@@ -2,7 +2,7 @@
 
 ROZZAui is Myles's all-in-one, modular addon for **World of Warcraft: Forever** (WoW's Forever realms, run on the modern "Mainline" client: interface 16001/16000). It replaces most of his other addons with one simple, good-looking, non-intrusive UI that grows a module at a time. This file is everything a new session needs to carry on.
 
-Version at handoff: **1.4.0** (1.0.0 is on GitHub; 1.0.1–1.4.0 local only) (`## Version:` in `ROZZAui.toc`).
+Version at handoff: **1.5.0** (1.0.0 is on GitHub; 1.0.1–1.5.0 local only) (`## Version:` in `ROZZAui.toc`).
 
 ---
 
@@ -305,6 +305,11 @@ The mock is not the game. Anything secure (clicks, macros, buying, marking) has 
 - Mage: Hot Streak is Heating Up on Forever (3 stacks speeding Pyroblast): label changed, charges = 3, both names watched.
 - `startOff = true` on any entry: off until turned on (`db.off[key] = false` means on). Only the first counter with stacks shows.
 - Art: `rage` (from fire) and `steel` (from holy) are recolour stand-ins for physical procs until Myles draws them; `dev/art/process_art.py` RECOLOUR.
+
+**1.5.0** (local, new textures: full restart): Myles's own steel and rage art (dev/art/source/steel.png, rage.png) replace the recolours. **Top arc** (Myles: "for a three bracket proc lets make an upper arc that sits up top of the others... use the least often to proc for the third one"):
+- third bracket `side = "top"`: the same texture turned a quarter clockwise via 8-value SetTexCoord (art point (x, y) shows at (1 - y, x)), centred over the holder with its tips level with the side brackets' tops; burns right to left behind `Media/Procs/burnmask_h.tga` (burnmask turned, from make_fx.py). `topArt` on a proc names a piece drawn for the top.
+- placement: what's showing stays put (no jumping sides); new procs take home, other side, then top; a fourth is an icon. Test alert fills the top arc too.
+- top procs (rarest third): Warrior Victory Rush, Rogue Remorseless, Shaman Clearcasting (Maelstrom at 5 moved to the right), Warlock Backlash. Myles is drawing top art for them.
 
 Still open, check in game:
 11. **Buffs mouse wheel**: confirmed working 2026-12-12.

@@ -12,7 +12,7 @@ M:Class("ROGUE", {
       auras = { "Cutthroat" }, glow = { "Ambush" }, art = "shadow", side = "right" },
     { key = "remorseless", label = "Remorseless",
       desc = "You got a kill: your next attack is more likely to crit.",
-      auras = { "Remorseless", "Remorseless Attacks" }, art = "steel", side = "left" },
+      auras = { "Remorseless", "Remorseless Attacks" }, art = "steel", side = "top" },
     { key = "riposte", label = "Riposte",
       desc = "You parried: Riposte is usable.",
       glow = { "Riposte" }, art = "steel", side = "left" },
