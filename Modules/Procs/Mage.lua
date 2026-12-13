@@ -12,9 +12,10 @@ M:Class("MAGE", {
     { key = "clearcasting", label = "Clearcasting",
       desc = "Arcane Concentration: your next spell costs no mana.",
       auras = { "Clearcasting" }, ids = { 12536 }, art = "clearcast", side = "right" },
-    { key = "hotstreak", label = "Hot Streak",
-      desc = "Two fire crits in a row: your next Pyroblast is instant.",
-      auras = { "Hot Streak" }, ids = { 48108 }, glow = { "Pyroblast" }, art = "fire", side = "left" },
+    -- Forever's version is Heating Up: up to 3 stacks, each makes Pyroblast faster
+    { key = "hotstreak", label = "Heating Up",
+      desc = "Fire crits: your next Pyroblast casts faster, up to 3 stacks (Hot Streak elsewhere).",
+      auras = { "Heating Up", "Hot Streak" }, ids = { 48108 }, glow = { "Pyroblast" }, art = "fire", side = "left", charges = 3 },
     -- no glow link: Ice Lance also lights up on anything frozen by Frost Nova
     { key = "fof", label = "Fingers of Frost",
       desc = "Your next spells treat the target as frozen (Ice Lance, Deep Freeze).",

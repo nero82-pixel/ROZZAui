@@ -17,6 +17,7 @@
 --                  stack counters shown as pips over your head (Arcane Blast)
 --   def.minis    { key, label, desc, auras = {names}, ids = {spellIDs}, spot = "left"|"right" }
 --                  small icon reminders above that side's bracket (Imbue Quickening)
+--   any of them: startOff = true to start turned off (busy ones like Flurry)
 --   def.Options  optional: function(M, card, caps, toggle) for extra settings
 --   def.Enable   optional: function(M) at login
 -- The page only shows the class you're playing.
@@ -72,7 +73,16 @@ function M:Migrate()
   self.db.migrated = true
 end
 
-local function ProcOn(p) return M.db.off[p.key] ~= true end
+-- off[key]: true = turned off, false = turned on (for ones that start off), nil = its default
+local function ProcOn(p)
+  local o = M.db.off[p.key]
+  if o == nil then return not p.startOff end
+  return not o
+end
+local function SetOn(p, v)
+  if v == (not p.startOff) then M.db.off[p.key] = nil else M.db.off[p.key] = not v end
+end
+M.ProcOn = ProcOn
 local function Num(v) return type(v) == "number" and not IsSecret(v) and v or nil end
 
 ---------------------------------------------------------------------------
@@ -179,6 +189,8 @@ local STYLE = {
   holy        = { tint = { 1, 0.88, 0.55 },  ember = "rise",  every = 0.18, breathe = { 2.0, 0.5 },  lick = 2 },
   nature      = { tint = { 0.6, 1, 0.45 },   ember = "fall",  every = 0.25, breathe = { 2.4, 0.4 },  lick = 2 },
   shadow      = { tint = { 0.72, 0.45, 1 },  ember = "drift", every = 0.16, breathe = { 1.8, 0.55 }, lick = 3 },
+  rage        = { tint = { 1, 0.3, 0.2 },    ember = "rise",  every = 0.09, breathe = { 0.5, 0.45 }, lick = 8,   crackle = 0.08 },
+  steel       = { tint = { 0.85, 0.9, 1 },   ember = "burst", every = 0.2,  breathe = { 1.4, 0.35 }, lick = 2 },
 }
 local function Style(art) return STYLE[art] or STYLE.arcane end
 local function Span(art)
@@ -539,7 +551,7 @@ function M:ScanCounters()
   local show, k, stacks
   if self.db.on and self.db.counters and cls then
     for _, kk in ipairs(cls.counters or {}) do
-      if self.db.off[kk.key] ~= true then
+      if ProcOn(kk) then
         local a = FindCounter(kk)
         local n = a and Num(a.applications)
         if n and n > 0 then show, k, stacks = true, kk, n; break end
@@ -609,7 +621,7 @@ function M:ScanMinis()
   if self.db.on and cls then
     for _, k in ipairs(cls.minis or {}) do
       -- FindAura and ProcIcon are defined further down: reach them through M
-      local a = ProcOn(k) and M.FindAura(k)
+      local a = M.ProcOn(k) and M.FindAura(k)
       if a then up[#up + 1] = { k = k, exp = Num(a.expirationTime), dur = Num(a.duration), icon = M.ProcIcon(k, a) } end
     end
   end
@@ -885,15 +897,15 @@ function M:BuildPage(outer)
       caps(cls.name .. " procs")
       for _, p in ipairs(cls.procs) do
         local row = card(p.label, p.desc or "")
-        W.Toggle(row, function() return ProcOn(p) end, function(v) M.db.off[p.key] = (not v) or nil; refresh() end):SetPoint("RIGHT", -12, 0)
+        W.Toggle(row, function() return ProcOn(p) end, function(v) SetOn(p, v); refresh() end):SetPoint("RIGHT", -12, 0)
       end
       for _, k in ipairs(cls.counters or {}) do
         local row = card(k.label .. " stacks", k.desc or "")
-        W.Toggle(row, function() return ProcOn(k) end, function(v) M.db.off[k.key] = (not v) or nil; M:ScanCounters() end):SetPoint("RIGHT", -12, 0)
+        W.Toggle(row, function() return ProcOn(k) end, function(v) SetOn(k, v); M:ScanCounters() end):SetPoint("RIGHT", -12, 0)
       end
       for _, k in ipairs(cls.minis or {}) do
         local row = card(k.label .. " (small reminder)", k.desc or "")
-        W.Toggle(row, function() return ProcOn(k) end, function(v) M.db.off[k.key] = (not v) or nil; M:ScanMinis() end):SetPoint("RIGHT", -12, 0)
+        W.Toggle(row, function() return ProcOn(k) end, function(v) SetOn(k, v); M:ScanMinis() end):SetPoint("RIGHT", -12, 0)
       end
     end
     if cls.Options then cls.Options(M, card, caps, toggle) end

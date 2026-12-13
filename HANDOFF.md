@@ -2,7 +2,7 @@
 
 ROZZAui is Myles's all-in-one, modular addon for **World of Warcraft: Forever** (WoW's Forever realms, run on the modern "Mainline" client: interface 16001/16000). It replaces most of his other addons with one simple, good-looking, non-intrusive UI that grows a module at a time. This file is everything a new session needs to carry on.
 
-Version at handoff: **1.3.3** (1.0.0 is on GitHub; 1.0.1–1.3.3 local only) (`## Version:` in `ROZZAui.toc`).
+Version at handoff: **1.4.0** (1.0.0 is on GitHub; 1.0.1–1.4.0 local only) (`## Version:` in `ROZZAui.toc`).
 
 ---
 
@@ -111,7 +111,7 @@ The mock is not the game. Anything secure (clicks, macros, buying, marking) has 
 | Threat | Threat meter, DPS meter (2 decimals) | working (DPS confirmed 2026-12-12) |
 | Buffs | Missing class buffs for you, your group and your target, and picked consumables (click; class buffs also wheel/key) | working (target buffing confirmed 2026-12-12) |
 | Combat cues | Wand on right-click, wand sound volume | working (confirmed 2026-12-12) |
-| Procs | Proc alerts from your buffs and the game's spell glow, per class (page shows your class only). Mage: Clearcasting, Hot Streak, Fingers of Frost, Brain Freeze, Missile Barrage. Priest: SW:D kill icon | 1.2.0 adds flank brackets (art per proc, one per side, burn down / charges); mage procs and brackets untested in game; SW:D confirmed 2026-12-12 |
+| Procs | Proc alerts from your buffs and the game's spell glow, per class (page shows your class only). Every class has a file (1.4.0; names from guides, unchecked in game). Mage: Clearcasting, Heating Up, Fingers of Frost, Brain Freeze, Missile Barrage. Priest: Surge of Light, Clearcasting, SW:D kill icon | 1.2.0 adds flank brackets (art per proc, one per side, burn down / charges); mage procs and brackets untested in game; SW:D confirmed 2026-12-12 |
 | Target finder | `ROZZAfind` macro on the action bar: targets nearest match, `/tm !N`, drops dead targets, several names step through skull, cross, square... | working as intended, confirmed 2026-12-12 (tweak only if bugs turn up) |
 | Social | Buff thanks (rate limits, per person, "thank everyone" mode, random emote, ignores warrior shouts), emote wheel on ` | working |
 
@@ -294,6 +294,17 @@ The mock is not the game. Anything secure (clicks, macros, buying, marking) has 
 **1.3.2** (local, /reload): stack counter pips movable on their own (Myles: "I need the pips movable too"). During Test alert they take the mouse with a "Drag the pips" hint; saved as `counterPos` (relative to UIParent; empty = default spot above you, anchored to the brackets). Procs page: "Stack counter position" Reset button.
 
 **1.3.3** (local, /reload): small reminders (`def.minis`: icon + name + seconds, stacked above a bracket's top tip). Mage: the proc from Scroll of Imbue Quickening (Myles: "it only shows up as a buff... a small reminder, maybe above the right bracket"). Buff name not known (no web source); watching "Quickening"/"Quickened", deliberately not "Imbue Quickening" in case that's the always-on weapon imbue. Waiting on /rozza proccheck with it up for the real name/ID. Shown in Test alert.
+
+**1.4.0** (local, new .toc lines + textures: full restart): procs for every class (Myles: "lets get started on all the other classes procs"). New `Modules/Procs/Warrior, Paladin, Hunter, Rogue, Shaman, Warlock, Druid.lua`; priest procs in Death.lua. Names come from guides to Forever's reworked talents (gamer-guides, conquestcapped, games.gg, warcrafttavern), none checked in game: each class needs a proccheck pass.
+- Warrior: Overpower, Revenge (glow only), Victory Rush; small Enrage, Flurry (starts off); Reckless Swings pips (4).
+- Paladin: Light's Vigil, Exorcism glow; small Iron Creed (starts off); Unsealed Wrath (3) and Vengeance (5) pips.
+- Hunter: Rapid Killing, Quick Shots/Deadly Aspects; Sniper Shot pips (3).
+- Rogue: Cutthroat (Ambush glow), Remorseless, Riposte (glow); small Venom, Poised (starts off).
+- Shaman: Clearcasting, Stormstrike, Maelstrom at 5 (Lightning Bolt glow); small Flurry (starts off); Maelstrom Weapon pips (5).
+- Warlock: Shadow Trance, Decimation, Backlash. Druid: Clearcasting, Eclipse (4 charges); small Nature's Grace. Priest: Surge of Light, Clearcasting; small Spirit Tap (starts off).
+- Mage: Hot Streak is Heating Up on Forever (3 stacks speeding Pyroblast): label changed, charges = 3, both names watched.
+- `startOff = true` on any entry: off until turned on (`db.off[key] = false` means on). Only the first counter with stacks shows.
+- Art: `rage` (from fire) and `steel` (from holy) are recolour stand-ins for physical procs until Myles draws them; `dev/art/process_art.py` RECOLOUR.
 
 Still open, check in game:
 11. **Buffs mouse wheel**: confirmed working 2026-12-12.

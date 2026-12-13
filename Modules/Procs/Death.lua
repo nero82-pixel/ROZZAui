@@ -232,7 +232,20 @@ end
 -- (/rozza proccheck with it up will show it).
 M:Class("PRIEST", {
   name = "Priest",
-  procs = {},
+  -- not checked in game yet; the Holy Fire -> free Holy Nova proc still needs its buff name (proccheck)
+  procs = {
+    { key = "surge", label = "Surge of Light",
+      desc = "A healing crit: your next Smite or Flash Heal is instant and free.",
+      auras = { "Surge of Light" }, art = "holy", side = "left" },
+    { key = "clearcasting", label = "Clearcasting",
+      desc = "Holy Concentration: your next heal costs less mana.",
+      auras = { "Clearcasting", "Holy Concentration" }, art = "clearcast", side = "right" },
+  },
+  minis = {
+    { key = "spirittap", label = "Spirit Tap", spot = "left", startOff = true,
+      desc = "You got a kill: more Spirit and mana regen for a while.",
+      auras = { "Spirit Tap" } },
+  },
   Options = function(m, card, caps, toggle) m:BuildDeathOptions(card, caps, toggle) end,
   Enable = function(m) m:EnableDeath() end,
 })

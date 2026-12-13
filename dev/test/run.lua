@@ -665,7 +665,7 @@ step("Pyroblast glow is Hot Streak, once even with the buff too", function()
   PAURAS["Hot Streak"] = GetTime() + 10; FIRE("UNIT_AURA", "player")
   local shown = 0; for _, c in ipairs(CB.frame.icons) do if c:IsShown() then shown = shown + 1 end end
   print("  shown:", shown, CB.frame.icons[1].name:GetText())
-  assert(shown == 1 and CB.frame.icons[1].name:GetText() == "Hot Streak")
+  assert(shown == 1 and CB.frame.icons[1].name:GetText() == "Heating Up")
   FIRE("SPELL_ACTIVATION_OVERLAY_GLOW_HIDE", 11366); assert(CB.frame.icons[1]:IsShown(), "buff still up")
   PAURAS["Hot Streak"] = nil; FIRE("UNIT_AURA", "player"); assert(not CB.frame.icons[1]:IsShown())
 end)
@@ -773,6 +773,27 @@ end)
 step("every art has a spine and a texture name", function()
   for name, a in pairs(R.ProcArt) do assert(#a.spine == 33 and a.top < a.bottom, name) end
   for _, p in ipairs(CB.classes.MAGE.procs) do assert(R.ProcArt[p.art], p.key) end
+  -- every class: art exists, sides valid, keys unique across the class
+  local n = 0
+  for file, def in pairs(CB.classes) do
+    local seen = {}
+    for _, list in ipairs({ def.procs or {}, def.minis or {}, def.counters or {} }) do
+      for _, p in ipairs(list) do
+        assert(not seen[p.key], file .. " duplicate key " .. p.key); seen[p.key] = true
+        assert(p.label and (p.auras or p.glow or p.ids), file .. " " .. p.key .. " has nothing to watch")
+        if p.art then assert(R.ProcArt[p.art], file .. " " .. p.key .. " art " .. p.art) end
+        if p.side then assert(p.side == "left" or p.side == "right", p.key) end
+        if p.spot then assert(p.spot == "left" or p.spot == "right", p.key) end
+        n = n + 1
+      end
+    end
+  end
+  print("  classes:", n, "entries")
+  assert(CB.classes.WARRIOR and CB.classes.DRUID and CB.classes.SHAMAN and CB.classes.PALADIN)
+  -- startOff: off until turned on, and the toggle remembers it
+  local fl = CB.classes.WARRIOR.minis[2]
+  assert(fl.key == "flurry" and CB.ProcOn(fl) == false)
+  CB.db.off.flurry = false; assert(CB.ProcOn(fl) == true); CB.db.off.flurry = nil
 end)
 step("Quickening shows as a small reminder above the right bracket", function()
   CB.miniTest = nil
