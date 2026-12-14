@@ -615,19 +615,35 @@ do
   step("enable for priests", function() CB:EnableDeath(); assert(CB.swd) end)
   print("  SW:D lowest hit:", CB.DeathDamage()); assert(CB.DeathDamage() == 786)
   step("full health: hidden", function() FIRE("PLAYER_TARGET_CHANGED"); assert(not CB.swd:IsShown()) end)
-  step("800 hp: not yet", function() HP = 800; FIRE("UNIT_HEALTH", "target"); assert(not CB.swd:IsShown()) end)
-  step("780 hp: kill", function() HP = 780; FIRE("UNIT_HEALTH", "target"); print("  shown", CB.swd:IsShown(), CB.swd.label:GetText()); assert(CB.swd:IsShown() and CB.swd.label:GetText() == "Kill") end)
+  step("2000 hp: well above the line, hidden", function() HP = 2000; FIRE("UNIT_HEALTH", "target"); assert(not CB.swd:IsShown()) end)
+  step("1100 hp: fading in, faint, not ready", function()
+    HP = 1100; FIRE("UNIT_HEALTH", "target")
+    print("  near:", CB.swd:IsShown(), "inner alpha", CB.swd.inner:GetAlpha(), "ready", CB.swd.ready)
+    assert(CB.swd:IsShown() and not CB.swd.ready and CB.swd.inner:GetAlpha() > 0 and CB.swd.inner:GetAlpha() < 0.5 * 0.6)
+  end)
+  step("800 hp: not yet", function() HP = 800; FIRE("UNIT_HEALTH", "target"); assert(not CB.swd.ready) end)
+  step("780 hp: kill, at the set opacity", function()
+    HP = 780; FIRE("UNIT_HEALTH", "target")
+    print("  shown", CB.swd:IsShown(), CB.swd.label:GetText(), "alpha", CB.swd.inner:GetAlpha(), "size", CB.swd:GetWidth())
+    assert(CB.swd:IsShown() and CB.swd.ready and CB.swd.label:GetText() == "Kill" and CB.swd.inner:GetAlpha() == 0.5 and CB.swd:GetWidth() == 160)
+    assert(not CB.swd.label:IsShown(), "no label outside testing")
+  end)
+  step("fade curve", function()
+    assert(CB.DeathFade(1) == 1 and CB.DeathFade(0.5) == 1 and CB.DeathFade(1.6) == 0 and CB.DeathFade(2) == 0)
+    assert(CB.DeathFade(1.3) > 0 and CB.DeathFade(1.3) < 0.6)
+  end)
   step("leeway", function()
-    CB.db.swdRisk = 20; HP = 900; CB:UpdateDeath(); local risky = CB.swd:IsShown()
-    CB.db.swdRisk = -10; HP = 750; CB:UpdateDeath(); local safe = CB.swd:IsShown()
-    HP = 700; CB:UpdateDeath(); local safe2 = CB.swd:IsShown()
+    CB.db.swdRisk = 20; HP = 900; CB:UpdateDeath(); local risky = CB.swd.ready
+    CB.db.swdRisk = -10; HP = 750; CB:UpdateDeath(); local safe = CB.swd.ready
+    HP = 700; CB:UpdateDeath(); local safe2 = CB.swd.ready
     print("  +20% at 900:", risky, " -10% at 750:", safe, "at 700:", safe2, "line", CB.DeathLine(786))
     assert(risky and not safe and safe2)
     CB.db.swdRisk = 0
   end)
   step("20% mode", function()
-    CB.db.swdMode = 20; HP = 1100; CB:UpdateDeath(); assert(not CB.swd:IsShown())
-    HP = 1000; CB:UpdateDeath(); print("  at 20%:", CB.swd:IsShown(), CB.swd.label:GetText()); assert(CB.swd:IsShown())
+    CB.db.swdMode = 20; HP = 1100; CB:UpdateDeath(); assert(not CB.swd.ready)
+    HP = 2000; CB:UpdateDeath(); assert(not CB.swd:IsShown())
+    HP = 1000; CB:UpdateDeath(); print("  at 20%:", CB.swd:IsShown(), CB.swd.label:GetText()); assert(CB.swd:IsShown() and CB.swd.ready)
   end)
   step("hidden health: fades by the health curve", function()
     issecretvalue = function(v) return v == "SECRET" end
@@ -643,7 +659,7 @@ do
     issecretvalue = nil; C_CurveUtil = nil; UnitHealthPercent = nil
   end)
   step("procs page shows SW:D options for priests", function() R.Hub.pages.procs = nil; R.Hub:Open("procs") end)
-  step("test button", function() CB:TestDeath(); assert(CB.swd:IsShown()) end)
+  step("test button", function() CB:TestDeath(); assert(CB.swd:IsShown() and CB.swd.label:IsShown()) end)
   CB.db.swdMode = "kill"; HP = 5000; CB.swd.testing = false; CB:UpdateDeath()
   PCLASS = "MAGE"
 end

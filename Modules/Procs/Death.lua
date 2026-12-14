@@ -2,7 +2,9 @@
 -- big icon when the kill is on.
 --
 -- When your target is low enough for Shadow Word: Death to finish it (so no
--- backlash), a big SW:D icon lights up. "Kill range" compares the target's
+-- backlash), Myles's skull shows above your head (default 50% opacity): it
+-- fades in as the target nears the line, sits at full strength in range with
+-- its eyes flaring, and greys out while SW:D is on cooldown. "Kill range" compares the target's
 -- health with the spell's lowest damage (from its tooltip, plus your shadow
 -- spell power); or pick a plain health % instead.
 --
@@ -70,29 +72,41 @@ function M:DeathReady()
 end
 
 ---------------------------------------------------------------------------
--- The icon
+-- The skull. Two frames: the outer one takes the game's health curve when
+-- health is hidden (an alpha we can't do sums on), the inner one our own
+-- opacity and fade, so the two multiply.
 ---------------------------------------------------------------------------
+local SKULL = "Interface\\AddOns\\ROZZAui\\Media\\Procs\\swd_skull"
+local EYES = "Interface\\AddOns\\ROZZAui\\Media\\Procs\\swd_eyes"
+local FADE = 0.6 -- starts showing this far above the line (0.6 = at 160% of it)
+
 function M:BuildDeath()
   if self.swd then return self.swd end
-  local f = CreateFrame("Frame", "ROZZAuiDeath", UIParent, "BackdropTemplate")
-  f:SetSize(52, 52)
+  local f = CreateFrame("Frame", "ROZZAuiDeath", UIParent)
+  f:SetFrameStrata("LOW")
   f:SetMovable(true); f:SetClampedToScreen(true); f:EnableMouse(false)
   local p = self.db.swdPos
   if p and p[1] then f:SetPoint(p[1], UIParent, p[2], p[3], p[4]) else f:SetPoint("CENTER", UIParent, "CENTER", 0, 200) end
-  W.Skin(f, "raised", "loss")
-  f.tex = f:CreateTexture(nil, "ARTWORK")
-  f.tex:SetPoint("TOPLEFT", 3, -3); f.tex:SetPoint("BOTTOMRIGHT", -3, 3)
-  f.tex:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-  local _, icon = M.Known(SWD)
-  f.tex:SetTexture(icon or 136149)
-  f.cd = CreateFrame("Cooldown", nil, f, "CooldownFrameTemplate")
-  f.cd:SetAllPoints(f.tex)
-  f.label = W.Text(f, "", 11, "loss", "bold", "CENTER")
-  f.label:SetPoint("TOP", f, "BOTTOM", 0, -3)
-  local ag = f:CreateAnimationGroup()
-  local a1 = ag:CreateAnimation("Scale"); a1:SetScale(1.2, 1.2); a1:SetDuration(0.12); a1:SetOrder(1)
-  local a2 = ag:CreateAnimation("Scale"); a2:SetScale(1 / 1.2, 1 / 1.2); a2:SetDuration(0.18); a2:SetOrder(2)
+  f.inner = CreateFrame("Frame", nil, f)
+  f.inner:SetAllPoints()
+  f.tex = f.inner:CreateTexture(nil, "ARTWORK")
+  f.tex:SetAllPoints(); f.tex:SetTexture(SKULL)
+  f.eyes = f.inner:CreateTexture(nil, "OVERLAY")
+  f.eyes:SetAllPoints(); f.eyes:SetTexture(EYES); f.eyes:SetBlendMode("ADD"); f.eyes:SetAlpha(0)
+  -- what it's showing for; only seen while testing ("drag me")
+  f.label = W.Text(f, "", 12, "goldText", "bold", "CENTER")
+  f.label:SetPoint("TOP", f, "BOTTOM", 0, 4); f.label:SetShadowOffset(1, -1); f.label:Hide()
+  local ag = f.inner:CreateAnimationGroup()
+  local a1 = ag:CreateAnimation("Scale"); a1:SetScale(1.15, 1.15); a1:SetDuration(0.12); a1:SetOrder(1)
+  local a2 = ag:CreateAnimation("Scale"); a2:SetScale(1 / 1.15, 1 / 1.15); a2:SetDuration(0.2); a2:SetOrder(2)
   f.pop = ag
+  -- eyes flare while the kill is on
+  f:SetScript("OnUpdate", function(s)
+    if s.ready then
+      local t = GetTime()
+      s.eyes:SetAlpha(0.25 + 0.55 * (0.5 + 0.5 * math.sin(t * 4.2)))
+    elseif s.eyes:GetAlpha() > 0 then s.eyes:SetAlpha(0) end
+  end)
   f:RegisterForDrag("LeftButton")
   f:SetScript("OnDragStart", function(s) s:StartMoving() end)
   f:SetScript("OnDragStop", function(s)
@@ -103,7 +117,21 @@ function M:BuildDeath()
   f.testing = false
   f:Hide()
   self.swd = f
+  self:SizeDeath()
   return f
+end
+
+function M:SizeDeath()
+  local f = self.swd
+  if not f then return end
+  f:SetSize(self.db.swdSize or 160, self.db.swdSize or 160)
+end
+
+-- 0-1: how strongly to show for a target this far from the line (ratio = health / line)
+function M.DeathFade(ratio)
+  if ratio <= 1 then return 1 end
+  if ratio >= 1 + FADE then return 0 end
+  return 0.6 * (1 + FADE - ratio) / FADE
 end
 
 -- Hidden health: fade the icon in below the % line with the game's health curve
@@ -138,10 +166,11 @@ function M:UpdateDeath()
     -- health hidden: show by % if the game lets us, otherwise nothing
     local can = UnitExists("target") and not Bool(UnitIsDeadOrGhost("target"))
     f.label:SetText("under " .. Pct(mode) .. "%")
+    f.ready = false; f.inner:SetAlpha(self.db.swdAlpha or 0.5)
     if not (can and CurveAlpha(f, Pct(mode))) then f:Hide() end
     self.swdGUID = nil
   elseif ready then
-    f:SetAlpha(1)
+    f:SetAlpha(1); f.inner:SetAlpha(self.db.swdAlpha or 0.5); f.ready = true
     f.label:SetText(mode == "kill" and "Kill" or ("under " .. mode .. "%"))
     local guid = UnitGUID("target")
     if IsSecret(guid) then guid = "?" end
@@ -153,25 +182,55 @@ function M:UpdateDeath()
     f:Show()
   else
     self.swdGUID = nil
-    f:Hide()
+    f.ready = false
+    -- getting close: fade in ahead of the line
+    local near = self:DeathNear()
+    if near and near > 0 then
+      f:SetAlpha(1); f.inner:SetAlpha((self.db.swdAlpha or 0.5) * near); f:Show()
+    else
+      f:Hide()
+    end
   end
-  -- cooldown swipe (fine if the game hides it)
+  -- grey while SW:D is on cooldown (not the global cooldown; fine if the game hides it)
+  local cooling = false
   if f:IsShown() and C_Spell and C_Spell.GetSpellCooldown then
     pcall(function()
       local cd = C_Spell.GetSpellCooldown(SWD)
-      if cd then f.cd:SetCooldown(cd.startTime, cd.duration) end
+      if cd and not IsSecret(cd.duration) and not IsSecret(cd.startTime) and cd.duration > 1.6 then
+        cooling = cd.startTime + cd.duration > GetTime()
+      end
     end)
   end
+  f.tex:SetDesaturated(cooling)
+  if cooling then f.ready = false end
+end
+
+-- How close the target is to the line, 0-1 (nil if it can't be told)
+function M:DeathNear()
+  if not UnitExists("target") or Bool(UnitIsDeadOrGhost("target")) then return nil end
+  local can = UnitCanAttack("player", "target")
+  if IsSecret(can) or not can then return nil end
+  local hp, max = UnitHealth("target"), UnitHealthMax("target")
+  if IsSecret(hp) or IsSecret(max) or type(hp) ~= "number" or type(max) ~= "number" or max <= 0 or hp <= 0 then return nil end
+  local mode = self.db.swdMode or "kill"
+  local ratio
+  if mode == "kill" and max ~= 100 then
+    local dmg = M.DeathDamage()
+    if dmg then ratio = hp / M.DeathLine(dmg) end
+  end
+  ratio = ratio or (hp / max * 100) / Pct(mode)
+  return M.DeathFade(ratio)
 end
 
 function M:TestDeath()
   local f = self:BuildDeath()
   f.testing = true
-  f:SetAlpha(1); f.label:SetText("Kill"); f:Show(); f.pop:Play()
+  f:SetAlpha(1); f.inner:SetAlpha(self.db.swdAlpha or 0.5); f.ready = true
+  f.label:SetText("Drag me"); f.label:Show(); f:Show(); f.pop:Play()
   f:EnableMouse(true)
-  R:Print("Shadow Word: Death test: drag it where you want it. It goes back to normal in 15 seconds.")
+  R:Print("Shadow Word: Death test: drag the skull where you want it. It goes back to normal in 15 seconds.")
   C_Timer.After(15, function()
-    f.testing = false; f:EnableMouse(false)
+    f.testing = false; f:EnableMouse(false); f.label:Hide()
     M:UpdateDeath()
   end)
 end
@@ -223,7 +282,14 @@ function M:BuildDeathOptions(card, caps, toggle)
   end, 120)
   sl:SetPoint("RIGHT", -12, 0)
   toggle(card("Sound", "A warning sound when a target comes into range."), "swdSound")
-  local tr = card("Position", "Shows the icon for 15 seconds so you can drag it.")
+  local zr = card("Skull size", "How big the skull is.")
+  W.Slider(zr, function() return M.db.swdSize or 160 end, function(v) M.db.swdSize = v; M:SizeDeath() end,
+    80, 300, 10, function(v) return v .. "px" end, 120):SetPoint("RIGHT", -12, 0)
+  local or_ = card("Skull opacity", "How solid it is when the kill is on. Lower is less in the way.")
+  W.Slider(or_, function() return math.floor((M.db.swdAlpha or 0.5) * 100 + 0.5) end, function(v)
+    M.db.swdAlpha = v / 100; if M.swd and M.swd.testing then M.swd.inner:SetAlpha(v / 100) end; M:UpdateDeath()
+  end, 20, 100, 5, function(v) return v .. "%" end, 120):SetPoint("RIGHT", -12, 0)
+  local tr = card("Position", "Shows the skull for 15 seconds so you can drag it.")
   W.Button(tr, "Test", "primary", function() M:TestDeath() end):SetPoint("RIGHT", -12, 0)
 end
 

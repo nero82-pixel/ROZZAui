@@ -2,7 +2,7 @@
 
 ROZZAui is Myles's all-in-one, modular addon for **World of Warcraft: Forever** (WoW's Forever realms, run on the modern "Mainline" client: interface 16001/16000). It replaces most of his other addons with one simple, good-looking, non-intrusive UI that grows a module at a time. This file is everything a new session needs to carry on.
 
-Version at handoff: **1.5.0** (1.0.0 is on GitHub; 1.0.1–1.5.0 local only) (`## Version:` in `ROZZAui.toc`).
+Version at handoff: **1.6.0** (1.5.0 pushed to GitHub 2026-12-13 on Myles's say-so; 1.6.0 local only) (`## Version:` in `ROZZAui.toc`).
 
 ---
 
@@ -310,6 +310,13 @@ The mock is not the game. Anything secure (clicks, macros, buying, marking) has 
 - third bracket `side = "top"`: the same texture turned a quarter clockwise via 8-value SetTexCoord (art point (x, y) shows at (1 - y, x)), centred over the holder with its tips level with the side brackets' tops; burns right to left behind `Media/Procs/burnmask_h.tga` (burnmask turned, from make_fx.py). `topArt` on a proc names a piece drawn for the top.
 - placement: what's showing stays put (no jumping sides); new procs take home, other side, then top; a fourth is an icon. Test alert fills the top arc too.
 - top procs (rarest third): Warrior Victory Rush, Rogue Remorseless, Shaman Clearcasting (Maelstrom at 5 moved to the right), Warlock Backlash. Myles is drawing top art for them.
+
+**1.5.0 pushed** to GitHub (Myles: "push the current build to github"; one-time, as always).
+
+**1.6.0** (local, new textures: full restart): SW:D is now Myles's skull (dev/art/source/swd_skull.png, his drawing based on the icon; `dev/art/make_skull.py` makes `Media/Procs/swd_skull.tga` + `swd_eyes.tga`), placement A from the mockup: above your head, default 160px at 50% (Myles: "A, above my head"; "about 50% opacity so it isnt too obtrusive").
+- outer frame takes the hidden-health curve alpha, inner frame our opacity x fade (secret alphas can't be multiplied in Lua, frames multiply them).
+- fades in from 160% of the line (`M.DeathFade`, up to 60% of the set opacity), full set opacity in range with the eyes (ADD copy) pulsing; greyed while SW:D is on its own cooldown (not GCD). Pop + sound unchanged.
+- Procs page (priest): Skull size 80-300, Skull opacity 20-100%. Test shows "Drag me". Migration `swdLayout` 2 clears the old 52px icon's saved spot.
 
 Still open, check in game:
 11. **Buffs mouse wheel**: confirmed working 2026-12-12.

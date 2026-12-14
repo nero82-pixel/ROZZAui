@@ -35,7 +35,7 @@ local M = R:NewModule("procs", {
   defaults = {
     on = true, sound = true, glows = true, pos = {}, off = {},
     brackets = true, bracketSize = 460, bracketGap = 220, bracketNames = true, bracketPos = {}, counters = true, counterPos = {},
-    swd = true, swdMode = "kill", swdRisk = 0, swdSound = true, swdPos = {},
+    swd = true, swdMode = "kill", swdRisk = 0, swdSound = true, swdPos = {}, swdSize = 160, swdAlpha = 0.5,
   },
 })
 
@@ -61,6 +61,11 @@ function M:Migrate()
   if self.db.bracketLayout < 3 then
     self.db.bracketSize = math.min(700, math.floor((self.db.bracketSize or 320) * 1.45 / 10 + 0.5) * 10)
     self.db.bracketLayout = 3
+  end
+  -- 1.6.0: SW:D became a 160px skull above your head; a spot saved for the old 52px icon would sit wrong
+  if (self.db.swdLayout or 1) < 2 then
+    self.db.swdPos = {}
+    self.db.swdLayout = 2
   end
   if self.db.migrated then return end
   for _, from in ipairs({ "buffs", "combat" }) do
