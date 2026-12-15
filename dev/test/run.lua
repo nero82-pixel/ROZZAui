@@ -898,6 +898,32 @@ step("in combat, a proc the game says was added shows even when lookups fail", f
   C_UnitAuras.GetPlayerAuraBySpellID = byID; CB.trace = false
   SlashCmdList.ROZZAUI("proctrace"); assert(CB.trace); SlashCmdList.ROZZAUI("proctrace"); assert(not CB.trace)
 end)
+step("in combat, a spell turning free shows its proc (Clearcasting, Missile Barrage)", function()
+  CB.db.costly = {}; CB.costState = {}
+  SPELLS["Arcane Blast"] = { 30451, 135735 }; SPELLS["Arcane Missiles"] = { 5143, 136096 }
+  KNOWN[30451] = true; KNOWN[5143] = true
+  local COST = { ["Arcane Blast"] = 120, ["Arcane Missiles"] = 150 }
+  C_Spell.GetSpellPowerCost = function(s) local c = COST[s]; if c then return { { type = 0, name = "MANA", cost = c } } end end
+  CB:ScanCosts()
+  assert(CB.db.costly["Arcane Blast"] and CB.db.costly["Arcane Missiles"], "learns they cost mana")
+  C_Secrets.ShouldAurasBeSecret = function() return true end
+  COST["Arcane Missiles"] = 0; CB:ScanCosts()
+  print("  barrage by cost:", CB.active["p:barrage"] ~= nil, "clearcasting:", CB.active["p:clearcasting"] ~= nil)
+  assert(CB.active["p:barrage"] and not CB.active["p:clearcasting"])
+  COST["Arcane Missiles"] = 150; CB:ScanCosts(); assert(not CB.active["p:barrage"], "used")
+  COST["Arcane Blast"] = 0; COST["Arcane Missiles"] = 0; CB:ScanCosts()
+  assert(CB.active["p:clearcasting"] and not CB.active["p:barrage"], "all free = Clearcasting, not Barrage")
+  COST["Arcane Blast"] = 120; COST["Arcane Missiles"] = 150; CB:ScanCosts()
+  assert(not CB.active["p:clearcasting"])
+  -- hidden costs: no change, and the trace says so
+  C_Spell.GetSpellPowerCost = function() return "SECRET" end
+  issecretvalue = function(v) return v == "SECRET" end
+  CB.trace = true; CB.lastTrace = nil; FIRE("UNIT_AURA", "player")
+  print("  trace:", CB.lastTrace)
+  assert(CB.lastTrace:find("Arcane Missiles costs hidden"))
+  CB.trace = false; issecretvalue = nil; C_Spell.GetSpellPowerCost = nil
+  C_Secrets.ShouldAurasBeSecret = function() return false end; FIRE("UNIT_AURA", "player")
+end)
 step("the game's proc overlay shows a proc by spell ID", function()
   FIRE("SPELL_ACTIVATION_OVERLAY_SHOW", 44401)
   assert(CB.active["p:barrage"] and CB.active["p:barrage"].overlay)

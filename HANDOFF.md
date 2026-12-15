@@ -2,7 +2,7 @@
 
 ROZZAui is Myles's all-in-one, modular addon for **World of Warcraft: Forever** (WoW's Forever realms, run on the modern "Mainline" client: interface 16001/16000). It replaces most of his other addons with one simple, good-looking, non-intrusive UI that grows a module at a time. This file is everything a new session needs to carry on.
 
-Version at handoff: **1.6.1** (1.5.0 pushed to GitHub 2026-12-13 on Myles's say-so; 1.6.0–1.6.4 local only) (`## Version:` in `ROZZAui.toc`).
+Version at handoff: **1.6.1** (1.5.0 pushed to GitHub 2026-12-13 on Myles's say-so; 1.6.0–1.6.5 local only) (`## Version:` in `ROZZAui.toc`).
 
 ---
 
@@ -329,6 +329,8 @@ The mock is not the game. Anything secure (clicks, macros, buying, marking) has 
 **1.6.3** (local, /reload): proccheck from Myles: Forever's Missile Barrage is **400589** (now first in Mage.lua `ids`). His buffs then also showed Ice Armor 7302, Arcane Intellect 1461, Mark of the Wild 5234, Might of Stormwind 460939, Rallying Cry of the Dragonslayer 22888. Pips get a countdown (Myles: "a timer on the pips for how much longer till it wears off"): seconds to the right (tenths under 3s) and a thin draining bar under them, ticked from the bracket OnUpdate. In combat the time comes from the cast count: each cast refreshes it to the duration last read (`M.cdur`, default 8s).
 
 **1.6.4** (local, /reload): Myles: Clearcasting "having a similar issue" in combat, though its ID 12536 was already listed (his buffs: Clearcasting (12536)), so GetPlayerAuraBySpellID doesn't see it mid-fight either. Added: `M:FromAdded(info)` matches UNIT_AURA's `addedAuras` (spellId or name, if readable) to procs, used when lookups fail; its auraInstanceID then ends it via `removedAuraInstanceIDs`. And `/rozza proctrace` (Core/Boot.lua): on every player UNIT_AURA prints, when changed, whether buffs are hidden, each added aura's id/name (or ?), and per proc whether lookup by ID / by name found it. Next: get a trace from Myles fighting with Clearcasting procs to see which route the game leaves open.
+
+**1.6.5** (local, /reload): Myles's trace: in combat "buffs hidden; added: hidden" and neither lookup by ID nor by name finds anything: every aura route is closed mid-fight. Out of combat it showed Forever's Arcane Blast ID **400573** (added to the counter). No spell glow line appeared for Barrage. New route: free-spell procs by mana cost (`M.ManaCost` via C_Spell.GetSpellPowerCost, `M:SpellFree`, `M:ScanCosts` every 0.25s from the bracket OnUpdate; a 0 counts only for a spell seen costing mana, `db.costly`). Mage: Clearcasting `free = {Arcane Blast, Fireball, Frostbolt}`; Barrage `free = {Arcane Missiles}`, `freeUnless = "clearcasting"`. A held proc whose spell costs mana again is dropped. proctrace now also prints each watched spell's cost (or why not: hidden/none/no api), spell glows and game proc overlays. If costs are hidden in combat too, the remaining routes are glows/overlays only.
 
 Still open, check in game:
 11. **Buffs mouse wheel**: confirmed working 2026-12-12.

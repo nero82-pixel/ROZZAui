@@ -28,6 +28,8 @@
 --   def.minis    { key, label, desc, auras = {names}, ids = {spellIDs}, spot = "left"|"right" }
 --                  small icon reminders above that side's bracket (Imbue Quickening)
 --   any of them: startOff = true to start turned off (busy ones like Flurry)
+--   procs: free = { spells } seen as up while any is free (combat; see ScanCosts),
+--          freeUnless = key of a proc that also makes them free
 --   def.Options  optional: function(M, card, caps, toggle) for extra settings
 --   def.Enable   optional: function(M) at login
 -- The page only shows the class you're playing.
@@ -44,6 +46,7 @@ local M = R:NewModule("procs", {
   defaults = {
     on = true, sound = true, glows = true, pos = {}, off = {},
     learned = {}, -- proc key -> spell IDs seen on Forever (see SeekAura)
+    costly = {},  -- spells seen costing mana (a 0 cost then means a free-spell proc)
     brackets = true, bracketSize = 460, bracketGap = 220, bracketNames = true, bracketPos = {}, counters = true, counterPos = {},
     swd = true, swdMode = "kill", swdRisk = 0, swdSound = true, swdPos = {}, swdSize = 160, swdAlpha = 0.5,
   },
@@ -292,6 +295,8 @@ function M:BuildBrackets()
     local ok, err = pcall(function()
       M:TickBrackets(); M:TickMinis(); M:TickCounter()
       -- a held proc has no event to end it: look again twice a second
+      -- free spells: look four times a second (cheap; no event says a cost changed)
+      if GetTime() >= (M.nextCost or 0) then M.nextCost = GetTime() + 0.25; M:ScanCosts() end
       if (M.holding or M.holdingC or M.holdingM) and GetTime() >= (M.nextHold or 0) then
         M.nextHold = GetTime() + 0.5; M:ScanAuras(); M:ScanCounters(); M:ScanMinis()
       end
@@ -881,7 +886,7 @@ function M:Set(key, source, up, info)
     end
   elseif a then
     a[source] = nil
-    if not (a.aura or a.glow or a.overlay or a.test) then self.active[key] = nil end
+    if not (a.aura or a.glow or a.overlay or a.cost or a.test) then self.active[key] = nil end
   end
 end
 
@@ -956,6 +961,66 @@ function M:FromAdded(info)
   return out
 end
 
+---------------------------------------------------------------------------
+-- Procs that make a spell free (Clearcasting, Missile Barrage): in combat
+-- Forever hides every buff, so watch the spell's mana cost instead. A cost
+-- of 0 counts only for a spell we've seen cost mana before (db.costly).
+-- proc field free = { spells }: up while any of them is free;
+-- freeUnless = another proc's key that also makes them free (can't tell apart).
+---------------------------------------------------------------------------
+-- Mana cost of a spell now: a number, or nil and why not
+function M.ManaCost(spell)
+  if not (C_Spell and C_Spell.GetSpellPowerCost) then return nil, "no api" end
+  local ok, costs = pcall(C_Spell.GetSpellPowerCost, spell)
+  if not ok then return nil, "error" end
+  if costs == nil then return nil, "none" end
+  if IsSecret(costs) or type(costs) ~= "table" then return nil, "hidden" end
+  local total, any = 0, false
+  for _, c in ipairs(costs) do
+    if IsSecret(c) or IsSecret(c.cost) or IsSecret(c.type) then return nil, "hidden" end
+    if c.type == 0 or c.name == "MANA" then total = total + (c.cost or 0); any = true end
+  end
+  if not any and #costs > 0 then return nil, "not mana" end
+  return total
+end
+
+-- true: free now; false: costs mana; nil: can't tell
+function M:SpellFree(spell)
+  if not M.Known(spell) then return nil end
+  local cost = M.ManaCost(spell)
+  if not cost then return nil end
+  if cost > 0 then self.db.costly[spell] = true; return false end
+  if self.db.costly[spell] then return true end
+  return nil
+end
+
+function M:ScanCosts()
+  local cls = self:MyClass()
+  if not (cls and self.db.on) then return end
+  self.costState = self.costState or {}
+  local changed = false
+  for _, p in ipairs(cls.procs or {}) do
+    if p.free and ProcOn(p) then
+      local st
+      for _, s in ipairs(p.free) do
+        local f = self:SpellFree(s)
+        if f then st = true; break elseif f == false then st = false end
+      end
+      if st and p.freeUnless and self.costState[p.freeUnless] then st = nil end
+      local key = "p:" .. p.key
+      local was = self.active[key] and self.active[key].cost
+      if st == true and not was then
+        self:Set(key, "cost", true, { name = p.label, icon = ProcIcon(p), art = p.art, topArt = p.topArt, side = p.side, max = p.charges })
+        changed = true
+      elseif st == false and was then
+        self:Set(key, "cost", false); changed = true
+      end
+      self.costState[p.key] = st
+    end
+  end
+  if changed then self:Layout() end
+end
+
 -- /rozza proctrace: in combat, say what the game lets us read, when it changes
 function M:Trace(info)
   if not self.trace then return end
@@ -991,6 +1056,17 @@ function M:Trace(info)
       parts[#parts + 1] = p.label .. ": id " .. byID .. ", name " .. byName .. (self.active["p:" .. p.key] and ", showing" or "")
     end
   end
+  -- mana costs of the spells free procs are watched by
+  local seen = {}
+  for _, p in ipairs(cls.procs or {}) do
+    for _, s in ipairs(p.free or {}) do
+      if not seen[s] then
+        seen[s] = true
+        local c, why = M.ManaCost(s)
+        parts[#parts + 1] = s .. " costs " .. (c and tostring(c) or why)
+      end
+    end
+  end
   local line = table.concat(parts, "; ")
   if line ~= self.lastTrace then self.lastTrace = line; R:Print("trace: " .. line) end
 end
@@ -1013,7 +1089,8 @@ function M:ScanAuras(removed, added)
       self:Set(key, "aura", true, { name = p.label, icon = ProcIcon(p, a), auraID = Num(a.auraInstanceID),
         exp = Num(a.expirationTime), dur = Num(a.duration), stacks = Num(a.applications),
         art = p.art, topArt = p.topArt, side = p.side, max = p.charges })
-    elseif ProcOn(p) and hidden and cur and cur.aura and self:StillThere(cur, now) then
+    elseif ProcOn(p) and hidden and cur and cur.aura and self:StillThere(cur, now)
+      and not (self.costState and self.costState[p.key] == false) then
       self.holding = true -- can't see it, but it was there: keep it
     else
       self:Set(key, "aura", false)
@@ -1237,9 +1314,18 @@ function M:OnEnable()
   self:Build()
   self:BuildBrackets()
   self:BuildCounter()
-  R:On("SPELL_ACTIVATION_OVERLAY_GLOW_SHOW", function(id) M:OnGlow(true, id) end)
+  R:On("SPELL_ACTIVATION_OVERLAY_GLOW_SHOW", function(id)
+    if M.trace then
+      local nm = (not IsSecret(id)) and GetSpellInfo(id)
+      R:Print("trace: spell glow " .. (IsSecret(id) and "id?" or tostring(id)) .. " " .. tostring(nm))
+    end
+    M:OnGlow(true, id)
+  end)
   R:On("SPELL_ACTIVATION_OVERLAY_GLOW_HIDE", function(id) M:OnGlow(false, id) end)
-  R:On("SPELL_ACTIVATION_OVERLAY_SHOW", function(id) M:OnOverlay(true, id) end)
+  R:On("SPELL_ACTIVATION_OVERLAY_SHOW", function(id)
+    if M.trace then R:Print("trace: game proc overlay " .. (IsSecret(id) and "id?" or tostring(id))) end
+    M:OnOverlay(true, id)
+  end)
   R:On("SPELL_ACTIVATION_OVERLAY_HIDE", function(id) M:OnOverlay(false, id) end)
   R:On("UNIT_AURA", function(unit, info)
     if unit ~= "player" then return end

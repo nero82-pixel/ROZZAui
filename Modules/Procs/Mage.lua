@@ -11,7 +11,9 @@ M:Class("MAGE", {
   procs = {
     { key = "clearcasting", label = "Clearcasting",
       desc = "Arcane Concentration: your next spell costs no mana.",
-      auras = { "Clearcasting" }, ids = { 12536 }, art = "clearcast", side = "right" },
+      auras = { "Clearcasting" }, ids = { 12536 }, art = "clearcast", side = "right",
+      -- in combat buffs are hidden: seen by these turning free instead
+      free = { "Arcane Blast", "Fireball", "Frostbolt" } },
     -- Forever's version is Heating Up: up to 3 stacks, each makes Pyroblast faster
     { key = "hotstreak", label = "Heating Up",
       desc = "Fire crits: your next Pyroblast casts faster, up to 3 stacks (Hot Streak elsewhere).",
@@ -26,7 +28,8 @@ M:Class("MAGE", {
     -- 400589 is Forever's Missile Barrage (proccheck 2026-12-15); the others are the usual ones
     { key = "barrage", label = "Missile Barrage",
       desc = "Your next Arcane Missiles is instant and fires faster.",
-      auras = { "Missile Barrage", "Arcane Missiles!" }, ids = { 400589, 44401, 79683 }, glow = { "Arcane Missiles" }, art = "arcane", side = "left" },
+      auras = { "Missile Barrage", "Arcane Missiles!" }, ids = { 400589, 44401, 79683 }, glow = { "Arcane Missiles" }, art = "arcane", side = "left",
+      free = { "Arcane Missiles" }, freeUnless = "clearcasting" },
   },
   -- small reminders above a bracket. The Quickening buff name is a guess
   -- (not "Imbue Quickening": that may be the weapon imbue itself, up all
@@ -40,7 +43,8 @@ M:Class("MAGE", {
   counters = {
     { key = "abstacks", label = "Arcane Blast",
       desc = "Pips over your head for your Arcane Blast stacks. All four lit: it pulses.",
-      auras = { "Arcane Blast" }, ids = { 36032 }, max = 4, color = { 0.37, 0.9, 1 },
+      auras = { "Arcane Blast" }, ids = { 400573, 36032 }, -- 400573: Forever's (proctrace 2026-12-15)
+      max = 4, color = { 0.37, 0.9, 1 },
       -- in combat the stacks are hidden: count casts instead (corrected by the next real read)
       cast = "Arcane Blast", resetOn = { "Arcane Missiles", "Arcane Barrage" } },
   },
