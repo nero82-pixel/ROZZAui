@@ -138,16 +138,34 @@ local function WeaponLeft()
   return (ms or 0) / 1000
 end
 
+-- Which buffs are on and which spell you picked are per character (two
+-- paladins, one tanking: Righteous Fury on one only). Saved in ROZZAuiCharDB.
+-- The first time a character loads this, it starts from the old account-wide
+-- settings, so nothing changes until you change it on that character.
+function M:Mine()
+  local c = R.char
+  if type(c) ~= "table" then return self.db end
+  if type(c.buffs) ~= "table" then
+    local off, pick = {}, {}
+    for k, v in pairs(self.db.off or {}) do off[k] = v end
+    for k, v in pairs(self.db.pick or {}) do pick[k] = v end
+    c.buffs = { off = off, pick = pick }
+  end
+  c.buffs.off = c.buffs.off or {}
+  c.buffs.pick = c.buffs.pick or {}
+  return c.buffs
+end
+
 -- The spell to cast for a buff: your pick if you made one, else the first you know.
 function M:SpellFor(def)
-  local pick = self.db.pick and self.db.pick[def.key]
+  local pick = self:Mine().pick[def.key]
   if pick and M.Known(pick) then return pick end
   for _, s in ipairs(def.spells) do if M.Known(s) then return s end end
   return nil
 end
 
 local function On(def)
-  local v = M.db.off[def.key]
+  local v = M:Mine().off[def.key]
   if v == nil then return not def.off end
   return not v
 end
@@ -675,7 +693,7 @@ function M:BuildPage(outer)
   end
 
   -- your class's buffs
-  W.Caps(page, "Your buffs"):SetPoint("TOPLEFT", PAD, y); y = y - 20
+  W.Caps(page, "Your buffs (this character)"):SetPoint("TOPLEFT", PAD, y); y = y - 20
   local defs = self:Defs()
   if #defs == 0 then
     local t = W.Text(page, "Nothing to keep up for your class yet.", 11, "muted"); t:SetPoint("TOPLEFT", PAD, y); y = y - 26
@@ -685,8 +703,8 @@ function M:BuildPage(outer)
     for _, s in ipairs(def.spells) do if M.Known(s) then table.insert(known, s) end end
     local row = card(def.label, #known > 0 and table.concat(known, ", ") or "Not learned yet")
     W.Toggle(row, function()
-      local v = M.db.off[def.key]; if v == nil then return not def.off end; return not v
-    end, function(v) M.db.off[def.key] = not v; M:Update() end):SetPoint("RIGHT", -12, 0)
+      local v = M:Mine().off[def.key]; if v == nil then return not def.off end; return not v
+    end, function(v) M:Mine().off[def.key] = not v; M:Update() end):SetPoint("RIGHT", -12, 0)
     if def.choose and #known > 1 then
       -- pick which one: cycles through what you know
       local b
@@ -694,9 +712,9 @@ function M:BuildPage(outer)
         local cur = M:SpellFor(def)
         local idx = 1
         for i, s in ipairs(known) do if s == cur then idx = i end end
-        M.db.pick = M.db.pick or {}
-        M.db.pick[def.key] = known[idx % #known + 1]
-        b:SetLabel(M.db.pick[def.key]); M:Update()
+        local mine = M:Mine()
+        mine.pick[def.key] = known[idx % #known + 1]
+        b:SetLabel(mine.pick[def.key]); M:Update()
       end, 150)
       b:SetLabel(M:SpellFor(def) or known[1]); b:SetHeight(24)
       b:SetPoint("RIGHT", -64, 0)

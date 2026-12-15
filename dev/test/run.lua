@@ -431,7 +431,17 @@ KNOWN[1459] = true; KNOWN[168] = true; KNOWN[7302] = true
 PAURAS = { ["Arcane Intellect"] = GetTime() + 1700 }
 step("next = armor (Ice > Frost)", function() local n = BU:Next(); print("  next:", n and n.spell, n and n.left); assert(n.spell == "Ice Armor") end)
 step("update sets button", function() BU:Update(); print("  type", BU.btn:GetAttribute("type"), "spell", BU.btn:GetAttribute("spell"), "label", BU.btn.label:GetText(), "alpha", BU.btn:GetAlpha()) end)
-step("wheel bound when on", function() BU.db.wheel = true; BU:Update(); print("  binds:", BINDS.MOUSEWHEELUP, BINDS.MOUSEWHEELDOWN); BU.db.wheel = false; BU:Update(); assert(not BINDS.MOUSEWHEELUP) end)
+step("buff on/off is per character, starting from the old account setting", function()
+  local saved = R.char.buffs
+  BU.db.off = { dampen = false }; R.char.buffs = nil
+  assert(BU:Mine().off.dampen == false, "first load copies the account setting")
+  BU:Mine().off.dampen = true -- off on this character
+  local first = R.char.buffs
+  R.char.buffs = nil -- another character
+  assert(BU:Mine().off.dampen == false, "the other character keeps its own")
+  assert(first.off.dampen == true)
+  R.char.buffs = saved; BU.db.off = {}
+end)step("wheel bound when on", function() BU.db.wheel = true; BU:Update(); print("  binds:", BINDS.MOUSEWHEELUP, BINDS.MOUSEWHEELDOWN); BU.db.wheel = false; BU:Update(); assert(not BINDS.MOUSEWHEELUP) end)
 PAURAS["Frost Armor"] = GetTime() + 1700
 step("all buffed -> hidden", function() BU:Update(); print("  type", BU.btn:GetAttribute("type"), "alpha", BU.btn:GetAlpha()); assert(BU.btn:GetAttribute("type") == nil) end)
 PAURAS["Arcane Intellect"] = GetTime() + 60

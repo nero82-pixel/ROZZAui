@@ -2,7 +2,7 @@
 
 ROZZAui is Myles's all-in-one, modular addon for **World of Warcraft: Forever** (WoW's Forever realms, run on the modern "Mainline" client: interface 16001/16000). It replaces most of his other addons with one simple, good-looking, non-intrusive UI that grows a module at a time. This file is everything a new session needs to carry on.
 
-Version at handoff: **1.6.1** (1.5.0 pushed to GitHub 2026-12-13 on Myles's say-so; 1.7.3–1.7.4 local only; 1.7.2 pushed) (`## Version:` in `ROZZAui.toc`).
+Version at handoff: **1.6.1** (1.5.0 pushed to GitHub 2026-12-13 on Myles's say-so; 1.7.5 local only; 1.7.4 pushed) (`## Version:` in `ROZZAui.toc`).
 
 ---
 
@@ -354,6 +354,10 @@ The mock is not the game. Anything secure (clicks, macros, buying, marking) has 
 **1.7.3** (local, /reload): Myles: mailbox friends list "cutting off", and "in testing, typing doesnt narrow it down". Mock typing worked, so in game the box's OnTextChanged hook likely isn't reaching us (the game's name completion). Mail.lua now: `Mail:Typed()` takes only the text before the cursor (the completion's filled-in part is ignored); a watcher frame on SendMailFrame re-runs Suggest every 0.1s while the To box has focus and the text changed (focus loss still left to the delayed hook so clicks land); a footer "N more · type to narrow". Mail.lua is CRLF: edit with LF-normalised text and write back CRLF. Scrolling the list not built (asked, not answered).
 
 **1.7.4** (local, /reload): Myles: "make it scroll too". `Mail:Matches` returns every match; `Mail:Draw` shows MAX_ROWS (10) from `Mail.offset`; mouse wheel on the list (`Mail:Scroll`), clamped; thin gold thumb on a raised2 track; footer "1–10 of 17 · scroll or type"; typing goes back to the top.
+
+1.7.4 pushed to GitHub (b365397..374ace8) on Myles's say-so.
+
+**1.7.5** (local, /reload): Myles: a user with several paladins turned on the Righteous Fury reminder and it came on for all of them. Buffs' on/off (`off`) and spell picks (`pick`) now live per character in `R.char.buffs` (ROZZAuiCharDB) via `M:Mine()`; the first load on each character copies the old account-wide values, so nothing changes until changed there. Page heading "Your buffs (this character)". Proc alert on/off (`Procs db.off`) is still account-wide.
 
 Still open, check in game:
 11. **Buffs mouse wheel**: confirmed working 2026-12-12.
