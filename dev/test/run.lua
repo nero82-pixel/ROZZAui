@@ -1602,7 +1602,18 @@ do
     print("  first rows:", (t:gsub("\n", " / ")))
     assert(t:find("Bobby Strongarm") and t:find("Carla Fenwick"))
     local more = R.BagMail.sug.more:GetText(); print("  footer:", more)
-    assert(more:find("^%d+ more"), "says there are more")
+    assert(more:find("^1.-10 of %d+"), "says there are more")
+    local first = rows()[1]
+    R.BagMail.sug:GetScript("OnMouseWheel")(R.BagMail.sug, -1)
+    local after = rows(); print("  scrolled:", R.BagMail.sug.more:GetText(), "first row", after[1])
+    assert(after[1] ~= first and #after == 10 and R.BagMail.sug.more:GetText():find("^2.-11 of"), "wheel scrolls one row")
+    for _ = 1, 40 do R.BagMail.sug:GetScript("OnMouseWheel")(R.BagMail.sug, -1) end
+    local total = tonumber(R.BagMail.sug.more:GetText():match("of (%d+)"))
+    assert(R.BagMail.offset == total - 10, "stops at the end")
+    for _ = 1, 40 do R.BagMail.sug:GetScript("OnMouseWheel")(R.BagMail.sug, 1) end
+    assert(R.BagMail.offset == 0, "and at the top")
+    box:SetText("x"); box.__scripts.OnTextChanged(box); box:SetText(""); box.__scripts.OnTextChanged(box)
+    assert(R.BagMail.offset == 0, "typing goes back to the top")
     for i = 1, 12 do chars["Alt" .. string.char(64 + i)] = nil end
   end)
   step("friend on a connected realm (other server number, same realm name)", function()

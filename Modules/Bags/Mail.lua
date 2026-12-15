@@ -267,7 +267,7 @@ function Mail:Typed()
 end
 
 -- People whose name (any word of it) or friend's name starts with what's typed
--- (the first MAX_ROWS, and how many there are in all)
+-- (all of them; the list shows MAX_ROWS at a time and scrolls)
 function Mail:Matches(typed)
   typed = (typed or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
   local out, total = {}, 0
@@ -283,7 +283,7 @@ function Mail:Matches(typed)
     end
     if hit then
       total = total + 1
-      if #out < MAX_ROWS then out[#out + 1] = p end
+      out[#out + 1] = p
     end
   end
   return out, total
@@ -299,7 +299,7 @@ function Mail:BuildSuggest()
   for i = 1, MAX_ROWS do
     local r = CreateFrame("Button", nil, f)
     r:SetHeight(20)
-    r:SetPoint("TOPLEFT", 4, -24 - (i - 1) * 20); r:SetPoint("RIGHT", -4, 0)
+    r:SetPoint("TOPLEFT", 4, -24 - (i - 1) * 20); r:SetPoint("RIGHT", -10, 0)
     r.hl = W.Fill(r, "raised2", nil, "BACKGROUND"); r.hl:SetAllPoints(); r.hl:Hide()
     r.name = W.Text(r, "", 12, "text"); r.name:SetPoint("LEFT", 6, 0); r.name:SetPoint("RIGHT", -90, 0)
     r.name:SetWordWrap(false)
@@ -311,6 +311,12 @@ function Mail:BuildSuggest()
     f.rows[i] = r
   end
   f.more = W.Text(f, "", 10, "muted"); f.more:SetPoint("BOTTOMLEFT", 10, 6)
+  -- scroll with the mouse wheel; a thin bar on the right shows where you are
+  f.track = W.Fill(f, "raised2", nil, "ARTWORK"); f.track:SetWidth(3)
+  f.track:SetPoint("TOPRIGHT", -4, -24)
+  f.thumb = W.Fill(f, "gold", nil, "OVERLAY"); f.thumb:SetWidth(3)
+  f:EnableMouseWheel(true)
+  f:SetScript("OnMouseWheel", function(_, delta) Mail:Scroll(-delta) end)
   f:Hide()
   self.sug = f
   return f
@@ -329,11 +335,32 @@ function Mail:Suggest()
   if not box then return end
   local f = self:BuildSuggest()
   local visible = (not SendMailFrame or SendMailFrame:IsVisible()) and box:HasFocus()
-  local list, total = {}, 0
-  if visible then list, total = self:Matches(self:Typed()) end
+  local list = {}
+  local typed = visible and self:Typed() or nil
+  if visible then list = self:Matches(typed) end
+  if typed ~= self.lastTyped then self.offset = 0; self.lastTyped = typed end
+  self.list = list
   if #list == 0 then f:Hide(); return end
+  self:Draw()
+end
+
+-- Move the list by n rows (the mouse wheel)
+function Mail:Scroll(n)
+  local list = self.list or {}
+  local top = math.max(0, #list - MAX_ROWS)
+  local o = math.max(0, math.min(top, (self.offset or 0) + n))
+  if o ~= self.offset then self.offset = o; self:Draw() end
+end
+
+function Mail:Draw()
+  local f, list = self.sug, self.list or {}
+  if not f then return end
+  local top = math.max(0, #list - MAX_ROWS)
+  local off = math.max(0, math.min(top, self.offset or 0))
+  self.offset = off
+  local shown = math.min(MAX_ROWS, #list)
   for i, r in ipairs(f.rows) do
-    local p = list[i]
+    local p = list[off + i]
     r.person = p
     if p then
       r.name:SetText((p.online and T.Hex("gain", "\226\151\143 ") or "") .. p.name)
@@ -343,9 +370,18 @@ function Mail:Suggest()
       r:Hide()
     end
   end
-  local more = (total or 0) - #list
-  f.more:SetText(more > 0 and (more .. " more \194\183 type to narrow") or "")
-  f:SetHeight(30 + #list * 20 + (more > 0 and 16 or 0))
+  local scrolls = #list > MAX_ROWS
+  f.more:SetText(scrolls and ((off + 1) .. "\226\128\147" .. (off + shown) .. " of " .. #list .. " \194\183 scroll or type") or "")
+  f:SetHeight(30 + shown * 20 + (scrolls and 16 or 0))
+  f.track:SetShown(scrolls); f.thumb:SetShown(scrolls)
+  if scrolls then
+    local h = shown * 20
+    f.track:SetHeight(h)
+    local th = math.max(12, h * MAX_ROWS / #list)
+    f.thumb:SetHeight(th)
+    f.thumb:ClearAllPoints()
+    f.thumb:SetPoint("TOPRIGHT", -4, -24 - (h - th) * off / top)
+  end
   f:Show()
 end
 
