@@ -2,7 +2,7 @@
 
 ROZZAui is Myles's all-in-one, modular addon for **World of Warcraft: Forever** (WoW's Forever realms, run on the modern "Mainline" client: interface 16001/16000). It replaces most of his other addons with one simple, good-looking, non-intrusive UI that grows a module at a time. This file is everything a new session needs to carry on.
 
-Version at handoff: **1.6.1** (1.5.0 pushed to GitHub 2026-12-13 on Myles's say-so; 1.6.0–1.7.0 local only) (`## Version:` in `ROZZAui.toc`).
+Version at handoff: **1.6.1** (1.5.0 pushed to GitHub 2026-12-13 on Myles's say-so; 1.6.0–1.7.1 local only) (`## Version:` in `ROZZAui.toc`).
 
 ---
 
@@ -344,6 +344,8 @@ The mock is not the game. Anything secure (clicks, macros, buying, marking) has 
 - Cooldown Manager route (`M:ScanCDM` every 0.25s, source `cdm`; reminders too via `cdmState["m:"..key]`): an icon matched by spell ID (listed/learned) or its spell's name; a hidden row (IsVisible false, not set to show in combat) isn't used; a held proc the Cooldown Manager says is down is dropped. Procs page: "Procs in combat" card, with a Turn on button (sets `cooldownViewerEnabled`, your click, not in combat) when it's off. proccheck: Cooldown Manager on/off and which procs it tracks; warns if the game's spell alerts are off.
 - Arcane Blast pips from cost (`costStacks = { "Arcane Blast", "Frostbolt", 1 }`, `CostRatio` / `StacksFromCost` / `CalibrateCost`; usual ratio = lowest seen, set from real reads, reset on PLAYER_LEVEL_UP / SPELLS_CHANGED); `dur = 18, timeFrom = "first"`. Cast counting only when the cost can't be read (e.g. Clearcasting makes it 0).
 - SW:D greys from `isActive` and not `isOnGCD` (works in combat); falls back to the duration check.
+
+**1.7.1** (local, /reload): Myles: "should the detection be faster now too?" `M:Quick()` runs ScanCosts + ScanCDM straight away on UNIT_AURA (still fires in combat, details hidden), UNIT_SPELLCAST_SUCCEEDED and SPELL_UPDATE_USABLE, and once more next frame (C_Timer.After 0) in case the Cooldown Manager updates after us. UNIT_POWER_UPDATE (player) rechecks costs. The 0.25s poll stays as a backstop.
 
 Still open, check in game:
 11. **Buffs mouse wheel**: confirmed working 2026-12-12.

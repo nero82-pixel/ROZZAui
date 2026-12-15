@@ -1277,6 +1277,21 @@ function M:ScanCDM()
   if minis then self:ScanMinis() end
 end
 
+-- Buffs changed (the event still comes in combat, with its details hidden):
+-- read costs and the Cooldown Manager now, and once more next frame in case
+-- the Cooldown Manager updates after us. The four-times-a-second check stays
+-- as a backstop.
+function M:Quick()
+  self:ScanCosts(); self:ScanCDM()
+  if self.quickPending or not (C_Timer and C_Timer.After) then return end
+  self.quickPending = true
+  C_Timer.After(0, function()
+    M.quickPending = nil
+    local ok, err = pcall(function() M:ScanCosts(); M:ScanCDM(); if M.AurasHidden() then M:ScanCounters() end end)
+    if not ok then R:Debug("procs quick", err) end
+  end)
+end
+
 -- /rozza proctrace: in combat, say what the game lets us read, when it changes
 function M:Trace(info)
   if not self.trace then return end
@@ -1631,6 +1646,7 @@ function M:OnEnable()
     end
     M:Trace(info)
     M:ScanAuras(removed, M:FromAdded(info)); M:ScanCounters(); M:ScanMinis()
+    M:Quick()
   end)
   -- buffs readable again: put anything held right
   R:On("PLAYER_REGEN_ENABLED", function() M:ScanAuras(); M:ScanCounters(); M:ScanMinis() end)
@@ -1640,7 +1656,11 @@ function M:OnEnable()
   R:On("UNIT_SPELLCAST_SUCCEEDED", function(unit, _, id)
     if unit ~= "player" or not id or IsSecret(id) then return end
     M:CountCast((GetSpellInfo(id)))
+    M:Quick() -- a proc just used: its spell costs mana again
   end)
+  -- costs change with these too (no buff event for some)
+  R:On("SPELL_UPDATE_USABLE", function() M:Quick() end)
+  R:On("UNIT_POWER_UPDATE", function(unit) if unit == "player" then M:ScanCosts() end end)
   R:On("PLAYER_ENTERING_WORLD", function() M:ScanAuras(); M:ScanCounters(); M:ScanMinis() end)
   local cls = self:MyClass()
   if cls and cls.Enable then cls.Enable(self) end

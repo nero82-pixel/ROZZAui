@@ -1006,6 +1006,18 @@ step("Arcane Blast stacks from its mana cost in combat, 18s from the first", fun
   COST["Arcane Blast"] = 95; COST.Frostbolt = 65; CB:ScanCounters(); assert(not c:IsShown(), "gone")
   C_Spell.GetSpellPowerCost = nil; C_Secrets.ShouldAurasBeSecret = function() return false end; CB.cstate = {}; CB:ScanCounters()
 end)
+step("a buff event checks costs straight away (no waiting for the poll)", function()
+  CB.db.costly = { ["Arcane Missiles"] = true }; CB.costState = {}
+  SPELLS["Arcane Missiles"] = { 5143, 136096 }; KNOWN[5143] = true
+  local COST = { ["Arcane Missiles"] = 0 }
+  C_Spell.GetSpellPowerCost = function(s) local c = COST[s]; if c then return { { type = 0, cost = c } } end end
+  C_Secrets.ShouldAurasBeSecret = function() return true end
+  FIRE("UNIT_AURA", "player")
+  assert(CB.active["p:barrage"] and CB.active["p:barrage"].cost, "shown on the event")
+  COST["Arcane Missiles"] = 150; FIRE("UNIT_SPELLCAST_SUCCEEDED", "player", "g", 5143)
+  assert(not CB.active["p:barrage"], "gone as soon as it's cast")
+  C_Spell.GetSpellPowerCost = nil; C_Secrets.ShouldAurasBeSecret = function() return false end; FIRE("UNIT_AURA", "player")
+end)
 step("the game's proc overlay shows a proc by spell ID", function()
   FIRE("SPELL_ACTIVATION_OVERLAY_SHOW", 44401)
   assert(CB.active["p:barrage"] and CB.active["p:barrage"].overlay)
