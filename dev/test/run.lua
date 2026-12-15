@@ -895,8 +895,9 @@ step("Arcane Blast pips count casts in combat", function()
   C_Secrets.ShouldAurasBeSecret = function() return true end
   for _ = 1, 3 do FIRE("UNIT_SPELLCAST_SUCCEEDED", "player", "g", 30451) end
   local c = CB.counter
-  print("  pips after 3 casts:", c:IsShown(), c.last)
+  print("  pips after 3 casts:", c:IsShown(), c.last, "time", c.time:GetText(), "bar", c.bar:IsShown())
   assert(c:IsShown() and c.last == 3)
+  assert(c.time:GetText() == "8" and c.bar:IsShown(), "countdown from the last known duration (8s default)")
   for _ = 1, 3 do FIRE("UNIT_SPELLCAST_SUCCEEDED", "player", "g", 30451) end
   assert(c.last == 4, "caps at 4")
   FIRE("UNIT_AURA", "player"); assert(c:IsShown() and c.last == 4, "a hidden read keeps the count")

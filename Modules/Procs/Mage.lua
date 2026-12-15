@@ -23,9 +23,10 @@ M:Class("MAGE", {
     { key = "brainfreeze", label = "Brain Freeze",
       desc = "Your next Fireball or Frostfire Bolt is instant and costs no mana.",
       auras = { "Fireball!", "Brain Freeze" }, ids = { 57761 }, glow = { "Frostfire Bolt" }, art = "brainfreeze", side = "right" },
+    -- 400589 is Forever's Missile Barrage (proccheck 2026-12-15); the others are the usual ones
     { key = "barrage", label = "Missile Barrage",
       desc = "Your next Arcane Missiles is instant and fires faster.",
-      auras = { "Missile Barrage", "Arcane Missiles!" }, ids = { 44401, 79683 }, glow = { "Arcane Missiles" }, art = "arcane", side = "left" },
+      auras = { "Missile Barrage", "Arcane Missiles!" }, ids = { 400589, 44401, 79683 }, glow = { "Arcane Missiles" }, art = "arcane", side = "left" },
   },
   -- small reminders above a bracket. The Quickening buff name is a guess
   -- (not "Imbue Quickening": that may be the weapon imbue itself, up all

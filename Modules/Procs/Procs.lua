@@ -290,7 +290,7 @@ function M:BuildBrackets()
     s.elapsed = 0
     -- an error here would repeat every frame: stop the animation and say why, once
     local ok, err = pcall(function()
-      M:TickBrackets(); M:TickMinis()
+      M:TickBrackets(); M:TickMinis(); M:TickCounter()
       -- a held proc has no event to end it: look again twice a second
       if (M.holding or M.holdingC or M.holdingM) and GetTime() >= (M.nextHold or 0) then
         M.nextHold = GetTime() + 0.5; M:ScanAuras(); M:ScanCounters(); M:ScanMinis()
@@ -564,6 +564,15 @@ function M:BuildCounter()
     local a, _, rp, x, y = s:GetPoint()
     M.db.counterPos = { a, rp, x, y }
   end)
+  -- how long until the stacks wear off: seconds beside the pips, a thin bar under them
+  c.time = W.Text(c, "", 13, "goldText", "bold", "LEFT")
+  c.time:SetPoint("LEFT", c, "RIGHT", 8, 0); c.time:SetShadowOffset(1, -1)
+  c.barBg = c:CreateTexture(nil, "BACKGROUND")
+  c.barBg:SetColorTexture(0, 0, 0, 0.5); c.barBg:SetHeight(3)
+  c.barBg:SetPoint("TOPLEFT", c, "BOTTOMLEFT", 0, -4); c.barBg:SetPoint("TOPRIGHT", c, "BOTTOMRIGHT", 0, -4)
+  c.bar = c:CreateTexture(nil, "ARTWORK")
+  c.bar:SetColorTexture(1, 1, 1, 0.85); c.bar:SetHeight(3)
+  c.bar:SetPoint("TOPLEFT", c.barBg, "TOPLEFT")
   c.hint = W.Text(c, "Drag the pips", 11, "goldText", "bold", "CENTER")
   c.hint:SetPoint("BOTTOM", c, "TOP", 0, 6); c.hint:SetShadowOffset(1, -1); c.hint:Hide()
   c:Hide()
@@ -655,7 +664,9 @@ function M:CountCast(name)
     if kk.cast == name then
       s = s or { n = 0 }
       s.n = math.min(kk.max or 4, s.n + 1)
-      s.exp = now + (s.dur or kk.dur or 8)
+      -- each cast refreshes it: as long as it lasted when last read
+      s.dur = s.dur or (self.cdur and self.cdur[kk.key]) or kk.dur or 8
+      s.exp = now + s.dur
       self.cstate[kk.key] = s
     else
       for _, r in ipairs(kk.resetOn or {}) do if r == name then self.cstate[kk.key] = nil end end
@@ -683,7 +694,9 @@ function M:ScanCounters()
         if n then
           -- a real read: remember it (and how long it lasts, for combat)
           local dur = a and Num(a.duration)
-          s = { n = n, exp = a and Num(a.expirationTime), dur = dur or (s and s.dur) }
+          self.cdur = self.cdur or {}
+          if dur and dur > 0 then self.cdur[kk.key] = dur end
+          s = { n = n, exp = a and Num(a.expirationTime), dur = dur or self.cdur[kk.key] }
           if n <= 0 then s = nil end
         elseif hidden then
           -- can't read it in combat: keep the count from casts (see CountCast) until it runs out
@@ -693,11 +706,14 @@ function M:ScanCounters()
           s = nil
         end
         self.cstate[kk.key] = s
-        if s and s.n > 0 and not show then show, k, stacks = true, kk, s.n end
+        if s and s.n > 0 and not show then show, k, stacks, c.exp, c.dur = true, kk, s.n, s.exp, s.dur end
       end
     end
   end
-  if self.counterTest then show, k, stacks = true, self.counterTest.k, self.counterTest.n end
+  if self.counterTest then
+    show, k, stacks = true, self.counterTest.k, self.counterTest.n
+    c.exp, c.dur = self.counterTest.exp, self.counterTest.dur
+  end
   if not show then
     if c:IsShown() then c.pulse:Stop(); c:Hide() end
     c.last = nil
@@ -720,6 +736,26 @@ function M:ScanCounters()
   if not c:IsShown() then c:Show(); c.fade:Play() end
   if stacks >= max then if not c.pulse:IsPlaying() then c.pulse:Play() end else c.pulse:Stop() end
   c.last = stacks
+  c.bar:SetVertexColor(col[1], col[2], col[3])
+  self:TickCounter()
+end
+
+-- Seconds left on the stacks and the bar under the pips (every frame)
+function M:TickCounter()
+  local c = self.counter
+  if not (c and c:IsShown()) then return end
+  local left = c.exp and (c.exp - GetTime())
+  if not left or left <= 0 then
+    c.time:SetText(""); c.bar:Hide(); c.barBg:Hide()
+    return
+  end
+  c.time:SetText(left < 3 and string.format("%.1f", left) or tostring(math.floor(left + 0.5)))
+  if c.dur and c.dur > 0 then
+    c.bar:SetWidth(math.max(1, c:GetWidth() * math.min(1, left / c.dur)))
+    c.bar:Show(); c.barBg:Show()
+  else
+    c.bar:Hide(); c.barBg:Hide()
+  end
 end
 
 ---------------------------------------------------------------------------
@@ -986,7 +1022,7 @@ function M:Test()
   self:Layout()
   local ck = cls and cls.counters and cls.counters[1]
   if ck and self.db.counters then
-    self.counterTest = { k = ck, n = (ck.max or 4) - 1 }; self:ScanCounters()
+    self.counterTest = { k = ck, n = (ck.max or 4) - 1, exp = now + 15, dur = 15 }; self:ScanCounters()
     if self.counter then self.counter:EnableMouse(true); self.counter:RegisterForDrag("LeftButton"); self.counter.hint:Show() end
   end
   self.miniTest = {}
