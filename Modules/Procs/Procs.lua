@@ -5,8 +5,16 @@
 --    your auras; some procs only ever show this way;
 --  * the game's own spell glow (SPELL_ACTIVATION_OVERLAY_GLOW_SHOW), which
 --    works in combat even when buffs can't be read.
--- A proc shows while either says it's up. Glows that belong to no listed proc
+--  * the game's own proc overlay (SPELL_ACTIVATION_OVERLAY_SHOW, the art the
+--    game draws round you), matched by the proc's spell IDs.
+-- A proc shows while any says it's up. Glows that belong to no listed proc
 -- still show (the "Other spell glows" setting).
+--
+-- Buffs can't be read in combat on Forever: a read that finds nothing then
+-- means "can't tell", not "gone". A proc already showing is held until its
+-- buff is gone by instance ID, its time runs out, or 20s pass; leaving combat
+-- rescans and puts it right. (Dropping it on every hidden read made procs
+-- flicker: Myles, 2026-12-15.)
 --
 -- Each class file (Mage.lua, Priest.lua...) calls M:Class(file, def):
 --   def.name     shown as the section header
@@ -14,7 +22,8 @@
 --                  art = texture name in Media/Procs (shows as flank brackets),
 --                  side = "left"|"right"|"top" (its home; top = the arc over both, for a
 --                  class's rarest third proc), charges = max charges, topArt = art for the top arc }
---   def.counters { key, label, auras = {names}, ids = {spellIDs}, max, color = {r,g,b} }
+--   def.counters { key, label, auras = {names}, ids = {spellIDs}, max, color = {r,g,b},
+--                  cast = spell that adds a stack, resetOn = {spells that use them} (combat count) }
 --                  stack counters shown as pips over your head (Arcane Blast)
 --   def.minis    { key, label, desc, auras = {names}, ids = {spellIDs}, spot = "left"|"right" }
 --                  small icon reminders above that side's bracket (Imbue Quickening)
@@ -279,7 +288,13 @@ function M:BuildBrackets()
     if s.elapsed < 0.016 then return end
     s.elapsed = 0
     -- an error here would repeat every frame: stop the animation and say why, once
-    local ok, err = pcall(function() M:TickBrackets(); M:TickMinis() end)
+    local ok, err = pcall(function()
+      M:TickBrackets(); M:TickMinis()
+      -- a held proc has no event to end it: look again twice a second
+      if (M.holding or M.holdingC or M.holdingM) and GetTime() >= (M.nextHold or 0) then
+        M.nextHold = GetTime() + 0.5; M:ScanAuras(); M:ScanCounters(); M:ScanMinis()
+      end
+    end)
     if not ok then
       s:SetScript("OnUpdate", nil)
       R:Print("proc brackets stopped after an error (please send this to Myles's helper): " .. tostring(err))
@@ -598,18 +613,59 @@ local function FindCounter(k)
   end
 end
 
+-- In combat the stacks can't be read: count your own casts instead (counter
+-- fields cast = spell that adds a stack, resetOn = spells that use them up).
+-- The next real read corrects it.
+function M:CountCast(name)
+  local cls = self:MyClass()
+  if not (cls and name) or IsSecret(name) or not M.AurasHidden() then return end
+  self.cstate = self.cstate or {}
+  local now = GetTime()
+  for _, kk in ipairs(cls.counters or {}) do
+    local s = self.cstate[kk.key]
+    if s and s.exp and s.exp <= now then s = nil end
+    if kk.cast == name then
+      s = s or { n = 0 }
+      s.n = math.min(kk.max or 4, s.n + 1)
+      s.exp = now + (s.dur or kk.dur or 8)
+      self.cstate[kk.key] = s
+    else
+      for _, r in ipairs(kk.resetOn or {}) do if r == name then self.cstate[kk.key] = nil end end
+    end
+  end
+  self:ScanCounters()
+end
+
 function M:ScanCounters()
   local h = self.holder
   local c = self.counter
   if not c then return end
   local cls = self:MyClass()
   local show, k, stacks
+  local now = GetTime()
+  local hidden = M.AurasHidden()
+  self.cstate = self.cstate or {}
+  self.holdingC = false
   if self.db.on and self.db.counters and cls then
     for _, kk in ipairs(cls.counters or {}) do
       if ProcOn(kk) then
+        local s = self.cstate[kk.key]
         local a = FindCounter(kk)
         local n = a and Num(a.applications)
-        if n and n > 0 then show, k, stacks = true, kk, n; break end
+        if n then
+          -- a real read: remember it (and how long it lasts, for combat)
+          local dur = a and Num(a.duration)
+          s = { n = n, exp = a and Num(a.expirationTime), dur = dur or (s and s.dur) }
+          if n <= 0 then s = nil end
+        elseif hidden then
+          -- can't read it in combat: keep the count from casts (see CountCast) until it runs out
+          if s and s.exp and s.exp <= now then s = nil end
+          if s then self.holdingC = true end
+        else
+          s = nil
+        end
+        self.cstate[kk.key] = s
+        if s and s.n > 0 and not show then show, k, stacks = true, kk, s.n end
       end
     end
   end
@@ -673,11 +729,27 @@ function M:ScanMinis()
   if not h then return end
   local cls = self:MyClass()
   local up = {}
+  local now = GetTime()
+  local hidden = M.AurasHidden()
+  self.mstate = self.mstate or {}
+  self.holdingM = false
   if self.db.on and cls then
     for _, k in ipairs(cls.minis or {}) do
       -- FindAura and ProcIcon are defined further down: reach them through M
       local a = M.ProcOn(k) and M.FindAura(k)
-      if a then up[#up + 1] = { k = k, exp = Num(a.expirationTime), dur = Num(a.duration), icon = M.ProcIcon(k, a) } end
+      local s = self.mstate[k.key]
+      if a then
+        local exp = Num(a.expirationTime)
+        local same = s and s.auraID and s.auraID == Num(a.auraInstanceID)
+        s = { k = k, auraID = Num(a.auraInstanceID), exp = exp or (same and s.exp) or nil, dur = Num(a.duration) or (same and s.dur) or nil,
+          icon = M.ProcIcon(k, a), seen = now }
+      elseif M.ProcOn(k) and hidden and s and M:StillThere(s, now) then
+        self.holdingM = true -- can't see it in combat, but it was there
+      else
+        s = nil
+      end
+      self.mstate[k.key] = s
+      if s then up[#up + 1] = s end
     end
   end
   for _, t in ipairs(self.miniTest or {}) do up[#up + 1] = t end
@@ -733,12 +805,19 @@ function M:Set(key, source, up, info)
     if info then
       a.name = info.name or a.name
       a.icon = info.icon or a.icon
-      a.art, a.side, a.max = info.art or a.art, info.side or a.side, info.max or a.max
-      if source == "aura" then a.exp, a.dur, a.stacks = info.exp, info.dur, info.stacks end
+      a.art, a.side, a.max, a.topArt = info.art or a.art, info.side or a.side, info.max or a.max, info.topArt or a.topArt
+      if source == "aura" then
+        a.seen = GetTime()
+        -- hidden details keep what we last knew of the same buff
+        local same = info.auraID and a.auraID == info.auraID
+        a.auraID = info.auraID or a.auraID
+        if info.exp or not same then a.exp, a.dur = info.exp, info.dur end
+        if info.stacks or not same then a.stacks = info.stacks end
+      end
     end
   elseif a then
     a[source] = nil
-    if not (a.aura or a.glow or a.test) then self.active[key] = nil end
+    if not (a.aura or a.glow or a.overlay or a.test) then self.active[key] = nil end
   end
 end
 
@@ -777,17 +856,59 @@ local function ProcIcon(p, a)
 end
 M.ProcIcon = ProcIcon
 
-function M:ScanAuras()
+local function AurasHidden()
+  return C_Secrets and C_Secrets.ShouldAurasBeSecret and C_Secrets.ShouldAurasBeSecret() or false
+end
+M.AurasHidden = AurasHidden
+
+-- A proc we saw but can't read now: still there?
+function M:StillThere(cur, now)
+  if cur.gone then return false end
+  local U = C_UnitAuras
+  if cur.auraID and U and U.GetAuraDataByAuraInstanceID then
+    local ok, d = pcall(U.GetAuraDataByAuraInstanceID, "player", cur.auraID)
+    if ok then return d ~= nil end
+  end
+  if cur.exp then return cur.exp > now end
+  return now - (cur.seen or now) < 20
+end
+
+-- removed: aura instance IDs the game says went away (UNIT_AURA's update info)
+function M:ScanAuras(removed)
   local cls = self:MyClass()
   if not (cls and self.db.on) then return end
+  local hidden = AurasHidden()
+  local now = GetTime()
+  self.holding = false
   for _, p in ipairs(cls.procs or {}) do
+    local key = "p:" .. p.key
+    local cur = self.active[key]
+    if cur and cur.auraID and removed and removed[cur.auraID] then cur.gone = true end
     local a = ProcOn(p) and FindAura(p)
     if a then
-      self:Set("p:" .. p.key, "aura", true, { name = p.label, icon = ProcIcon(p, a),
+      if cur then cur.gone = nil end
+      self:Set(key, "aura", true, { name = p.label, icon = ProcIcon(p, a), auraID = Num(a.auraInstanceID),
         exp = Num(a.expirationTime), dur = Num(a.duration), stacks = Num(a.applications),
         art = p.art, topArt = p.topArt, side = p.side, max = p.charges })
+    elseif ProcOn(p) and hidden and cur and cur.aura and self:StillThere(cur, now) then
+      self.holding = true -- can't see it, but it was there: keep it
     else
-      self:Set("p:" .. p.key, "aura", false)
+      self:Set(key, "aura", false)
+    end
+  end
+  self:Layout()
+end
+
+-- The game's own proc overlay, by spell ID (nil on hide = all of them)
+function M:OnOverlay(show, id)
+  if not self.db.on then return end
+  local cls = self:MyClass()
+  if not cls or IsSecret(id) then return end
+  for _, p in ipairs(cls.procs or {}) do
+    local match = false
+    for _, pid in ipairs(p.ids or {}) do if pid == id then match = true end end
+    if (match or (not show and id == nil)) and ProcOn(p) then
+      self:Set("p:" .. p.key, "overlay", show, show and { name = p.label, icon = ProcIcon(p), art = p.art, topArt = p.topArt, side = p.side, max = p.charges } or nil)
     end
   end
   self:Layout()
@@ -994,7 +1115,23 @@ function M:OnEnable()
   self:BuildCounter()
   R:On("SPELL_ACTIVATION_OVERLAY_GLOW_SHOW", function(id) M:OnGlow(true, id) end)
   R:On("SPELL_ACTIVATION_OVERLAY_GLOW_HIDE", function(id) M:OnGlow(false, id) end)
-  R:On("UNIT_AURA", function(unit) if unit == "player" then M:ScanAuras(); M:ScanCounters(); M:ScanMinis() end end)
+  R:On("SPELL_ACTIVATION_OVERLAY_SHOW", function(id) M:OnOverlay(true, id) end)
+  R:On("SPELL_ACTIVATION_OVERLAY_HIDE", function(id) M:OnOverlay(false, id) end)
+  R:On("UNIT_AURA", function(unit, info)
+    if unit ~= "player" then return end
+    local removed
+    if type(info) == "table" and not IsSecret(info) and type(info.removedAuraInstanceIDs) == "table" and not IsSecret(info.removedAuraInstanceIDs) then
+      removed = {}
+      for _, id in ipairs(info.removedAuraInstanceIDs) do if not IsSecret(id) then removed[id] = true end end
+    end
+    M:ScanAuras(removed); M:ScanCounters(); M:ScanMinis()
+  end)
+  -- buffs readable again: put anything held right
+  R:On("PLAYER_REGEN_ENABLED", function() M:ScanAuras(); M:ScanCounters(); M:ScanMinis() end)
+  R:On("UNIT_SPELLCAST_SUCCEEDED", function(unit, _, id)
+    if unit ~= "player" or not id or IsSecret(id) then return end
+    M:CountCast((GetSpellInfo(id)))
+  end)
   R:On("PLAYER_ENTERING_WORLD", function() M:ScanAuras(); M:ScanCounters(); M:ScanMinis() end)
   local cls = self:MyClass()
   if cls and cls.Enable then cls.Enable(self) end

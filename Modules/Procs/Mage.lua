@@ -39,6 +39,8 @@ M:Class("MAGE", {
   counters = {
     { key = "abstacks", label = "Arcane Blast",
       desc = "Pips over your head for your Arcane Blast stacks. All four lit: it pulses.",
-      auras = { "Arcane Blast" }, ids = { 36032 }, max = 4, color = { 0.37, 0.9, 1 } },
+      auras = { "Arcane Blast" }, ids = { 36032 }, max = 4, color = { 0.37, 0.9, 1 },
+      -- in combat the stacks are hidden: count casts instead (corrected by the next real read)
+      cast = "Arcane Blast", resetOn = { "Arcane Missiles", "Arcane Barrage" } },
   },
 })

@@ -833,6 +833,54 @@ step("Quickening shows as a small reminder above the right bracket", function()
   assert(not m:IsShown(), "turned off")
   CB.db.off.quickening = nil; PAURAS["Quickening"] = nil; FIRE("UNIT_AURA", "player")
 end)
+step("in combat a hidden read keeps the proc (no flicker); leaving combat puts it right", function()
+  CB.counterTest = nil; CB.miniTest = nil
+  PAURAS["Clearcasting"] = GetTime() + 15; FIRE("UNIT_AURA", "player")
+  assert(CB.active["p:clearcasting"], "seen")
+  C_Secrets.ShouldAurasBeSecret = function() return true end
+  PAURAS["Clearcasting"] = nil
+  for _ = 1, 3 do FIRE("UNIT_AURA", "player") end
+  print("  held:", CB.active["p:clearcasting"] ~= nil, "holding", CB.holding, "right:", CB.holder.sides.right.a and CB.holder.sides.right.a.name)
+  assert(CB.active["p:clearcasting"] and CB.holding and CB.holder.sides.right.a.name == "Clearcasting")
+  C_Secrets.ShouldAurasBeSecret = function() return false end
+  FIRE("PLAYER_REGEN_ENABLED")
+  assert(not CB.active["p:clearcasting"], "gone once buffs can be read")
+end)
+step("in combat, the game saying the buff was removed ends it", function()
+  local get = C_UnitAuras.GetAuraDataBySpellName
+  C_UnitAuras.GetAuraDataBySpellName = function(u, n, f) local a = get(u, n, f); if a then a.auraInstanceID = 77 end; return a end
+  PAURAS["Clearcasting"] = GetTime() + 15; FIRE("UNIT_AURA", "player")
+  assert(CB.active["p:clearcasting"].auraID == 77)
+  C_Secrets.ShouldAurasBeSecret = function() return true end
+  PAURAS["Clearcasting"] = nil
+  FIRE("UNIT_AURA", "player", { removedAuraInstanceIDs = { 77 } })
+  assert(not CB.active["p:clearcasting"], "removed")
+  C_Secrets.ShouldAurasBeSecret = function() return false end
+  C_UnitAuras.GetAuraDataBySpellName = get; FIRE("UNIT_AURA", "player")
+end)
+step("the game's proc overlay shows a proc by spell ID", function()
+  FIRE("SPELL_ACTIVATION_OVERLAY_SHOW", 44401)
+  assert(CB.active["p:barrage"] and CB.active["p:barrage"].overlay)
+  FIRE("SPELL_ACTIVATION_OVERLAY_HIDE", 44401)
+  assert(not CB.active["p:barrage"])
+end)
+step("Arcane Blast pips count casts in combat", function()
+  CB.counterTest = nil; CB.cstate = {}
+  SPELLS["Arcane Blast"] = { 30451, 135735 }; SPELLS["Arcane Missiles"] = { 5143, 136096 }
+  C_Secrets.ShouldAurasBeSecret = function() return true end
+  for _ = 1, 3 do FIRE("UNIT_SPELLCAST_SUCCEEDED", "player", "g", 30451) end
+  local c = CB.counter
+  print("  pips after 3 casts:", c:IsShown(), c.last)
+  assert(c:IsShown() and c.last == 3)
+  for _ = 1, 3 do FIRE("UNIT_SPELLCAST_SUCCEEDED", "player", "g", 30451) end
+  assert(c.last == 4, "caps at 4")
+  FIRE("UNIT_AURA", "player"); assert(c:IsShown() and c.last == 4, "a hidden read keeps the count")
+  FIRE("UNIT_SPELLCAST_SUCCEEDED", "player", "g", 5143)
+  assert(not c:IsShown(), "Arcane Missiles uses them")
+  C_Secrets.ShouldAurasBeSecret = function() return false end
+  FIRE("UNIT_SPELLCAST_SUCCEEDED", "player", "g", 30451)
+  assert(not c:IsShown(), "out of combat only real reads count")
+end)
 step("proccheck", function() SlashCmdList.ROZZAUI("proccheck"); local o = CB:Why(); assert(#o >= 8) end)
 step("mage procs page", function() R.Hub.pages.procs = nil; R.Hub:Open("procs") end)
 step("class with nothing listed: page", function() PCLASS = "PALADIN"; R.Hub.pages.procs = nil; R.Hub:Open("procs"); PCLASS = "MAGE" end)

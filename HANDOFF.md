@@ -2,7 +2,7 @@
 
 ROZZAui is Myles's all-in-one, modular addon for **World of Warcraft: Forever** (WoW's Forever realms, run on the modern "Mainline" client: interface 16001/16000). It replaces most of his other addons with one simple, good-looking, non-intrusive UI that grows a module at a time. This file is everything a new session needs to carry on.
 
-Version at handoff: **1.6.0** (1.5.0 pushed to GitHub 2026-12-13 on Myles's say-so; 1.6.0 local only) (`## Version:` in `ROZZAui.toc`).
+Version at handoff: **1.6.1** (1.5.0 pushed to GitHub 2026-12-13 on Myles's say-so; 1.6.0–1.6.1 local only) (`## Version:` in `ROZZAui.toc`).
 
 ---
 
@@ -317,6 +317,12 @@ The mock is not the game. Anything secure (clicks, macros, buying, marking) has 
 - outer frame takes the hidden-health curve alpha, inner frame our opacity x fade (secret alphas can't be multiplied in Lua, frames multiply them).
 - fades in from 160% of the line (`M.DeathFade`, up to 60% of the set opacity), full set opacity in range with the eyes (ADD copy) pulsing; greyed while SW:D is on its own cooldown (not GCD). Pop + sound unchanged.
 - Procs page (priest): Skull size 80-300, Skull opacity 20-100%. Test shows "Drag me". Migration `swdLayout` 2 clears the old 52px icon's saved spot.
+
+**1.6.1** (local, /reload): Myles on his mage: "the procs arent working. they are kinda flickering only occasionally". Cause: buffs can't be read in combat, so every UNIT_AURA scan in combat dropped the proc and a glow or lucky read brought it back. Now:
+- a hidden read (`C_Secrets.ShouldAurasBeSecret()`) doesn't drop a proc already showing: it's held until UNIT_AURA's `removedAuraInstanceIDs` names its instance (`auraID` kept from the last real read), `GetAuraDataByAuraInstanceID` says it's gone, its known expiry passes, or 20s; held ones are rechecked twice a second from the bracket OnUpdate; PLAYER_REGEN_ENABLED rescans. Hidden details keep the last known exp/stacks of the same instance.
+- new source: SPELL_ACTIVATION_OVERLAY_SHOW/HIDE (the game's proc art), matched by the proc's `ids`.
+- small reminders held the same way. Pips: stacks can't be read in combat, so counters with `cast`/`resetOn` count your casts (UNIT_SPELLCAST_SUCCEEDED) while hidden; Arcane Blast +1 per cast, cleared by Arcane Missiles/Barrage, lasts the duration last read (default 8s). Real reads correct it.
+- still unknown: whether a proc that starts mid-combat is ever readable on Forever (Clearcasting has no glow). If not, only overlay/glow procs can start in combat. Ask Myles which procs still miss.
 
 Still open, check in game:
 11. **Buffs mouse wheel**: confirmed working 2026-12-12.
