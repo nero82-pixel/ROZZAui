@@ -2,7 +2,7 @@
 
 ROZZAui is Myles's all-in-one, modular addon for **World of Warcraft: Forever** (WoW's Forever realms, run on the modern "Mainline" client: interface 16001/16000). It replaces most of his other addons with one simple, good-looking, non-intrusive UI that grows a module at a time. This file is everything a new session needs to carry on.
 
-Version at handoff: **1.6.1** (1.5.0 pushed to GitHub 2026-12-13 on Myles's say-so; 1.6.0–1.6.3 local only) (`## Version:` in `ROZZAui.toc`).
+Version at handoff: **1.6.1** (1.5.0 pushed to GitHub 2026-12-13 on Myles's say-so; 1.6.0–1.6.4 local only) (`## Version:` in `ROZZAui.toc`).
 
 ---
 
@@ -327,6 +327,8 @@ The mock is not the game. Anything secure (clicks, macros, buying, marking) has 
 **1.6.2** (local, /reload): Myles: "pips and clearcasting fine, barrage doesnt pop up until out of combat". So in combat lookups by spell ID work and by name don't, and Forever's Missile Barrage ID isn't 44401/79683. `SeekAura` (shared by procs, pips, reminders) tries learned IDs, then listed IDs, then names; a buff found by name with a readable `spellId` is remembered in `db.learned[key]` (newest first, up to 6, kept between sessions) so later procs are found in combat. /rozza proccheck shows "ID n" per proc. Barrage needs to be seen once out of combat after this, then works in fights. Put the learned IDs into Mage.lua once Myles sends a proccheck.
 
 **1.6.3** (local, /reload): proccheck from Myles: Forever's Missile Barrage is **400589** (now first in Mage.lua `ids`). His buffs then also showed Ice Armor 7302, Arcane Intellect 1461, Mark of the Wild 5234, Might of Stormwind 460939, Rallying Cry of the Dragonslayer 22888. Pips get a countdown (Myles: "a timer on the pips for how much longer till it wears off"): seconds to the right (tenths under 3s) and a thin draining bar under them, ticked from the bracket OnUpdate. In combat the time comes from the cast count: each cast refreshes it to the duration last read (`M.cdur`, default 8s).
+
+**1.6.4** (local, /reload): Myles: Clearcasting "having a similar issue" in combat, though its ID 12536 was already listed (his buffs: Clearcasting (12536)), so GetPlayerAuraBySpellID doesn't see it mid-fight either. Added: `M:FromAdded(info)` matches UNIT_AURA's `addedAuras` (spellId or name, if readable) to procs, used when lookups fail; its auraInstanceID then ends it via `removedAuraInstanceIDs`. And `/rozza proctrace` (Core/Boot.lua): on every player UNIT_AURA prints, when changed, whether buffs are hidden, each added aura's id/name (or ?), and per proc whether lookup by ID / by name found it. Next: get a trace from Myles fighting with Clearcasting procs to see which route the game leaves open.
 
 Still open, check in game:
 11. **Buffs mouse wheel**: confirmed working 2026-12-12.

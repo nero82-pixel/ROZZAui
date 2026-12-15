@@ -883,6 +883,21 @@ step("a buff found by name teaches its real spell ID, which works in combat", fu
   C_UnitAuras.GetAuraDataBySpellName = get; C_UnitAuras.GetPlayerAuraBySpellID = byID; FIRE("UNIT_AURA", "player")
   CB.db.learned = {}
 end)
+step("in combat, a proc the game says was added shows even when lookups fail", function()
+  CB.trace = true; CB.lastTrace = nil
+  local byID = C_UnitAuras.GetPlayerAuraBySpellID
+  C_UnitAuras.GetPlayerAuraBySpellID = function() return nil end
+  C_Secrets.ShouldAurasBeSecret = function() return true end
+  FIRE("UNIT_AURA", "player", { addedAuras = { { spellId = 12536, auraInstanceID = 55, name = "SECRET" } } })
+  print("  from added:", CB.active["p:clearcasting"] ~= nil, CB.lastTrace)
+  assert(CB.active["p:clearcasting"] and CB.active["p:clearcasting"].auraID == 55)
+  assert(CB.lastTrace and CB.lastTrace:find("added 12536"), "trace line")
+  FIRE("UNIT_AURA", "player", { removedAuraInstanceIDs = { 55 } })
+  assert(not CB.active["p:clearcasting"], "removed again")
+  C_Secrets.ShouldAurasBeSecret = function() return false end
+  C_UnitAuras.GetPlayerAuraBySpellID = byID; CB.trace = false
+  SlashCmdList.ROZZAUI("proctrace"); assert(CB.trace); SlashCmdList.ROZZAUI("proctrace"); assert(not CB.trace)
+end)
 step("the game's proc overlay shows a proc by spell ID", function()
   FIRE("SPELL_ACTIVATION_OVERLAY_SHOW", 44401)
   assert(CB.active["p:barrage"] and CB.active["p:barrage"].overlay)

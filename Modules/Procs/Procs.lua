@@ -923,8 +923,81 @@ function M:StillThere(cur, now)
   return now - (cur.seen or now) < 20
 end
 
--- removed: aura instance IDs the game says went away (UNIT_AURA's update info)
-function M:ScanAuras(removed)
+-- Does this aura (from the game's update info) belong to proc p?
+local function Matches(p, a)
+  local id = Num(a.spellId)
+  if id then
+    for _, l in ipairs({ M.db.learned[p.key] or {}, p.ids or {} }) do
+      for _, x in ipairs(l) do if x == id then return true end end
+    end
+  end
+  local name = a.name
+  if type(name) == "string" and not IsSecret(name) then
+    for _, n in ipairs(p.auras or {}) do if n == name then return true end end
+  end
+  return false
+end
+
+-- Buffs the game says were just added (UNIT_AURA's update info). In combat
+-- they may say what they are even when looking a buff up doesn't work.
+-- Returns proc key -> aura data.
+function M:FromAdded(info)
+  if type(info) ~= "table" or IsSecret(info) or type(info.addedAuras) ~= "table" or IsSecret(info.addedAuras) then return nil end
+  local cls = self:MyClass()
+  if not cls then return nil end
+  local out
+  for _, a in ipairs(info.addedAuras) do
+    if type(a) == "table" and not IsSecret(a) then
+      for _, p in ipairs(cls.procs or {}) do
+        if Matches(p, a) then out = out or {}; out[p.key] = a end
+      end
+    end
+  end
+  return out
+end
+
+-- /rozza proctrace: in combat, say what the game lets us read, when it changes
+function M:Trace(info)
+  if not self.trace then return end
+  local cls = self:MyClass()
+  if not cls then return end
+  local U = C_UnitAuras
+  local parts = { AurasHidden() and "buffs hidden" or "buffs readable" }
+  if type(info) == "table" and not IsSecret(info) and type(info.addedAuras) == "table" and not IsSecret(info.addedAuras) then
+    for _, a in ipairs(info.addedAuras) do
+      local id, name = a.spellId, a.name
+      parts[#parts + 1] = "added " .. (IsSecret(id) and "id?" or tostring(id)) .. "/" .. (IsSecret(name) and "name?" or tostring(name))
+    end
+  elseif type(info) == "table" and info.addedAuras then
+    parts[#parts + 1] = "added: hidden"
+  end
+  for _, p in ipairs(cls.procs or {}) do
+    local byID, byName = "-", "-"
+    for _, l in ipairs({ self.db.learned[p.key] or {}, p.ids or {} }) do
+      for _, id in ipairs(l) do
+        if U and U.GetPlayerAuraBySpellID then
+          local ok, a = pcall(U.GetPlayerAuraBySpellID, id)
+          if not ok then byID = "error" elseif a and byID ~= "yes" then byID = "yes" end
+        end
+      end
+    end
+    for _, nm in ipairs(p.auras or {}) do
+      if U and U.GetAuraDataBySpellName then
+        local ok, a = pcall(U.GetAuraDataBySpellName, "player", nm, "HELPFUL")
+        if not ok then byName = "error" elseif a then byName = "yes" end
+      end
+    end
+    if byID ~= "-" or byName ~= "-" or self.active["p:" .. p.key] then
+      parts[#parts + 1] = p.label .. ": id " .. byID .. ", name " .. byName .. (self.active["p:" .. p.key] and ", showing" or "")
+    end
+  end
+  local line = table.concat(parts, "; ")
+  if line ~= self.lastTrace then self.lastTrace = line; R:Print("trace: " .. line) end
+end
+
+-- removed: aura instance IDs the game says went away; added: proc key -> aura
+-- the game just said was added (both from UNIT_AURA's update info)
+function M:ScanAuras(removed, added)
   local cls = self:MyClass()
   if not (cls and self.db.on) then return end
   local hidden = AurasHidden()
@@ -934,7 +1007,7 @@ function M:ScanAuras(removed)
     local key = "p:" .. p.key
     local cur = self.active[key]
     if cur and cur.auraID and removed and removed[cur.auraID] then cur.gone = true end
-    local a = ProcOn(p) and FindAura(p)
+    local a = ProcOn(p) and (FindAura(p) or (added and added[p.key]))
     if a then
       if cur then cur.gone = nil end
       self:Set(key, "aura", true, { name = p.label, icon = ProcIcon(p, a), auraID = Num(a.auraInstanceID),
@@ -1175,7 +1248,8 @@ function M:OnEnable()
       removed = {}
       for _, id in ipairs(info.removedAuraInstanceIDs) do if not IsSecret(id) then removed[id] = true end end
     end
-    M:ScanAuras(removed); M:ScanCounters(); M:ScanMinis()
+    M:Trace(info)
+    M:ScanAuras(removed, M:FromAdded(info)); M:ScanCounters(); M:ScanMinis()
   end)
   -- buffs readable again: put anything held right
   R:On("PLAYER_REGEN_ENABLED", function() M:ScanAuras(); M:ScanCounters(); M:ScanMinis() end)
