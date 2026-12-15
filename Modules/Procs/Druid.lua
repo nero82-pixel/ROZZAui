@@ -8,7 +8,8 @@ M:Class("DRUID", {
   procs = {
     { key = "clearcasting", label = "Clearcasting",
       desc = "Omen of Clarity: your next spell or ability costs nothing.",
-      auras = { "Clearcasting" }, ids = { 16870 }, art = "clearcast", side = "right" },
+      auras = { "Clearcasting" }, ids = { 16870 }, art = "clearcast", side = "right",
+      free = { "Wrath", "Starfire", "Healing Touch" }, freeAll = true },
     -- Forever: Wrath speeds up your next Starfires, up to 4 charges
     { key = "eclipse", label = "Eclipse",
       desc = "Your next Starfires cast faster.",

@@ -302,7 +302,8 @@ M:Class("PRIEST", {
   procs = {
     { key = "surge", label = "Surge of Light",
       desc = "A healing crit: your next Smite or Flash Heal is instant and free.",
-      auras = { "Surge of Light" }, art = "holy", side = "left" },
+      auras = { "Surge of Light" }, art = "holy", side = "left",
+      free = { "Smite", "Flash Heal" } },
     { key = "clearcasting", label = "Clearcasting",
       desc = "Holy Concentration: your next heal costs less mana.",
       auras = { "Clearcasting", "Holy Concentration" }, art = "clearcast", side = "right" },

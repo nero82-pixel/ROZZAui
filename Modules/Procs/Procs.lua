@@ -29,7 +29,9 @@
 --                  small icon reminders above that side's bracket (Imbue Quickening)
 --   any of them: startOff = true to start turned off (busy ones like Flurry)
 --   procs: free = { spells } seen as up while any is free (combat; see ScanCosts),
+--          freeAll = true: up only while every known one is free (Clearcasting)
 --          freeUnless = key of a proc that also makes them free
+--          fast = { spell, reference spell, step }: up while spell casts faster (Heating Up)
 --   def.Options  optional: function(M, card, caps, toggle) for extra settings
 --   def.Enable   optional: function(M) at login
 -- The page only shows the class you're playing.
@@ -47,6 +49,7 @@ local M = R:NewModule("procs", {
     on = true, sound = true, glows = true, pos = {}, off = {},
     learned = {}, -- proc key -> spell IDs seen on Forever (see SeekAura)
     costly = {},  -- spells seen costing mana (a 0 cost then means a free-spell proc)
+    castBase = {}, -- spell -> its usual cast time next to its reference spell (see SpellFaster)
     brackets = true, bracketSize = 460, bracketGap = 220, bracketNames = true, bracketPos = {}, counters = true, counterPos = {},
     swd = true, swdMode = "kill", swdRisk = 0, swdSound = true, swdPos = {}, swdSize = 160, swdAlpha = 0.5,
   },
@@ -984,6 +987,34 @@ function M.ManaCost(spell)
   return total
 end
 
+-- Cast time of a spell in ms now, or nil and why not
+function M.CastTime(spell)
+  if not (C_Spell and C_Spell.GetSpellInfo) then return nil, "no api" end
+  local ok, i = pcall(C_Spell.GetSpellInfo, spell)
+  if not ok then return nil, "error" end
+  if type(i) ~= "table" or IsSecret(i) then return nil, "none" end
+  if IsSecret(i.castTime) then return nil, "hidden" end
+  return type(i.castTime) == "number" and i.castTime or nil, "none"
+end
+
+-- Proc field fast = { spell, ref, step }: spell casts faster than usual next to
+-- ref (a spell haste speeds up the same, so haste doesn't count), each stack
+-- step quicker (Heating Up: 0.25 per stack; instant = all of them).
+-- Returns up (true/false/nil) and stacks.
+function M:SpellFaster(p)
+  local spell, ref, step = p.fast[1], p.fast[2], p.fast[3] or 0.25
+  if not (M.Known(spell) and M.Known(ref)) then return nil end
+  local a, b = M.CastTime(spell), M.CastTime(ref)
+  if not (a and b) or b <= 0 then return nil end
+  local ratio = a / b
+  local base = self.db.castBase[spell]
+  if not base or ratio > base then self.db.castBase[spell] = ratio; base = ratio end
+  if ratio >= base * 0.95 then return false end
+  local max = p.charges or 1
+  local stacks = a <= 0 and max or math.max(1, math.min(max, math.floor((1 - ratio / base) / step + 0.5)))
+  return true, stacks
+end
+
 -- true: free now; false: costs mana; nil: can't tell
 function M:SpellFree(spell)
   if not M.Known(spell) then return nil end
@@ -1000,17 +1031,33 @@ function M:ScanCosts()
   self.costState = self.costState or {}
   local changed = false
   for _, p in ipairs(cls.procs or {}) do
-    if p.free and ProcOn(p) then
-      local st
-      for _, s in ipairs(p.free) do
-        local f = self:SpellFree(s)
-        if f then st = true; break elseif f == false then st = false end
+    if (p.free or p.fast) and ProcOn(p) then
+      local st, stacks
+      if p.free then
+        -- freeAll: every one of them must be free (Clearcasting frees everything;
+        -- a proc that frees one spell mustn't look like it). Otherwise any.
+        local seenFree, seenCost = false, false
+        for _, s in ipairs(p.free) do
+          local f = self:SpellFree(s)
+          if f then seenFree = true elseif f == false then seenCost = true end
+        end
+        if p.freeAll then
+          if seenCost then st = false elseif seenFree then st = true end
+        else
+          if seenFree then st = true elseif seenCost then st = false end
+        end
+        if st and p.freeUnless and self.costState[p.freeUnless] then st = nil end
+      else
+        st, stacks = self:SpellFaster(p)
       end
-      if st and p.freeUnless and self.costState[p.freeUnless] then st = nil end
       local key = "p:" .. p.key
-      local was = self.active[key] and self.active[key].cost
-      if st == true and not was then
+      local cur = self.active[key]
+      local was = cur and cur.cost
+      if st == true and (not was or (stacks and cur.costStacks ~= stacks)) then
         self:Set(key, "cost", true, { name = p.label, icon = ProcIcon(p), art = p.art, topArt = p.topArt, side = p.side, max = p.charges })
+        self.active[key].costStacks = stacks
+        -- the bracket fills by these when the buff itself can't be read
+        if stacks and not (self.active[key].aura and not AurasHidden()) then self.active[key].stacks = stacks end
         changed = true
       elseif st == false and was then
         self:Set(key, "cost", false); changed = true
@@ -1056,7 +1103,7 @@ function M:Trace(info)
       parts[#parts + 1] = p.label .. ": id " .. byID .. ", name " .. byName .. (self.active["p:" .. p.key] and ", showing" or "")
     end
   end
-  -- mana costs of the spells free procs are watched by
+  -- mana costs and cast times the free / faster procs are watched by
   local seen = {}
   for _, p in ipairs(cls.procs or {}) do
     for _, s in ipairs(p.free or {}) do
@@ -1064,6 +1111,14 @@ function M:Trace(info)
         seen[s] = true
         local c, why = M.ManaCost(s)
         parts[#parts + 1] = s .. " costs " .. (c and tostring(c) or why)
+      end
+    end
+    for i = 1, 2 do
+      local s = p.fast and p.fast[i]
+      if s and not seen["ct:" .. s] then
+        seen["ct:" .. s] = true
+        local c, why = M.CastTime(s)
+        parts[#parts + 1] = s .. " casts " .. (c and (c .. "ms") or why)
       end
     end
   end

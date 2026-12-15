@@ -924,6 +924,35 @@ step("in combat, a spell turning free shows its proc (Clearcasting, Missile Barr
   CB.trace = false; issecretvalue = nil; C_Spell.GetSpellPowerCost = nil
   C_Secrets.ShouldAurasBeSecret = function() return false end; FIRE("UNIT_AURA", "player")
 end)
+step("Heating Up from Pyroblast casting faster than Fireball; haste doesn't count", function()
+  CB.db.castBase = {}; CB.costState = {}
+  SPELLS["Pyroblast"] = { 11366, 135808 }; SPELLS["Fireball"] = { 133, 135812 }; KNOWN[11366] = true; KNOWN[133] = true
+  local CT = { Pyroblast = 6000, Fireball = 3500 }
+  local gsi = C_Spell.GetSpellInfo
+  C_Spell.GetSpellInfo = function(s) local i = gsi(s); if i and CT[i.name] then i.castTime = CT[i.name] end; return i end
+  CB:ScanCosts(); assert(not CB.active["p:hotstreak"], "usual speed")
+  CT.Pyroblast, CT.Fireball = 4800, 2800; CB:ScanCosts(); assert(not CB.active["p:hotstreak"], "haste: both faster")
+  C_Secrets.ShouldAurasBeSecret = function() return true end
+  CT.Pyroblast, CT.Fireball = 4500, 3500; CB:ScanCosts()
+  local a = CB.active["p:hotstreak"]
+  print("  heating up:", a ~= nil, a and a.stacks)
+  assert(a and a.stacks == 1)
+  CT.Pyroblast = 1500; CB:ScanCosts(); assert(CB.active["p:hotstreak"].stacks == 3, "three stacks")
+  CT.Pyroblast = 0; CB:ScanCosts(); assert(CB.active["p:hotstreak"].stacks == 3, "instant = full")
+  CT.Pyroblast = 6000; CB:ScanCosts(); assert(not CB.active["p:hotstreak"], "used")
+  C_Spell.GetSpellInfo = gsi; C_Secrets.ShouldAurasBeSecret = function() return false end
+end)
+step("Clearcasting needs every spell free; one freed spell is another proc", function()
+  CB.db.costly = {}; CB.costState = {}
+  SPELLS["Arcane Blast"] = { 30451, 135735 }; SPELLS["Frostbolt"] = { 116, 135846 }; KNOWN[30451] = true; KNOWN[116] = true
+  local COST = { ["Arcane Blast"] = 120, Frostbolt = 65 }
+  C_Spell.GetSpellPowerCost = function(s) local c = COST[s]; if c then return { { type = 0, cost = c } } end end
+  CB:ScanCosts()
+  COST.Frostbolt = 0; CB:ScanCosts(); assert(not CB.active["p:clearcasting"], "only one free")
+  COST["Arcane Blast"] = 0; CB:ScanCosts(); assert(CB.active["p:clearcasting"], "all free")
+  COST["Arcane Blast"] = 120; COST.Frostbolt = 65; CB:ScanCosts(); assert(not CB.active["p:clearcasting"])
+  C_Spell.GetSpellPowerCost = nil
+end)
 step("the game's proc overlay shows a proc by spell ID", function()
   FIRE("SPELL_ACTIVATION_OVERLAY_SHOW", 44401)
   assert(CB.active["p:barrage"] and CB.active["p:barrage"].overlay)

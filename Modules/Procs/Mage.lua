@@ -13,18 +13,21 @@ M:Class("MAGE", {
       desc = "Arcane Concentration: your next spell costs no mana.",
       auras = { "Clearcasting" }, ids = { 12536 }, art = "clearcast", side = "right",
       -- in combat buffs are hidden: seen by these turning free instead
-      free = { "Arcane Blast", "Fireball", "Frostbolt" } },
+      free = { "Arcane Blast", "Fireball", "Frostbolt" }, freeAll = true },
     -- Forever's version is Heating Up: up to 3 stacks, each makes Pyroblast faster
     { key = "hotstreak", label = "Heating Up",
       desc = "Fire crits: your next Pyroblast casts faster, up to 3 stacks (Hot Streak elsewhere).",
-      auras = { "Heating Up", "Hot Streak" }, ids = { 48108 }, glow = { "Pyroblast" }, art = "fire", side = "left", charges = 3 },
+      auras = { "Heating Up", "Hot Streak" }, ids = { 48108 }, glow = { "Pyroblast" }, art = "fire", side = "left", charges = 3,
+      -- in combat: Pyroblast casting faster than usual next to Fireball, a quarter per stack
+      fast = { "Pyroblast", "Fireball", 0.25 } },
     -- no glow link: Ice Lance also lights up on anything frozen by Frost Nova
     { key = "fof", label = "Fingers of Frost",
       desc = "Your next spells treat the target as frozen (Ice Lance, Deep Freeze).",
       auras = { "Fingers of Frost" }, ids = { 44544, 74396 }, art = "frost", side = "left", charges = 2 },
     { key = "brainfreeze", label = "Brain Freeze",
       desc = "Your next Fireball or Frostfire Bolt is instant and costs no mana.",
-      auras = { "Fireball!", "Brain Freeze" }, ids = { 57761 }, glow = { "Frostfire Bolt" }, art = "brainfreeze", side = "right" },
+      auras = { "Fireball!", "Brain Freeze" }, ids = { 57761 }, glow = { "Frostfire Bolt" }, art = "brainfreeze", side = "right",
+      free = { "Frostfire Bolt" }, freeUnless = "clearcasting" },
     -- 400589 is Forever's Missile Barrage (proccheck 2026-12-15); the others are the usual ones
     { key = "barrage", label = "Missile Barrage",
       desc = "Your next Arcane Missiles is instant and fires faster.",
