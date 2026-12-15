@@ -2,7 +2,7 @@
 
 ROZZAui is Myles's all-in-one, modular addon for **World of Warcraft: Forever** (WoW's Forever realms, run on the modern "Mainline" client: interface 16001/16000). It replaces most of his other addons with one simple, good-looking, non-intrusive UI that grows a module at a time. This file is everything a new session needs to carry on.
 
-Version at handoff: **1.6.1** (1.5.0 pushed to GitHub 2026-12-13 on Myles's say-so; 1.6.0–1.7.1 local only) (`## Version:` in `ROZZAui.toc`).
+Version at handoff: **1.6.1** (1.5.0 pushed to GitHub 2026-12-13 on Myles's say-so; 1.6.0–1.7.2 local only) (`## Version:` in `ROZZAui.toc`).
 
 ---
 
@@ -346,6 +346,8 @@ The mock is not the game. Anything secure (clicks, macros, buying, marking) has 
 - SW:D greys from `isActive` and not `isOnGCD` (works in combat); falls back to the duration check.
 
 **1.7.1** (local, /reload): Myles: "should the detection be faster now too?" `M:Quick()` runs ScanCosts + ScanCDM straight away on UNIT_AURA (still fires in combat, details hidden), UNIT_SPELLCAST_SUCCEEDED and SPELL_UPDATE_USABLE, and once more next frame (C_Timer.After 0) in case the Cooldown Manager updates after us. UNIT_POWER_UPDATE (player) rechecks costs. The 0.25s poll stays as a backstop.
+
+**1.7.2** (local, /reload): Myles: "the timer on missile barrage stopped working". Seen by cost / Cooldown Manager / alert in combat there's no expiry, so the timer was blank. `M:Set` now counts down from when it appeared: `db.pdur[key]` (the duration from the last real read, saved) else proc field `dur` (Clearcasting and Missile Barrage 15s, Wowhead via MageProcs notes). An aura read with a hidden instance ID no longer wipes a known time.
 
 Still open, check in game:
 11. **Buffs mouse wheel**: confirmed working 2026-12-12.

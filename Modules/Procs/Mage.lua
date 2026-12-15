@@ -13,7 +13,8 @@ M:Class("MAGE", {
       desc = "Arcane Concentration: your next spell costs no mana.",
       auras = { "Clearcasting" }, ids = { 12536 }, art = "clearcast", side = "right",
       -- in combat buffs are hidden: seen by these turning free instead
-      free = { "Arcane Blast", "Fireball", "Frostbolt" }, freeAll = true },
+      -- dur: 15s on Forever (Wowhead, as noted by MageProcs), for the timer when the buff can't be read
+      free = { "Arcane Blast", "Fireball", "Frostbolt" }, freeAll = true, dur = 15 },
     -- Forever's version is Heating Up: up to 3 stacks, each makes Pyroblast faster
     { key = "hotstreak", label = "Heating Up",
       desc = "Fire crits: your next Pyroblast casts faster, up to 3 stacks (Hot Streak elsewhere).",
@@ -32,7 +33,7 @@ M:Class("MAGE", {
     { key = "barrage", label = "Missile Barrage",
       desc = "Your next Arcane Missiles is instant and fires faster.",
       auras = { "Missile Barrage", "Arcane Missiles!" }, ids = { 400589, 44401, 79683 }, glow = { "Arcane Missiles" }, art = "arcane", side = "left",
-      free = { "Arcane Missiles" }, freeUnless = "clearcasting" },
+      free = { "Arcane Missiles" }, freeUnless = "clearcasting", dur = 15 },
   },
   -- small reminders above a bracket. The Quickening buff name is a guess
   -- (not "Imbue Quickening": that may be the weapon imbue itself, up all

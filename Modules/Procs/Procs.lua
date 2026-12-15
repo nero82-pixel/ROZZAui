@@ -49,7 +49,8 @@ local M = R:NewModule("procs", {
   replaces = "MageProcs, Shadow Word: Death indicator",
   defaults = {
     on = true, sound = true, glows = true, pos = {}, off = {},
-    learned = {}, -- proc key -> spell IDs seen on Forever (see SeekAura)
+    learned = {},
+  pdur = {}, -- proc key -> spell IDs seen on Forever (see SeekAura)
     costly = {},  -- spells seen costing mana (a 0 cost then means a free-spell proc)
     castBase = {}, -- spell -> its usual cast time next to its reference spell (see SpellFaster)
     brackets = true, bracketSize = 460, bracketGap = 220, bracketNames = true, bracketPos = {}, counters = true, counterPos = {},
@@ -953,10 +954,23 @@ function M:Set(key, source, up, info)
         a.seen = GetTime()
         -- hidden details keep what we last knew of the same buff
         local same = info.auraID and a.auraID == info.auraID
+        -- a different buff only when its ID can be read and differs (a hidden ID keeps what we had)
+        local other = info.auraID and a.auraID and not same
         a.auraID = info.auraID or a.auraID
-        if info.exp or not same then a.exp, a.dur = info.exp, info.dur end
-        if info.stacks or not same then a.stacks = info.stacks end
+        if info.exp or other then a.exp, a.dur = info.exp, info.dur end
+        if info.stacks or other then a.stacks = info.stacks end
+        -- remember how long it lasts, for when only costs or the Cooldown Manager can see it
+        if info.dur and info.dur > 0 and key:sub(1, 2) == "p:" then
+          self.db.pdur = self.db.pdur or {}
+          self.db.pdur[key] = info.dur
+        end
       end
+    end
+    -- no time known (seen by cost, Cooldown Manager or the game's alert): count down from
+    -- when it appeared, as long as it lasted when last read, else its usual length
+    if not a.exp and source ~= "test" then
+      local d = (self.db.pdur and self.db.pdur[key]) or (info and info.guess)
+      if d and d > 0 then a.exp, a.dur = a.t + d, d end
     end
   elseif a then
     a[source] = nil
@@ -1125,7 +1139,7 @@ function M:ScanCosts()
       local cur = self.active[key]
       local was = cur and cur.cost
       if st == true and (not was or (stacks and cur.costStacks ~= stacks)) then
-        self:Set(key, "cost", true, { name = p.label, icon = ProcIcon(p), art = p.art, topArt = p.topArt, side = p.side, max = p.charges })
+        self:Set(key, "cost", true, { name = p.label, icon = ProcIcon(p), art = p.art, topArt = p.topArt, side = p.side, max = p.charges, guess = p.dur })
         self.active[key].costStacks = stacks
         -- the bracket fills by these when the buff itself can't be read
         if stacks and not (self.active[key].aura and not AurasHidden()) then self.active[key].stacks = stacks end
@@ -1259,7 +1273,7 @@ function M:ScanCDM()
       local key = "p:" .. p.key
       local was = self.active[key] and self.active[key].cdm
       if st and not was then
-        self:Set(key, "cdm", true, { name = p.label, icon = ProcIcon(p), art = p.art, topArt = p.topArt, side = p.side, max = p.charges })
+        self:Set(key, "cdm", true, { name = p.label, icon = ProcIcon(p), art = p.art, topArt = p.topArt, side = p.side, max = p.charges, guess = p.dur })
         changed = true
       elseif not st and was then
         self:Set(key, "cdm", false); changed = true
@@ -1367,7 +1381,7 @@ function M:ScanAuras(removed, added)
       if cur then cur.gone = nil end
       self:Set(key, "aura", true, { name = p.label, icon = ProcIcon(p, a), auraID = Num(a.auraInstanceID),
         exp = Num(a.expirationTime), dur = Num(a.duration), stacks = Num(a.applications),
-        art = p.art, topArt = p.topArt, side = p.side, max = p.charges })
+        art = p.art, topArt = p.topArt, side = p.side, max = p.charges, guess = p.dur })
     elseif ProcOn(p) and hidden and cur and cur.aura and self:StillThere(cur, now)
       and not (self.costState and self.costState[p.key] == false)
       and not (self.cdmState and self.cdmState[p.key] == false) then
@@ -1388,7 +1402,7 @@ function M:OnOverlay(show, id)
     local match = false
     for _, pid in ipairs(p.ids or {}) do if pid == id then match = true end end
     if (match or (not show and id == nil)) and ProcOn(p) then
-      self:Set("p:" .. p.key, "overlay", show, show and { name = p.label, icon = ProcIcon(p), art = p.art, topArt = p.topArt, side = p.side, max = p.charges } or nil)
+      self:Set("p:" .. p.key, "overlay", show, show and { name = p.label, icon = ProcIcon(p), art = p.art, topArt = p.topArt, side = p.side, max = p.charges, guess = p.dur } or nil)
     end
   end
   self:Layout()
@@ -1410,7 +1424,7 @@ function M:OnGlow(show, id)
   local p = self:ProcForGlow(id)
   if p then
     if not ProcOn(p) then return end
-    self:Set("p:" .. p.key, "glow", show, { name = p.label, icon = ProcIcon(p), art = p.art, topArt = p.topArt, side = p.side, max = p.charges })
+    self:Set("p:" .. p.key, "glow", show, { name = p.label, icon = ProcIcon(p), art = p.art, topArt = p.topArt, side = p.side, max = p.charges, guess = p.dur })
   else
     if show and not self.db.glows then return end
     local name, icon = GetSpellInfo(id)

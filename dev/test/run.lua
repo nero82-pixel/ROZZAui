@@ -1014,6 +1014,9 @@ step("a buff event checks costs straight away (no waiting for the poll)", functi
   C_Secrets.ShouldAurasBeSecret = function() return true end
   FIRE("UNIT_AURA", "player")
   assert(CB.active["p:barrage"] and CB.active["p:barrage"].cost, "shown on the event")
+  local b = CB.active["p:barrage"]
+  print("  barrage timer:", b.dur, b.exp and math.floor(b.exp - GetTime() + 0.5))
+  assert(b.dur and b.exp and b.exp > GetTime(), "a timer even with the buff hidden")
   COST["Arcane Missiles"] = 150; FIRE("UNIT_SPELLCAST_SUCCEEDED", "player", "g", 5143)
   assert(not CB.active["p:barrage"], "gone as soon as it's cast")
   C_Spell.GetSpellPowerCost = nil; C_Secrets.ShouldAurasBeSecret = function() return false end; FIRE("UNIT_AURA", "player")
