@@ -2,7 +2,7 @@
 
 ROZZAui is Myles's all-in-one, modular addon for **World of Warcraft: Forever** (WoW's Forever realms, run on the modern "Mainline" client: interface 16001/16000). It replaces most of his other addons with one simple, good-looking, non-intrusive UI that grows a module at a time. This file is everything a new session needs to carry on.
 
-Version at handoff: **1.6.1** (1.5.0 pushed to GitHub 2026-12-13 on Myles's say-so; 1.6.0–1.6.1 local only) (`## Version:` in `ROZZAui.toc`).
+Version at handoff: **1.6.1** (1.5.0 pushed to GitHub 2026-12-13 on Myles's say-so; 1.6.0–1.6.2 local only) (`## Version:` in `ROZZAui.toc`).
 
 ---
 
@@ -323,6 +323,8 @@ The mock is not the game. Anything secure (clicks, macros, buying, marking) has 
 - new source: SPELL_ACTIVATION_OVERLAY_SHOW/HIDE (the game's proc art), matched by the proc's `ids`.
 - small reminders held the same way. Pips: stacks can't be read in combat, so counters with `cast`/`resetOn` count your casts (UNIT_SPELLCAST_SUCCEEDED) while hidden; Arcane Blast +1 per cast, cleared by Arcane Missiles/Barrage, lasts the duration last read (default 8s). Real reads correct it.
 - still unknown: whether a proc that starts mid-combat is ever readable on Forever (Clearcasting has no glow). If not, only overlay/glow procs can start in combat. Ask Myles which procs still miss.
+
+**1.6.2** (local, /reload): Myles: "pips and clearcasting fine, barrage doesnt pop up until out of combat". So in combat lookups by spell ID work and by name don't, and Forever's Missile Barrage ID isn't 44401/79683. `SeekAura` (shared by procs, pips, reminders) tries learned IDs, then listed IDs, then names; a buff found by name with a readable `spellId` is remembered in `db.learned[key]` (newest first, up to 6, kept between sessions) so later procs are found in combat. /rozza proccheck shows "ID n" per proc. Barrage needs to be seen once out of combat after this, then works in fights. Put the learned IDs into Mage.lua once Myles sends a proccheck.
 
 Still open, check in game:
 11. **Buffs mouse wheel**: confirmed working 2026-12-12.

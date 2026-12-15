@@ -43,6 +43,7 @@ local M = R:NewModule("procs", {
   replaces = "MageProcs, Shadow Word: Death indicator",
   defaults = {
     on = true, sound = true, glows = true, pos = {}, off = {},
+    learned = {}, -- proc key -> spell IDs seen on Forever (see SeekAura)
     brackets = true, bracketSize = 460, bracketGap = 220, bracketNames = true, bracketPos = {}, counters = true, counterPos = {},
     swd = true, swdMode = "kill", swdRisk = 0, swdSound = true, swdPos = {}, swdSize = 160, swdAlpha = 0.5,
   },
@@ -594,24 +595,51 @@ function M:Pip(i)
 end
 
 -- The stacking aura for a counter, or nil. Debuffs (Arcane Blast) and buffs both.
-local function FindCounter(k)
+-- Find the buff (or debuff) for a proc, pip counter or reminder on you.
+-- In combat only a lookup by spell ID works (names are hidden), and Forever's
+-- IDs aren't always the usual ones. So whenever it's found by name, its real
+-- ID is remembered (db.learned, kept between sessions) and tried first from
+-- then on. (Missile Barrage only showed out of combat: Myles, 2026-12-15.)
+local function SeekAura(p, filters)
   local U = C_UnitAuras
   if not U then return nil end
-  for _, id in ipairs(k.ids or {}) do
-    if U.GetPlayerAuraBySpellID then
-      local ok, a = pcall(U.GetPlayerAuraBySpellID, id)
-      if ok and a then return a end
-    end
-  end
-  for _, n in ipairs(k.auras or {}) do
-    for _, filter in ipairs({ "HARMFUL", "HELPFUL" }) do
-      if U.GetAuraDataBySpellName then
-        local ok, a = pcall(U.GetAuraDataBySpellName, "player", n, filter)
+  local learned = M.db.learned[p.key]
+  if U.GetPlayerAuraBySpellID then
+    for _, list in ipairs({ learned or {}, p.ids or {} }) do
+      for _, id in ipairs(list) do
+        local ok, a = pcall(U.GetPlayerAuraBySpellID, id)
         if ok and a then return a end
       end
     end
   end
+  for _, n in ipairs(p.auras or {}) do
+    for _, filter in ipairs(filters) do
+      if U.GetAuraDataBySpellName then
+        local ok, a = pcall(U.GetAuraDataBySpellName, "player", n, filter)
+        if ok and a then
+          local id = Num(a.spellId)
+          if id then
+            local known = false
+            for _, l in ipairs({ learned or {}, p.ids or {} }) do
+              for _, x in ipairs(l) do if x == id then known = true end end
+            end
+            if not known then
+              M.db.learned[p.key] = learned or {}
+              table.insert(M.db.learned[p.key], 1, id)
+              learned = M.db.learned[p.key]
+              while #learned > 6 do table.remove(learned) end
+            end
+          end
+          return a
+        end
+      end
+    end
+  end
+  return nil
 end
+M.SeekAura = SeekAura
+
+local function FindCounter(k) return SeekAura(k, { "HARMFUL", "HELPFUL" }) end
 
 -- In combat the stacks can't be read: count your own casts instead (counter
 -- fields cast = spell that adds a stack, resetOn = spells that use them up).
@@ -828,21 +856,7 @@ end
 -- The buff for this proc on you, or nil. A buff whose details are hidden
 -- (secret) still counts as there.
 local function FindAura(p)
-  local U = C_UnitAuras
-  if not U then return nil end
-  for _, id in ipairs(p.ids or {}) do
-    if U.GetPlayerAuraBySpellID then
-      local ok, a = pcall(U.GetPlayerAuraBySpellID, id)
-      if ok and a then return a end
-    end
-  end
-  for _, n in ipairs(p.auras or {}) do
-    if U.GetAuraDataBySpellName then
-      local ok, a = pcall(U.GetAuraDataBySpellName, "player", n, "HELPFUL")
-      if ok and a then return a end
-    end
-  end
-  return nil
+  return SeekAura(p, { "HELPFUL" })
 end
 M.FindAura = FindAura
 
@@ -1007,7 +1021,8 @@ function M:Why()
   for _, p in ipairs(cls and cls.procs or {}) do
     local a = self.active["p:" .. p.key]
     say("  " .. p.label .. ": " .. (not ProcOn(p) and "off" or FindAura(p) and "buff found" or "no buff")
-      .. (a and a.glow and ", spell glowing" or ""))
+      .. (a and a.glow and ", spell glowing" or "") .. (a and a.overlay and ", game overlay" or "")
+      .. (self.db.learned[p.key] and (", ID " .. table.concat(self.db.learned[p.key], "/")) or ""))
   end
   for _, k in ipairs(cls and cls.counters or {}) do
     local a = FindCounter(k)

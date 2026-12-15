@@ -858,6 +858,31 @@ step("in combat, the game saying the buff was removed ends it", function()
   C_Secrets.ShouldAurasBeSecret = function() return false end
   C_UnitAuras.GetAuraDataBySpellName = get; FIRE("UNIT_AURA", "player")
 end)
+step("a buff found by name teaches its real spell ID, which works in combat", function()
+  CB.db.learned = {}
+  local get = C_UnitAuras.GetAuraDataBySpellName
+  local byID = C_UnitAuras.GetPlayerAuraBySpellID
+  -- Forever's Missile Barrage has its own ID; by name it can only be read out of combat
+  C_UnitAuras.GetAuraDataBySpellName = function(u, n, f)
+    if C_Secrets.ShouldAurasBeSecret() then return nil end
+    local a = get(u, n, f); if a and n == "Missile Barrage" then a.spellId = 999001 end; return a
+  end
+  C_UnitAuras.GetPlayerAuraBySpellID = function(id) if id == 999001 and PAURAS["Missile Barrage"] then return { spellId = id, expirationTime = "SECRET" } end end
+  PAURAS["Missile Barrage"] = GetTime() + 15; FIRE("UNIT_AURA", "player")
+  print("  learned:", CB.db.learned.barrage and CB.db.learned.barrage[1])
+  assert(CB.db.learned.barrage and CB.db.learned.barrage[1] == 999001)
+  PAURAS["Missile Barrage"] = nil; C_Secrets.ShouldAurasBeSecret = function() return false end; FIRE("UNIT_AURA", "player")
+  assert(not CB.active["p:barrage"])
+  -- next one procs mid-combat: found by the learned ID
+  C_Secrets.ShouldAurasBeSecret = function() return true end
+  PAURAS["Missile Barrage"] = GetTime() + 15; FIRE("UNIT_AURA", "player")
+  print("  in combat:", CB.active["p:barrage"] ~= nil)
+  assert(CB.active["p:barrage"], "seen in combat by ID")
+  assert(table.concat(CB:Why(), "\n"):find("999001"), "proccheck shows it")
+  PAURAS["Missile Barrage"] = nil; C_Secrets.ShouldAurasBeSecret = function() return false end
+  C_UnitAuras.GetAuraDataBySpellName = get; C_UnitAuras.GetPlayerAuraBySpellID = byID; FIRE("UNIT_AURA", "player")
+  CB.db.learned = {}
+end)
 step("the game's proc overlay shows a proc by spell ID", function()
   FIRE("SPELL_ACTIVATION_OVERLAY_SHOW", 44401)
   assert(CB.active["p:barrage"] and CB.active["p:barrage"].overlay)
