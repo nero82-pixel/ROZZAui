@@ -98,14 +98,30 @@ function M:Migrate()
   self.db.migrated = true
 end
 
--- off[key]: true = turned off, false = turned on (for ones that start off), nil = its default
+-- off[key]: true = turned off, false = turned on (for ones that start off), nil = its default.
+-- Per character (two characters of a class in different specs), in ROZZAuiCharDB.
+-- The first time a character loads this it starts from the old account-wide
+-- settings, so nothing changes until you change it on that character.
+function M:Off()
+  local c = R.char
+  if type(c) ~= "table" then return self.db.off end
+  if type(c.procs) ~= "table" then
+    local off = {}
+    for k, v in pairs(self.db.off or {}) do off[k] = v end
+    c.procs = { off = off }
+  end
+  c.procs.off = c.procs.off or {}
+  return c.procs.off
+end
+
 local function ProcOn(p)
-  local o = M.db.off[p.key]
+  local o = M:Off()[p.key]
   if o == nil then return not p.startOff end
   return not o
 end
 local function SetOn(p, v)
-  if v == (not p.startOff) then M.db.off[p.key] = nil else M.db.off[p.key] = not v end
+  local off = M:Off()
+  if v == (not p.startOff) then off[p.key] = nil else off[p.key] = not v end
 end
 M.ProcOn = ProcOn
 local function Num(v) return type(v) == "number" and not IsSecret(v) and v or nil end
@@ -1607,7 +1623,7 @@ function M:BuildPage(outer)
 
   if cls then
     if cls.procs and #cls.procs > 0 then
-      caps(cls.name .. " procs")
+      caps(cls.name .. " procs (this character)")
       for _, p in ipairs(cls.procs) do
         local row = card(p.label, p.desc or "")
         W.Toggle(row, function() return ProcOn(p) end, function(v) SetOn(p, v); refresh() end):SetPoint("RIGHT", -12, 0)

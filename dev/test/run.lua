@@ -705,10 +705,10 @@ step("Pyroblast glow is Hot Streak, once even with the buff too", function()
   PAURAS["Hot Streak"] = nil; FIRE("UNIT_AURA", "player"); assert(not CB.frame.icons[1]:IsShown())
 end)
 step("a proc turned off doesn't show", function()
-  CB.db.off.clearcasting = true
+  CB:Off().clearcasting = true
   PAURAS["Clearcasting"] = GetTime() + 15; FIRE("UNIT_AURA", "player")
   local c = CB.frame.icons[1]; assert(not (c and c:IsShown()))
-  CB.db.off.clearcasting = nil; PAURAS["Clearcasting"] = nil; FIRE("UNIT_AURA", "player")
+  CB:Off().clearcasting = nil; PAURAS["Clearcasting"] = nil; FIRE("UNIT_AURA", "player")
 end)
 step("hidden buff details still count", function()
   issecretvalue = function(v) return v == "SECRET" end
@@ -790,8 +790,8 @@ step("Arcane Blast stacks show as pips", function()
   print("  counter shown:", c:IsShown(), "lit:", lit)
   assert(c:IsShown() and lit == 3)
   stacks = 0; FIRE("UNIT_AURA", "player"); assert(not c:IsShown(), "gone at 0")
-  stacks = 2; CB.db.off.abstacks = true; FIRE("UNIT_AURA", "player"); assert(not c:IsShown(), "turned off")
-  CB.db.off.abstacks = nil
+  stacks = 2; CB:Off().abstacks = true; FIRE("UNIT_AURA", "player"); assert(not c:IsShown(), "turned off")
+  CB:Off().abstacks = nil
   C_UnitAuras.GetAuraDataBySpellName = get; FIRE("UNIT_AURA", "player"); assert(not c:IsShown())
 end)
 step("bracket animation runs: arrive, burn, charge burst, leave", function()
@@ -837,7 +837,7 @@ step("every art has a spine and a texture name", function()
   -- startOff: off until turned on, and the toggle remembers it
   local fl = CB.classes.WARRIOR.minis[2]
   assert(fl.key == "flurry" and CB.ProcOn(fl) == false)
-  CB.db.off.flurry = false; assert(CB.ProcOn(fl) == true); CB.db.off.flurry = nil
+  CB:Off().flurry = false; assert(CB.ProcOn(fl) == true); CB:Off().flurry = nil
 end)
 step("Quickening shows as a small reminder above the right bracket", function()
   CB.miniTest = nil
@@ -848,9 +848,9 @@ step("Quickening shows as a small reminder above the right bracket", function()
   CB:TickMinis(); print("  time:", m.time:GetText())
   PAURAS["Quickening"] = nil; FIRE("UNIT_AURA", "player")
   assert(not m:IsShown(), "gone with the buff")
-  CB.db.off.quickening = true; PAURAS["Quickening"] = GetTime() + 12; FIRE("UNIT_AURA", "player")
+  CB:Off().quickening = true; PAURAS["Quickening"] = GetTime() + 12; FIRE("UNIT_AURA", "player")
   assert(not m:IsShown(), "turned off")
-  CB.db.off.quickening = nil; PAURAS["Quickening"] = nil; FIRE("UNIT_AURA", "player")
+  CB:Off().quickening = nil; PAURAS["Quickening"] = nil; FIRE("UNIT_AURA", "player")
 end)
 step("in combat a hidden read keeps the proc (no flicker); leaving combat puts it right", function()
   CB.counterTest = nil; CB.miniTest = nil
@@ -971,6 +971,18 @@ step("Clearcasting needs every spell free; one freed spell is another proc", fun
   COST["Arcane Blast"] = 0; CB:ScanCosts(); assert(CB.active["p:clearcasting"], "all free")
   COST["Arcane Blast"] = 120; COST.Frostbolt = 65; CB:ScanCosts(); assert(not CB.active["p:clearcasting"])
   C_Spell.GetSpellPowerCost = nil
+end)
+step("proc on/off is per character, starting from the old account setting", function()
+  local saved = R.char.procs
+  CB.db.off = { fof = true }; R.char.procs = nil
+  local fof = CB:MyClass().procs[3]
+  assert(fof.key == "fof" and not CB.ProcOn(fof), "first load copies the account setting")
+  CB:Off().fof = nil -- back on for this character
+  local first = R.char.procs
+  R.char.procs = nil -- another character
+  assert(not CB.ProcOn(fof), "the other character keeps its own")
+  assert(first.off.fof == nil)
+  R.char.procs = saved; CB.db.off = {}
 end)
 step("the Cooldown Manager shows procs and reminders in combat", function()
   CB.cdmState = {}; CB.miniTest = nil; CB.mstate = {}
