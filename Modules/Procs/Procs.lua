@@ -23,7 +23,9 @@
 --                  side = "left"|"right"|"top" (its home; top = the arc over both, for a
 --                  class's rarest third proc), charges = max charges, topArt = art for the top arc }
 --   def.counters { key, label, auras = {names}, ids = {spellIDs}, max, color = {r,g,b},
---                  cast = spell that adds a stack, resetOn = {spells that use them} (combat count) }
+--                  cast = spell that adds a stack, resetOn = {spells that use them} (combat count),
+--                  costStacks = { spell, ref, step } (stacks read from cost in combat),
+--                  dur = fixed seconds, timeFrom = "first" (time runs from the first stack) }
 --                  stack counters shown as pips over your head (Arcane Blast)
 --   def.minis    { key, label, desc, auras = {names}, ids = {spellIDs}, spot = "left"|"right" }
 --                  small icon reminders above that side's bracket (Imbue Quickening)
@@ -299,7 +301,11 @@ function M:BuildBrackets()
       M:TickBrackets(); M:TickMinis(); M:TickCounter()
       -- a held proc has no event to end it: look again twice a second
       -- free spells: look four times a second (cheap; no event says a cost changed)
-      if GetTime() >= (M.nextCost or 0) then M.nextCost = GetTime() + 0.25; M:ScanCosts() end
+      if GetTime() >= (M.nextCost or 0) then
+        M.nextCost = GetTime() + 0.25
+        M:ScanCosts(); M:ScanCDM()
+        if M.AurasHidden() then M:ScanCounters() end -- stacks read from costs change without an event
+      end
       if (M.holding or M.holdingC or M.holdingM) and GetTime() >= (M.nextHold or 0) then
         M.nextHold = GetTime() + 0.5; M:ScanAuras(); M:ScanCounters(); M:ScanMinis()
       end
@@ -658,6 +664,46 @@ M.SeekAura = SeekAura
 
 local function FindCounter(k) return SeekAura(k, { "HARMFUL", "HELPFUL" }) end
 
+-- Stacks read from a spell's mana cost (counter field costStacks = { spell,
+-- ref, step }): Arcane Blast's debuff raises Arcane Blast's own cost by its
+-- base cost per stack, and costs are readable in combat (Myles's trace:
+-- 190/285/380). Cost next to ref, a spell the stacks don't touch, so things
+-- that raise every cost (Arcane Power) cancel out. The usual ratio is the
+-- lowest seen, set from real reads out of combat, and learned again when your
+-- spells or level change.
+local function CostRatio(kk)
+  local d = kk.costStacks
+  if not d or not M.Known(d[1]) then return nil end
+  local c = M.ManaCost(d[1])
+  if not c or c <= 0 then return nil end -- 0: Clearcasting, can't tell
+  if d[2] and M.Known(d[2]) then
+    local r = M.ManaCost(d[2])
+    if not r or r <= 0 then return nil end
+    return c / r
+  end
+  return c
+end
+
+function M:StacksFromCost(kk)
+  local ratio = CostRatio(kk)
+  if not ratio then return nil end
+  self.costBase = self.costBase or {}
+  local base = self.costBase[kk.key]
+  if not base or ratio < base * 0.999 then base = ratio; self.costBase[kk.key] = base end
+  local n = math.floor((ratio / base - 1) / (kk.costStacks[3] or 1) + 0.5)
+  return math.max(0, math.min(kk.max or 4, n))
+end
+
+-- A real read out of combat showed n stacks: the usual cost follows from it
+function M:CalibrateCost(kk, n)
+  local ratio = kk.costStacks and CostRatio(kk)
+  if not ratio then return end
+  self.costBase = self.costBase or {}
+  -- none seen: only ever lowers it (a missed read mustn't make stacks look usual)
+  if n == 0 and self.costBase[kk.key] and ratio > self.costBase[kk.key] then return end
+  self.costBase[kk.key] = ratio / (1 + n * (kk.costStacks[3] or 1))
+end
+
 -- In combat the stacks can't be read: count your own casts instead (counter
 -- fields cast = spell that adds a stack, resetOn = spells that use them up).
 -- The next real read corrects it.
@@ -669,12 +715,14 @@ function M:CountCast(name)
   for _, kk in ipairs(cls.counters or {}) do
     local s = self.cstate[kk.key]
     if s and s.exp and s.exp <= now then s = nil end
-    if kk.cast == name then
+    if kk.costStacks and self:StacksFromCost(kk) ~= nil then
+      -- its cost tells the stacks: no counting needed (ScanCounters reads it)
+    elseif kk.cast == name then
       s = s or { n = 0 }
       s.n = math.min(kk.max or 4, s.n + 1)
-      -- each cast refreshes it: as long as it lasted when last read
-      s.dur = s.dur or (self.cdur and self.cdur[kk.key]) or kk.dur or 8
-      s.exp = now + s.dur
+      s.dur = kk.dur or s.dur or (self.cdur and self.cdur[kk.key]) or 8
+      -- timeFrom "first": the time runs from the first stack (Arcane Blast); else each cast renews it
+      if s.n == 1 or not s.exp or kk.timeFrom ~= "first" then s.exp = now + s.dur end
       self.cstate[kk.key] = s
     else
       for _, r in ipairs(kk.resetOn or {}) do if r == name then self.cstate[kk.key] = nil end end
@@ -704,14 +752,33 @@ function M:ScanCounters()
           local dur = a and Num(a.duration)
           self.cdur = self.cdur or {}
           if dur and dur > 0 then self.cdur[kk.key] = dur end
-          s = { n = n, exp = a and Num(a.expirationTime), dur = dur or self.cdur[kk.key] }
+          -- a fixed length (kk.dur) beats the buff's own duration field, which the game re-stamps
+          s = { n = n, exp = a and Num(a.expirationTime), dur = kk.dur or dur or self.cdur[kk.key] }
+          self:CalibrateCost(kk, n)
           if n <= 0 then s = nil end
         elseif hidden then
-          -- can't read it in combat: keep the count from casts (see CountCast) until it runs out
-          if s and s.exp and s.exp <= now then s = nil end
-          if s then self.holdingC = true end
+          local cn = self:StacksFromCost(kk)
+          if cn then
+            -- read from its cost
+            if cn == 0 then
+              s = nil
+            else
+              local dur = kk.dur or (self.cdur and self.cdur[kk.key]) or 8
+              if not s or cn < s.n then
+                s = { n = cn, exp = now + dur, dur = dur } -- new stacks
+              elseif cn > s.n and kk.timeFrom ~= "first" then
+                s.exp = now + dur
+              end
+              s.n, s.dur = cn, dur
+            end
+          else
+            -- no cost to read: keep the count from casts (see CountCast) until it runs out
+            if s and s.exp and s.exp <= now then s = nil end
+            if s then self.holdingC = true end
+          end
         else
           s = nil
+          if not a then self:CalibrateCost(kk, 0) end
         end
         self.cstate[kk.key] = s
         if s and s.n > 0 and not show then show, k, stacks, c.exp, c.dur = true, kk, s.n, s.exp, s.dur end
@@ -815,7 +882,11 @@ function M:ScanMinis()
         local same = s and s.auraID and s.auraID == Num(a.auraInstanceID)
         s = { k = k, auraID = Num(a.auraInstanceID), exp = exp or (same and s.exp) or nil, dur = Num(a.duration) or (same and s.dur) or nil,
           icon = M.ProcIcon(k, a), seen = now }
-      elseif M.ProcOn(k) and hidden and s and M:StillThere(s, now) then
+      elseif M.ProcOn(k) and self.cdmState and self.cdmState["m:" .. k.key] == true then
+        -- the Cooldown Manager sees it (in combat)
+        s = s or { k = k, icon = M.ProcIcon(k), seen = now }
+      elseif M.ProcOn(k) and hidden and s and M:StillThere(s, now)
+        and not (self.cdmState and self.cdmState["m:" .. k.key] == false) then
         self.holdingM = true -- can't see it in combat, but it was there
       else
         s = nil
@@ -889,7 +960,7 @@ function M:Set(key, source, up, info)
     end
   elseif a then
     a[source] = nil
-    if not (a.aura or a.glow or a.overlay or a.cost or a.test) then self.active[key] = nil end
+    if not (a.aura or a.glow or a.overlay or a.cost or a.cdm or a.test) then self.active[key] = nil end
   end
 end
 
@@ -1068,6 +1139,144 @@ function M:ScanCosts()
   if changed then self:Layout() end
 end
 
+---------------------------------------------------------------------------
+-- The game's Cooldown Manager (Options > Gameplay Enhancements). Its Tracked
+-- Buffs rows keep seeing your buffs in combat. Each icon says which spell it's
+-- for (readable) and holds the buff's instance ID while it's up: the ID is
+-- hidden in combat, but whether there is one isn't. So a proc it tracks can be
+-- seen mid-fight, even ones with no cost or cast-time tell (Fingers of Frost).
+-- Only rows on screen (or set to show in combat) are used: a hidden row stops
+-- following your buffs. (Approach learned from reading how MageProcs works;
+-- none of its code is used.)
+---------------------------------------------------------------------------
+local VIEWERS = { "BuffIconCooldownViewer", "BuffBarCooldownViewer" }
+
+-- A game setting that's on or off: true, false, or nil if it can't be read
+function M.SettingOn(name)
+  local get = (C_CVar and C_CVar.GetCVar) or GetCVar
+  if not get then return nil end
+  local ok, v = pcall(get, name)
+  if not ok or v == nil or IsSecret(v) then return nil end
+  return v == "1" or v == 1 or v == true
+end
+-- Turn the Cooldown Manager on (your click; not in combat). true if it's on now
+function M.CDMTurnOn()
+  local set = (C_CVar and C_CVar.SetCVar) or SetCVar
+  if not set or InCombatLockdown() then return false end
+  pcall(set, "cooldownViewerEnabled", "1")
+  return M.SettingOn("cooldownViewerEnabled") == true
+end
+
+local function RowOn(v)
+  if type(v) ~= "table" or type(v.IsVisible) ~= "function" then return false end
+  local ok, vis = pcall(v.IsVisible, v)
+  if ok and not IsSecret(vis) and vis then return true end
+  local set = rawget(v, "visibleSetting")
+  local E = Enum and Enum.CooldownViewerVisibleSetting
+  return type(set) == "number" and type(E) == "table" and set == E.InCombat and InCombatLockdown() or false
+end
+
+-- Every buff icon the Cooldown Manager has now: { item = frame, ids = { spell IDs } }
+-- and how many rows exist / are on
+function M:CDMItems()
+  local out, rows, on = {}, 0, 0
+  for _, name in ipairs(VIEWERS) do
+    local v = _G[name]
+    if type(v) == "table" then
+      rows = rows + 1
+      if RowOn(v) then
+        on = on + 1
+        local ok, kids = pcall(function() return { v:GetChildren() } end)
+        for _, it in ipairs(ok and kids or {}) do
+          local info = type(it) == "table" and rawget(it, "cooldownInfo")
+          if type(info) == "table" and not IsSecret(info) then
+            local ids = {}
+            for _, k in ipairs({ "spellID", "overrideSpellID", "overrideTooltipSpellID", "linkedSpellID" }) do
+              local x = Num(info[k]); if x then ids[#ids + 1] = x end
+            end
+            local linked = info.linkedSpellIDs
+            if type(linked) == "table" and not IsSecret(linked) then
+              for _, x in ipairs(linked) do x = Num(x); if x then ids[#ids + 1] = x end end
+            end
+            out[#out + 1] = { item = it, ids = ids }
+          end
+        end
+      end
+    end
+  end
+  return out, rows, on
+end
+
+local cdmNames = {}
+local function CDMName(id)
+  if cdmNames[id] == nil then
+    local nm = GetSpellInfo(id)
+    cdmNames[id] = (type(nm) == "string" and not IsSecret(nm)) and nm or false
+  end
+  return cdmNames[id]
+end
+
+-- Is icon e for p: by spell ID (learned or listed), or by its spell's name
+local function CDMMatches(p, e)
+  for _, x in ipairs(e.ids) do
+    for _, l in ipairs({ M.db.learned[p.key] or {}, p.ids or {} }) do
+      for _, y in ipairs(l) do if x == y then return true end end
+    end
+    local nm = CDMName(x)
+    if nm then for _, n in ipairs(p.auras or {}) do if n == nm then return true end end end
+  end
+  return false
+end
+
+-- Does the icon hold a buff right now (never compares the hidden ID itself)
+local function CDMHolds(it)
+  local ok, has = pcall(function() return type(rawget(it, "auraInstanceID")) ~= "nil" end)
+  return ok and has == true
+end
+
+-- What the Cooldown Manager says of each proc and reminder: true up, false
+-- tracked and not up, nil not tracked there. Called four times a second.
+function M:ScanCDM()
+  local cls = self:MyClass()
+  if not (cls and self.db.on) then return end
+  self.cdmState = self.cdmState or {}
+  local items, rows, on = self:CDMItems()
+  self.cdmInfo = { rows = rows, on = on, icons = #items }
+  local function State(p)
+    local st
+    for _, e in ipairs(items) do
+      if CDMMatches(p, e) then
+        if CDMHolds(e.item) then return true end
+        st = false
+      end
+    end
+    return st
+  end
+  local changed, minis = false, false
+  for _, p in ipairs(cls.procs or {}) do
+    if ProcOn(p) then
+      local st = State(p)
+      local key = "p:" .. p.key
+      local was = self.active[key] and self.active[key].cdm
+      if st and not was then
+        self:Set(key, "cdm", true, { name = p.label, icon = ProcIcon(p), art = p.art, topArt = p.topArt, side = p.side, max = p.charges })
+        changed = true
+      elseif not st and was then
+        self:Set(key, "cdm", false); changed = true
+      end
+      self.cdmState[p.key] = st
+    end
+  end
+  for _, k in ipairs(cls.minis or {}) do
+    local st = nil
+    if ProcOn(k) then st = State(k) end
+    if self.cdmState["m:" .. k.key] ~= st then minis = true end
+    self.cdmState["m:" .. k.key] = st
+  end
+  if changed then self:Layout() end
+  if minis then self:ScanMinis() end
+end
+
 -- /rozza proctrace: in combat, say what the game lets us read, when it changes
 function M:Trace(info)
   if not self.trace then return end
@@ -1145,7 +1354,8 @@ function M:ScanAuras(removed, added)
         exp = Num(a.expirationTime), dur = Num(a.duration), stacks = Num(a.applications),
         art = p.art, topArt = p.topArt, side = p.side, max = p.charges })
     elseif ProcOn(p) and hidden and cur and cur.aura and self:StillThere(cur, now)
-      and not (self.costState and self.costState[p.key] == false) then
+      and not (self.costState and self.costState[p.key] == false)
+      and not (self.cdmState and self.cdmState[p.key] == false) then
       self.holding = true -- can't see it, but it was there: keep it
     else
       self:Set(key, "aura", false)
@@ -1259,6 +1469,23 @@ function M:Why()
   local cls = self:MyClass()
   say("procs: " .. (self.db.on and "on" or "OFF") .. ", class: " .. (cls and cls.name or (select(2, UnitClass("player")) .. " (none listed yet)")))
   if C_Secrets and C_Secrets.ShouldAurasBeSecret and C_Secrets.ShouldAurasBeSecret() then say("buffs are hidden by the game right now (glows still work)") end
+  -- the Cooldown Manager: how procs are seen in combat
+  local alerts = M.SettingOn("displaySpellActivationOverlays")
+  if alerts == false then say("the game's own spell alerts are off (Options > Combat), so its proc overlays never come") end
+  local items, rows, on = self:CDMItems()
+  if rows == 0 then
+    say("Cooldown Manager: not found in this client")
+  elseif on == 0 then
+    say("Cooldown Manager: off or hidden. Turn it on (Options > Gameplay Enhancements) so procs show in combat.")
+  else
+    local tracked = {}
+    for _, list in ipairs({ cls and cls.procs or {}, cls and cls.minis or {} }) do
+      for _, p in ipairs(list) do
+        for _, e in ipairs(items) do if CDMMatches(p, e) then tracked[#tracked + 1] = p.label; break end end
+      end
+    end
+    say("Cooldown Manager: on, " .. #items .. " buff icons; tracks " .. (#tracked > 0 and table.concat(tracked, ", ") or "none of your procs"))
+  end
   for _, p in ipairs(cls and cls.procs or {}) do
     local a = self.active["p:" .. p.key]
     say("  " .. p.label .. ": " .. (not ProcOn(p) and "off" or FindAura(p) and "buff found" or "no buff")
@@ -1322,6 +1549,19 @@ function M:BuildPage(outer)
   toggle(card("Other spell glows", "Also show any spell the game lights up that isn't listed below."), "glows")
   local tr = card("Position", "Shows a test alert for 15 seconds so you can drag it.")
   W.Button(tr, "Test alert", "primary", function() M:Test() end):SetPoint("RIGHT", -12, 0)
+  -- in combat the game hides your buffs; its Cooldown Manager still sees them
+  local cdmOn = M.SettingOn("cooldownViewerEnabled")
+  local cr = card("Procs in combat", cdmOn == false
+    and "Forever hides your buffs in fights. Turn on the game's Cooldown Manager and procs it tracks show in combat too."
+    or "Forever hides your buffs in fights; the game's Cooldown Manager (on) still sees them, so procs it tracks show in combat.")
+  if cdmOn == false then
+    local btn
+    btn = W.Button(cr, "Turn on", "primary", function()
+      if M.CDMTurnOn() then R:Print("Cooldown Manager on: procs it tracks now show in combat."); btn:Hide()
+      else R:Print("Couldn't turn the Cooldown Manager on (not in combat). It's in Options > Gameplay Enhancements.") end
+    end)
+    btn:SetPoint("RIGHT", -12, 0)
+  end
 
   caps("Flank brackets")
   toggle(card("Flank brackets", "Procs with art show as glowing brackets either side of you instead of icons."), "brackets", function() M:Layout() end)
@@ -1394,6 +1634,9 @@ function M:OnEnable()
   end)
   -- buffs readable again: put anything held right
   R:On("PLAYER_REGEN_ENABLED", function() M:ScanAuras(); M:ScanCounters(); M:ScanMinis() end)
+  -- new ranks or a level change what spells cost: learn the usual cost again
+  R:On("PLAYER_LEVEL_UP", function() M.costBase = {} end)
+  R:On("SPELLS_CHANGED", function() M.costBase = {} end)
   R:On("UNIT_SPELLCAST_SUCCEEDED", function(unit, _, id)
     if unit ~= "player" or not id or IsSecret(id) then return end
     M:CountCast((GetSpellInfo(id)))

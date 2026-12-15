@@ -2,7 +2,7 @@
 
 ROZZAui is Myles's all-in-one, modular addon for **World of Warcraft: Forever** (WoW's Forever realms, run on the modern "Mainline" client: interface 16001/16000). It replaces most of his other addons with one simple, good-looking, non-intrusive UI that grows a module at a time. This file is everything a new session needs to carry on.
 
-Version at handoff: **1.6.1** (1.5.0 pushed to GitHub 2026-12-13 on Myles's say-so; 1.6.0–1.6.6 local only) (`## Version:` in `ROZZAui.toc`).
+Version at handoff: **1.6.1** (1.5.0 pushed to GitHub 2026-12-13 on Myles's say-so; 1.6.0–1.7.0 local only) (`## Version:` in `ROZZAui.toc`).
 
 ---
 
@@ -337,6 +337,13 @@ The mock is not the game. Anything secure (clicks, macros, buying, marking) has 
 - Brain Freeze: Frostfire Bolt free (unless Clearcasting). Priest Surge of Light: Smite or Flash Heal free. Druid Clearcasting: Wrath/Starfire/Healing Touch all free.
 - `fast = { spell, ref, step }` (`M.CastTime` from C_Spell.GetSpellInfo castTime, `M:SpellFaster`): Heating Up while Pyroblast casts faster than usual next to Fireball (ratio, so haste cancels out; usual ratio = highest seen, `db.castBase`), a quarter per stack, instant = 3; fills the bracket by those stacks while buffs are hidden. Cast times in combat not yet confirmed: proctrace prints "Pyroblast casts Nms".
 - Fingers of Frost has no cost or cast-time tell; it still only shows from a readable buff.
+
+**MageProcs, read for its approach** (all rights reserved: facts and ideas only, no code taken; Myles asked "are you able to see how mageprocs handles it?"). It reads procs in combat from cast times, mana costs, the game's spell alerts, and the game's **Cooldown Manager** (Tracked Buffs rows `BuffIconCooldownViewer` / `BuffBarCooldownViewer`: each icon's `cooldownInfo` (spellID, overrideSpellID, linkedSpellIDs...) is readable; its `auraInstanceID` is secret in combat but whether it holds one isn't; needs CVar `cooldownViewerEnabled`, Options > Gameplay Enhancements). Also: Arcane Blast's debuff raises AB's own cost by base per stack; the debuff lasts 18s from the first stack; `C_Spell.GetSpellCooldown` isActive / isOnGCD are never secret on Forever; the game's spell alerts need CVar `displaySpellActivationOverlays`.
+
+**1.7.0** (local, /reload): Myles: "Yes, build all three".
+- Cooldown Manager route (`M:ScanCDM` every 0.25s, source `cdm`; reminders too via `cdmState["m:"..key]`): an icon matched by spell ID (listed/learned) or its spell's name; a hidden row (IsVisible false, not set to show in combat) isn't used; a held proc the Cooldown Manager says is down is dropped. Procs page: "Procs in combat" card, with a Turn on button (sets `cooldownViewerEnabled`, your click, not in combat) when it's off. proccheck: Cooldown Manager on/off and which procs it tracks; warns if the game's spell alerts are off.
+- Arcane Blast pips from cost (`costStacks = { "Arcane Blast", "Frostbolt", 1 }`, `CostRatio` / `StacksFromCost` / `CalibrateCost`; usual ratio = lowest seen, set from real reads, reset on PLAYER_LEVEL_UP / SPELLS_CHANGED); `dur = 18, timeFrom = "first"`. Cast counting only when the cost can't be read (e.g. Clearcasting makes it 0).
+- SW:D greys from `isActive` and not `isOnGCD` (works in combat); falls back to the duration check.
 
 Still open, check in game:
 11. **Buffs mouse wheel**: confirmed working 2026-12-12.

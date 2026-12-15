@@ -49,6 +49,9 @@ M:Class("MAGE", {
       auras = { "Arcane Blast" }, ids = { 400573, 36032 }, -- 400573: Forever's (proctrace 2026-12-15)
       max = 4, color = { 0.37, 0.9, 1 },
       -- in combat the stacks are hidden: count casts instead (corrected by the next real read)
-      cast = "Arcane Blast", resetOn = { "Arcane Missiles", "Arcane Barrage" } },
+      cast = "Arcane Blast", resetOn = { "Arcane Missiles", "Arcane Barrage" },
+      -- better: each stack adds Arcane Blast's base cost (190/285/380 in Myles's trace), readable in combat;
+      -- the debuff lasts 18s from the first stack on Forever
+      costStacks = { "Arcane Blast", "Frostbolt", 1 }, dur = 18, timeFrom = "first" },
   },
 })

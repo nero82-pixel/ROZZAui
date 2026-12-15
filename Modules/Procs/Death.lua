@@ -196,7 +196,12 @@ function M:UpdateDeath()
   if f:IsShown() and C_Spell and C_Spell.GetSpellCooldown then
     pcall(function()
       local cd = C_Spell.GetSpellCooldown(SWD)
-      if cd and not IsSecret(cd.duration) and not IsSecret(cd.startTime) and cd.duration > 1.6 then
+      if not cd then return end
+      -- isActive / isOnGCD are never hidden on Forever, so this works in combat
+      if cd.isActive ~= nil and not IsSecret(cd.isActive) then
+        local gcd = not IsSecret(cd.isOnGCD) and cd.isOnGCD
+        cooling = cd.isActive and not gcd or false
+      elseif not IsSecret(cd.duration) and not IsSecret(cd.startTime) and cd.duration > 1.6 then
         cooling = cd.startTime + cd.duration > GetTime()
       end
     end)
@@ -243,6 +248,7 @@ function M:EnableDeath()
   R:On("UNIT_HEALTH", function(unit) if unit == "target" then upd() end end)
   R:On("UNIT_MAXHEALTH", function(unit) if unit == "target" then upd() end end)
   R:On("SPELL_UPDATE_COOLDOWN", upd)
+  R:On("SPELL_UPDATE_USABLE", upd)
   R:On("SPELLS_CHANGED", upd)
   R:On("PLAYER_REGEN_ENABLED", upd)
   R:On("PLAYER_REGEN_DISABLED", upd)

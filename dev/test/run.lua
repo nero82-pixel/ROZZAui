@@ -659,6 +659,15 @@ do
     issecretvalue = nil; C_CurveUtil = nil; UnitHealthPercent = nil
   end)
   step("procs page shows SW:D options for priests", function() R.Hub.pages.procs = nil; R.Hub:Open("procs") end)
+  step("SW:D greys while on its cooldown (isActive), not for the global cooldown", function()
+    HP = 780; CB.swd.testing = false
+    C_Spell.GetSpellCooldown = function() return { isActive = true, isOnGCD = false, duration = "SECRET", startTime = "SECRET" } end
+    issecretvalue = function(v) return v == "SECRET" end
+    CB:UpdateDeath(); assert(CB.swd:IsShown() and not CB.swd.ready, "on cooldown: shown, grey, not ready")
+    C_Spell.GetSpellCooldown = function() return { isActive = true, isOnGCD = true } end
+    CB:UpdateDeath(); assert(CB.swd.ready, "only the global cooldown")
+    C_Spell.GetSpellCooldown = nil; issecretvalue = nil
+  end)
   step("test button", function() CB:TestDeath(); assert(CB.swd:IsShown() and CB.swd.label:IsShown()) end)
   CB.db.swdMode = "kill"; HP = 5000; CB.swd.testing = false; CB:UpdateDeath()
   PCLASS = "MAGE"
@@ -953,6 +962,50 @@ step("Clearcasting needs every spell free; one freed spell is another proc", fun
   COST["Arcane Blast"] = 120; COST.Frostbolt = 65; CB:ScanCosts(); assert(not CB.active["p:clearcasting"])
   C_Spell.GetSpellPowerCost = nil
 end)
+step("the Cooldown Manager shows procs and reminders in combat", function()
+  CB.cdmState = {}; CB.miniTest = nil; CB.mstate = {}
+  local fof = { cooldownInfo = { spellID = 44544 } }
+  SPELLS["Quickening"] = { 777001, 134400 }
+  local quick = { cooldownInfo = { spellID = 777001 } }
+  BuffIconCooldownViewer = { IsVisible = function() return true end, GetChildren = function() return fof, quick end }
+  CB:ScanCDM(); assert(not CB.active["p:fof"], "tracked, not up")
+  assert(CB.cdmState.fof == false)
+  C_Secrets.ShouldAurasBeSecret = function() return true end
+  fof.auraInstanceID = "SECRET"; quick.auraInstanceID = "SECRET"
+  CB:ScanCDM()
+  local m = CB.minis and CB.minis[1]
+  print("  cdm fof:", CB.active["p:fof"] ~= nil, "quickening:", m and m:IsShown(), m and m.name:GetText())
+  assert(CB.active["p:fof"] and CB.active["p:fof"].cdm)
+  assert(m and m:IsShown() and m.name:GetText() == "Quickening")
+  local why = table.concat(CB:Why(), "\n"); print("  " .. why:match("Cooldown Manager[^\n]*"))
+  assert(why:find("Cooldown Manager: on") and why:find("Fingers of Frost"))
+  fof.auraInstanceID = nil; quick.auraInstanceID = nil
+  CB:ScanCDM(); FIRE("UNIT_AURA", "player")
+  assert(not CB.active["p:fof"], "gone when the icon empties")
+  assert(not m:IsShown(), "reminder gone too")
+  BuffIconCooldownViewer = { IsVisible = function() return false end, GetChildren = function() return fof end }
+  fof.auraInstanceID = "SECRET"; CB:ScanCDM(); assert(not CB.active["p:fof"], "a hidden row isn't trusted")
+  BuffIconCooldownViewer = nil; C_Secrets.ShouldAurasBeSecret = function() return false end; CB:ScanCDM(); FIRE("UNIT_AURA", "player")
+end)
+step("Arcane Blast stacks from its mana cost in combat, 18s from the first", function()
+  CB.counterTest = nil; CB.cstate = {}; CB.costBase = {}
+  SPELLS["Arcane Blast"] = { 30451, 135735 }; SPELLS["Frostbolt"] = { 116, 135846 }; KNOWN[30451] = true; KNOWN[116] = true
+  local COST = { ["Arcane Blast"] = 95, Frostbolt = 65 }
+  C_Spell.GetSpellPowerCost = function(s) local c = COST[s]; if c then return { { type = 0, cost = c } } end end
+  CB:ScanCounters() -- out of combat, no debuff: learns the usual cost
+  C_Secrets.ShouldAurasBeSecret = function() return true end
+  local c = CB.counter
+  COST["Arcane Blast"] = 190; CB:ScanCounters()
+  print("  1 stack:", c:IsShown(), c.last, "time", c.time:GetText())
+  assert(c:IsShown() and c.last == 1 and c.time:GetText() == "18")
+  local exp1 = c.exp
+  COST["Arcane Blast"] = 380; CB:ScanCounters(); assert(c.last == 3 and c.exp == exp1, "3 stacks, time from the first")
+  FIRE("UNIT_SPELLCAST_SUCCEEDED", "player", "g", 30451); assert(c.last == 3, "casts aren't counted while the cost says")
+  -- Arcane Power: every cost up 30%, stacks unchanged
+  COST["Arcane Blast"] = 380 * 1.3; COST.Frostbolt = 65 * 1.3; CB:ScanCounters(); assert(c.last == 3, "Arcane Power cancels out")
+  COST["Arcane Blast"] = 95; COST.Frostbolt = 65; CB:ScanCounters(); assert(not c:IsShown(), "gone")
+  C_Spell.GetSpellPowerCost = nil; C_Secrets.ShouldAurasBeSecret = function() return false end; CB.cstate = {}; CB:ScanCounters()
+end)
 step("the game's proc overlay shows a proc by spell ID", function()
   FIRE("SPELL_ACTIVATION_OVERLAY_SHOW", 44401)
   assert(CB.active["p:barrage"] and CB.active["p:barrage"].overlay)
@@ -967,7 +1020,7 @@ step("Arcane Blast pips count casts in combat", function()
   local c = CB.counter
   print("  pips after 3 casts:", c:IsShown(), c.last, "time", c.time:GetText(), "bar", c.bar:IsShown())
   assert(c:IsShown() and c.last == 3)
-  assert(c.time:GetText() == "8" and c.bar:IsShown(), "countdown from the last known duration (8s default)")
+  assert(c.time:GetText() == "18" and c.bar:IsShown(), "countdown: 18s from the first stack")
   for _ = 1, 3 do FIRE("UNIT_SPELLCAST_SUCCEEDED", "player", "g", 30451) end
   assert(c.last == 4, "caps at 4")
   FIRE("UNIT_AURA", "player"); assert(c:IsShown() and c.last == 4, "a hidden read keeps the count")
