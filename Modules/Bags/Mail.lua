@@ -255,10 +255,22 @@ function Mail:Why()
   say("Offered: " .. friends .. " friends, " .. alts .. " of your characters.")
 end
 
+-- What you've typed in the To box. The game's own name completion fills in
+-- the rest of a name, selected, after the cursor: only what's before it counts.
+function Mail:Typed()
+  local box = SendMailNameEditBox
+  local text = box and box:GetText() or ""
+  if type(text) ~= "string" or R.IsSecret(text) then return "" end
+  local ok, cur = pcall(function() return box:GetCursorPosition() end)
+  if ok and type(cur) == "number" and not R.IsSecret(cur) and cur >= 0 and cur < #text then text = text:sub(1, cur) end
+  return text
+end
+
 -- People whose name (any word of it) or friend's name starts with what's typed
+-- (the first MAX_ROWS, and how many there are in all)
 function Mail:Matches(typed)
   typed = (typed or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
-  local out = {}
+  local out, total = {}, 0
   for _, p in ipairs(self:People()) do
     local name = p.name:lower()
     if name == typed then return {} end -- already typed in full
@@ -270,11 +282,11 @@ function Mail:Matches(typed)
       if not hit and name:sub(1, #typed) == typed then hit = true end
     end
     if hit then
-      out[#out + 1] = p
-      if #out >= MAX_ROWS then break end
+      total = total + 1
+      if #out < MAX_ROWS then out[#out + 1] = p end
     end
   end
-  return out
+  return out, total
 end
 
 function Mail:BuildSuggest()
@@ -298,6 +310,7 @@ function Mail:BuildSuggest()
     r:SetScript("OnClick", function(s) Mail:Pick(s.person) end)
     f.rows[i] = r
   end
+  f.more = W.Text(f, "", 10, "muted"); f.more:SetPoint("BOTTOMLEFT", 10, 6)
   f:Hide()
   self.sug = f
   return f
@@ -316,7 +329,8 @@ function Mail:Suggest()
   if not box then return end
   local f = self:BuildSuggest()
   local visible = (not SendMailFrame or SendMailFrame:IsVisible()) and box:HasFocus()
-  local list = visible and self:Matches(box:GetText()) or {}
+  local list, total = {}, 0
+  if visible then list, total = self:Matches(self:Typed()) end
   if #list == 0 then f:Hide(); return end
   for i, r in ipairs(f.rows) do
     local p = list[i]
@@ -329,7 +343,9 @@ function Mail:Suggest()
       r:Hide()
     end
   end
-  f:SetHeight(30 + #list * 20)
+  local more = (total or 0) - #list
+  f.more:SetText(more > 0 and (more .. " more \194\183 type to narrow") or "")
+  f:SetHeight(30 + #list * 20 + (more > 0 and 16 or 0))
   f:Show()
 end
 
@@ -342,6 +358,23 @@ function Mail:HookSuggest()
   -- wait a moment so a click on the list lands before it hides
   box:HookScript("OnEditFocusLost", function() C_Timer.After(0.2, function() Mail:Suggest() end) end)
   if SendMailFrame then SendMailFrame:HookScript("OnHide", function() if Mail.sug then Mail.sug:Hide() end end) end
+  -- The game may replace the box's own change script (its name completion), which
+  -- drops our hook: also watch the text ourselves while you're typing in it.
+  -- Losing focus is left to the hook above (it waits so a click on the list lands).
+  local w = CreateFrame("Frame", nil, SendMailFrame or MailFrame or UIParent)
+  w:SetScript("OnUpdate", function(s, el)
+    s.t = (s.t or 0) + el
+    if s.t < 0.1 then return end
+    s.t = 0
+    local b = SendMailNameEditBox
+    if not (b and b:HasFocus()) then s.last = nil; return end
+    local now = Mail:Typed()
+    if now ~= s.last then
+      s.last = now
+      local ok, err = pcall(Mail.Suggest, Mail)
+      if not ok then R:Debug("mail suggest", err) end
+    end
+  end)
 end
 
 function Mail:Enable()

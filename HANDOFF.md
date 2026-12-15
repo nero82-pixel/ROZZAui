@@ -2,7 +2,7 @@
 
 ROZZAui is Myles's all-in-one, modular addon for **World of Warcraft: Forever** (WoW's Forever realms, run on the modern "Mainline" client: interface 16001/16000). It replaces most of his other addons with one simple, good-looking, non-intrusive UI that grows a module at a time. This file is everything a new session needs to carry on.
 
-Version at handoff: **1.6.1** (1.5.0 pushed to GitHub 2026-12-13 on Myles's say-so; 1.6.0–1.7.2 local only) (`## Version:` in `ROZZAui.toc`).
+Version at handoff: **1.6.1** (1.5.0 pushed to GitHub 2026-12-13 on Myles's say-so; 1.7.3 local only; 1.7.2 pushed) (`## Version:` in `ROZZAui.toc`).
 
 ---
 
@@ -348,6 +348,10 @@ The mock is not the game. Anything secure (clicks, macros, buying, marking) has 
 **1.7.1** (local, /reload): Myles: "should the detection be faster now too?" `M:Quick()` runs ScanCosts + ScanCDM straight away on UNIT_AURA (still fires in combat, details hidden), UNIT_SPELLCAST_SUCCEEDED and SPELL_UPDATE_USABLE, and once more next frame (C_Timer.After 0) in case the Cooldown Manager updates after us. UNIT_POWER_UPDATE (player) rechecks costs. The 0.25s poll stays as a backstop.
 
 **1.7.2** (local, /reload): Myles: "the timer on missile barrage stopped working". Seen by cost / Cooldown Manager / alert in combat there's no expiry, so the timer was blank. `M:Set` now counts down from when it appeared: `db.pdur[key]` (the duration from the last real read, saved) else proc field `dur` (Clearcasting and Missile Barrage 15s, Wowhead via MageProcs notes). An aura read with a hidden instance ID no longer wipes a known time.
+
+1.7.2 pushed to GitHub (b42acfb..b365397) on Myles's say-so.
+
+**1.7.3** (local, /reload): Myles: mailbox friends list "cutting off", and "in testing, typing doesnt narrow it down". Mock typing worked, so in game the box's OnTextChanged hook likely isn't reaching us (the game's name completion). Mail.lua now: `Mail:Typed()` takes only the text before the cursor (the completion's filled-in part is ignored); a watcher frame on SendMailFrame re-runs Suggest every 0.1s while the To box has focus and the text changed (focus loss still left to the delayed hook so clicks land); a footer "N more · type to narrow". Mail.lua is CRLF: edit with LF-normalised text and write back CRLF. Scrolling the list not built (asked, not answered).
 
 Still open, check in game:
 11. **Buffs mouse wheel**: confirmed working 2026-12-12.

@@ -1586,6 +1586,14 @@ do
   step("pick it", function() R.BagMail.sug.rows[1]:GetScript("OnClick")(R.BagMail.sug.rows[1]) end)
   print("  To:", box:GetText(), "list shown", R.BagMail.sug:IsShown())
   assert(box:GetText() == "Bobina Quickfoot" and not R.BagMail.sug:IsShown())
+  step("the game's name completion fills in the rest: only what's typed counts", function()
+    box.__focus = true
+    box:SetText("Bobina Quickfoot"); box.GetCursorPosition = function() return 3 end
+    box.__scripts.OnTextChanged(box)
+    local b = rows(); print("  typed Bob|ina Quickfoot:", table.concat(b, " / "))
+    assert(#b == 2, "Bob* shows both, not hidden as already typed")
+    box.GetCursorPosition = nil
+  end)
   step("12 alts don't push friends out", function()
     local chars = R.modules.bags.db.chars.S6925
     for i = 1, 12 do chars["Alt" .. string.char(64 + i)] = chars["Alt" .. string.char(64 + i)] or {} end
@@ -1593,6 +1601,8 @@ do
     local t = table.concat(rows(), "\n")
     print("  first rows:", (t:gsub("\n", " / ")))
     assert(t:find("Bobby Strongarm") and t:find("Carla Fenwick"))
+    local more = R.BagMail.sug.more:GetText(); print("  footer:", more)
+    assert(more:find("^%d+ more"), "says there are more")
     for i = 1, 12 do chars["Alt" .. string.char(64 + i)] = nil end
   end)
   step("friend on a connected realm (other server number, same realm name)", function()
