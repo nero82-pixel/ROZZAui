@@ -2,7 +2,7 @@
 
 ROZZAui is Myles's all-in-one, modular addon for **World of Warcraft: Forever** (WoW's Forever realms, run on the modern "Mainline" client: interface 16001/16000). It replaces most of his other addons with one simple, good-looking, non-intrusive UI that grows a module at a time. This file is everything a new session needs to carry on.
 
-Version at handoff: **1.6.1** (1.5.0 pushed to GitHub 2026-12-13 on Myles's say-so; 1.8.1 local only; 1.7.6 pushed) (`## Version:` in `ROZZAui.toc`).
+Version at handoff: **1.6.1** (1.5.0 pushed to GitHub 2026-12-13 on Myles's say-so; 1.8.2 local only; 1.7.6 pushed) (`## Version:` in `ROZZAui.toc`).
 
 ---
 
@@ -370,6 +370,8 @@ The mock is not the game. Anything secure (clicks, macros, buying, marking) has 
 - Unverified in game: StatusBar CENTER fill cropping the art, clipping to the fill texture, masks, and the curve API.
 
 **1.8.1** (local, FULL RESTART: new textures): Myles's screenshots of 1.8.0: the arcs worked, cropping (not squashing) the art and animating, but (1) the game ignored `SetFillStyle("CENTER")`, so they drained one way; (2) the end was a hard cut; (3) the mana arc sat behind his action bars. Now each arc is two half bars (`*_l` reverse fill, `*_r` normal), so both ends drain toward the middle; a mask stretched over each half's fill texture (`edge_l/_r`) fades the last 12% so the end is soft, a softer shimmering glow sits on that end, and `SetValue(v, Enum.StatusBarInterpolation.ExponentialEaseOut)` eases the level (pcall, falls back to plain). Mana defaults to 300px up; Test makes both arcs draggable for 15s (`db.vitalsPos`), Reset puts them back. Height sliders gone.
+
+**1.8.2** (/reload): Myles: "you've missed the alignment". In game, reverse fill drains from the right place but maps the texture from its left, so the left half's drawing slid toward the middle (its tapered end showed at the cut, the bubbles floated off it). Now the StatusBars draw nothing (WHITE8X8 at alpha 0) and only measure: a frame pinned to the fill texture clips (`SetClipsChildren`), and the drawing is a plain texture the size of the whole half inside it, so it is trimmed, never moved. The edge mask is stretched over that clip frame.
 
 Still open, check in game:
 11. **Buffs mouse wheel**: confirmed working 2026-12-12.

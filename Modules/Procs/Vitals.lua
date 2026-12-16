@@ -5,11 +5,14 @@
 -- down rather than jumping.
 --
 -- Forever hides health and mana as numbers in combat, so each half of an arc
--- is the game's own StatusBar, which takes hidden values and draws them: the
+-- is measured by the game's own StatusBar, which takes hidden values: the
 -- left half fills from the middle out to the left (reverse fill), the right
 -- half from the middle out to the right. (The game ignored a centre fill
--- style, 1.8.0: it drained one way only.) A mask stretched over each half's
--- filled part fades its last stretch, so the end is soft, not cut. Flowing
+-- style, 1.8.0: it drained one way only.) The bar itself draws nothing: its
+-- reverse fill slid the drawing along instead of cutting it (1.8.1). The
+-- drawing is a plain texture over the whole half, clipped by a frame pinned to
+-- the bar's (invisible) fill, so it stays put and only gets trimmed. A mask
+-- stretched over the filled part fades its last stretch, so the end is soft. Flowing
 -- light and bubbles sit in frames pinned to the filled parts that clip their
 -- children, masked to the arc's shape. Warnings use the game's health/mana
 -- curves for an alpha (as the SW:D skull does): low health pulses the health
@@ -52,8 +55,10 @@ end
 ---------------------------------------------------------------------------
 local SIDES = { l = -1, r = 1 }
 
--- A half bar over its half of arc a. soft: fade the end it drains from.
-local function Half(a, parent, tex, side, soft, blend)
+-- A half over its half of arc a: an invisible StatusBar that measures, a frame
+-- pinned to its fill that clips, and the drawing (fixed in place) inside that,
+-- its drained end faded by a mask stretched over the filled part.
+local function Half(a, parent, tex, side, blend)
   local b = CreateFrame("StatusBar", nil, parent)
   if side == "l" then
     b:SetPoint("TOPLEFT", a, "TOPLEFT"); b:SetPoint("BOTTOMRIGHT", a, "BOTTOM")
@@ -61,17 +66,25 @@ local function Half(a, parent, tex, side, soft, blend)
   else
     b:SetPoint("TOPLEFT", a, "TOP"); b:SetPoint("BOTTOMRIGHT", a, "BOTTOMRIGHT")
   end
-  b:SetStatusBarTexture(MEDIA .. tex .. "_" .. side)
+  b:SetStatusBarTexture("Interface\\Buttons\\WHITE8X8")
+  pcall(b.SetStatusBarColor, b, 1, 1, 1, 0)
   local ft = b:GetStatusBarTexture()
-  if ft and blend then ft:SetBlendMode(blend) end
-  if ft and soft then
-    local m = b:CreateMaskTexture()
-    m:SetAllPoints(ft)
-    m:SetTexture(MEDIA .. "edge_" .. side, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
-    ft:AddMaskTexture(m)
-    b.edge = m
-  end
-  b.side = side
+  if ft then ft:SetAlpha(0) end
+  -- the filled part
+  local c = CreateFrame("Frame", nil, b)
+  if ft then c:SetPoint("TOPLEFT", ft, "TOPLEFT"); c:SetPoint("BOTTOMRIGHT", ft, "BOTTOMRIGHT") else c:SetAllPoints(b) end
+  pcall(c.SetClipsChildren, c, true)
+  -- the drawing, the size of the whole half so it never stretches or slides
+  local hold = CreateFrame("Frame", nil, c)
+  hold:SetAllPoints(b)
+  local art = hold:CreateTexture(nil, "ARTWORK")
+  art:SetAllPoints(); art:SetTexture(MEDIA .. tex .. "_" .. side)
+  if blend then art:SetBlendMode(blend) end
+  local m = hold:CreateMaskTexture()
+  m:SetAllPoints(c)
+  m:SetTexture(MEDIA .. "edge_" .. side, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+  art:AddMaskTexture(m)
+  b.clip, b.hold, b.art, b.edge, b.side = c, hold, art, m, side
   return b
 end
 
@@ -93,14 +106,12 @@ local function Arc(parent, kind, flip)
   a.barF:SetFrameLevel(a.glowF:GetFrameLevel() + 1)
   a.half, a.clips, a.masks = {}, {}, {}
   for side in pairs(SIDES) do
-    add(Half(a, a.glowF, kind .. "_glow", side, true, "ADD"))
-    local b = add(Half(a, a.barF, kind, side, true))
+    add(Half(a, a.glowF, kind .. "_glow", side, "ADD"))
+    local b = add(Half(a, a.barF, kind, side))
     a.half[side] = b
     -- the filled part of this half: flowing light and bubbles only show here
-    local ft = b:GetStatusBarTexture()
-    local c = CreateFrame("Frame", nil, b)
-    if ft then c:SetPoint("TOPLEFT", ft, "TOPLEFT"); c:SetPoint("BOTTOMRIGHT", ft, "BOTTOMRIGHT") else c:SetAllPoints(b) end
-    pcall(c.SetClipsChildren, c, true)
+    local c = CreateFrame("Frame", nil, b.clip)
+    c:SetAllPoints(a); c:SetFrameLevel(b.hold:GetFrameLevel() + 1)
     local m = c:CreateMaskTexture()
     m:SetAllPoints(a)
     m:SetTexture(MEDIA .. (flip and "mask_mana" or "mask"), "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
@@ -153,7 +164,7 @@ local function Arc(parent, kind, flip)
   a.warn2 = CreateFrame("Frame", nil, a.warn) -- Life Tap: a second condition (health high)
   a.warn2:SetAllPoints()
   a.warnF = CreateFrame("Frame", nil, a.warn2); a.warnF:SetAllPoints()
-  for side in pairs(SIDES) do add(Half(a, a.warnF, kind, side, true, "ADD")) end
+  for side in pairs(SIDES) do add(Half(a, a.warnF, kind, side, "ADD")) end
   local ag = a.warnF:CreateAnimationGroup()
   local fade = ag:CreateAnimation("Alpha")
   fade:SetFromAlpha(0.1); fade:SetToAlpha(0.9); fade:SetDuration(0.55)
