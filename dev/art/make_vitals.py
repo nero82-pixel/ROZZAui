@@ -4,8 +4,10 @@
 #   python -P dev/art/make_vitals.py <repo root>
 #
 # Writes Media/Vitals/*.tga: health and mana (recoloured; mana flipped upside
-# down for the bottom of the screen), their glows, the empty track and the
-# arc-shaped masks, plus the flowing light band, a bubble and the spark.
+# down for the bottom of the screen) cut into left and right halves (each half
+# drains toward the middle on its own), their glows, the empty track, the
+# arc-shaped masks, the soft "liquid" edge masks, plus the flowing light band,
+# a bubble and the spark.
 # Prints the arc's spine (its middle line) as y = A*u^2 + B*u + C, with u and y
 # 0-1 across and down the texture, for Vitals.lua.
 import sys, os, math
@@ -52,10 +54,25 @@ def save(im, name):
     im.save(os.path.join(out, name + ".tga"))
     print("wrote", name, im.size)
 
+def halves(im, name):
+    w, h = im.size
+    save(im.crop((0, 0, w // 2, h)), name + "_l")
+    save(im.crop((w // 2, 0, w, h)), name + "_r")
+
 health = recolour(["#5A0C14", "#E0303C", "#FFD9D2"])
 mana = flip(recolour(["#0C1A5A", "#3D6BFF", "#DCE7FF"]))
-save(health, "health"); save(glow(health), "health_glow")
-save(mana, "mana"); save(glow(mana), "mana_glow")
+halves(health, "health"); halves(glow(health), "health_glow")
+halves(mana, "mana"); halves(glow(mana), "mana_glow")
+
+# the liquid edge: stretched over the filled part of each half, solid most of
+# the way, then a soft fade over the last 12% at the end it drains from
+edge = Image.new("RGBA", (256, 8))
+for x in range(256):
+    u = x / 255
+    a = 1.0 if u < 0.88 else max(0.0, 1 - (u - 0.88) / 0.12)
+    a = a * a * (3 - 2 * a)
+    for y in range(8): edge.putpixel((x, y), (255, 255, 255, int(255 * a)))
+save(edge, "edge_r"); save(edge.transpose(Image.FLIP_LEFT_RIGHT), "edge_l")
 
 # the empty track: dark and faint
 track = base.copy(); q = track.load()

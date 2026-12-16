@@ -2,7 +2,7 @@
 
 ROZZAui is Myles's all-in-one, modular addon for **World of Warcraft: Forever** (WoW's Forever realms, run on the modern "Mainline" client: interface 16001/16000). It replaces most of his other addons with one simple, good-looking, non-intrusive UI that grows a module at a time. This file is everything a new session needs to carry on.
 
-Version at handoff: **1.6.1** (1.5.0 pushed to GitHub 2026-12-13 on Myles's say-so; 1.8.0 local only; 1.7.6 pushed) (`## Version:` in `ROZZAui.toc`).
+Version at handoff: **1.6.1** (1.5.0 pushed to GitHub 2026-12-13 on Myles's say-so; 1.8.1 local only; 1.7.6 pushed) (`## Version:` in `ROZZAui.toc`).
 
 ---
 
@@ -368,6 +368,8 @@ The mock is not the game. Anything secure (clicks, macros, buying, marking) has 
 - `Modules/Procs/Vitals.lua`: health is hidden in combat and mana always (0.10.30), so each arc is the game's StatusBar (`SetFillStyle("CENTER")`, drains from both ends) fed hidden values. Flowing light and bubbles live in a frame pinned to the bar's fill texture with `SetClipsChildren`, masked by the arc's shape; sparks pinned to the fill's edges. Warnings: low health (default 30%) pulses the health arc; Life Tap (mana < 35% and health > 70%, if known) pulses the mana arc with a label. Readable numbers first, else `UnitHealthPercent` / `UnitPowerPercent` step curves (two nested frames multiply for Life Tap). Fades out of combat once both are full, out when dead.
 - On/off per character (`M:Off().vitals`, default on for warlocks); width, heights, low-health %, Life Tap toggle and Test on the Procs page (warlock section).
 - Unverified in game: StatusBar CENTER fill cropping the art, clipping to the fill texture, masks, and the curve API.
+
+**1.8.1** (local, FULL RESTART: new textures): Myles's screenshots of 1.8.0: the arcs worked, cropping (not squashing) the art and animating, but (1) the game ignored `SetFillStyle("CENTER")`, so they drained one way; (2) the end was a hard cut; (3) the mana arc sat behind his action bars. Now each arc is two half bars (`*_l` reverse fill, `*_r` normal), so both ends drain toward the middle; a mask stretched over each half's fill texture (`edge_l/_r`) fades the last 12% so the end is soft, a softer shimmering glow sits on that end, and `SetValue(v, Enum.StatusBarInterpolation.ExponentialEaseOut)` eases the level (pcall, falls back to plain). Mana defaults to 300px up; Test makes both arcs draggable for 15s (`db.vitalsPos`), Reset puts them back. Height sliders gone.
 
 Still open, check in game:
 11. **Buffs mouse wheel**: confirmed working 2026-12-12.

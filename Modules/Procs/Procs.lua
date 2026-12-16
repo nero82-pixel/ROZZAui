@@ -56,7 +56,7 @@ local M = R:NewModule("procs", {
     brackets = true, bracketSize = 460, bracketGap = 220, bracketNames = true, bracketPos = {}, counters = true, counterPos = {},
     swd = true, swdMode = "kill", swdRisk = 0, swdSound = true, swdPos = {}, swdSize = 160, swdAlpha = 0.5,
     -- warlock health and mana arcs (Vitals.lua); on/off is per character
-    vitalsWidth = 640, vitalsTop = 0, vitalsBottom = 110, vitalsLowHP = 30, vitalsTap = true,
+    vitalsWidth = 640, vitalsPos = {}, vitalsLowHP = 30, vitalsTap = true, -- vitalsPos: dragged spots (Test)
   },
 })
 

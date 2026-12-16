@@ -705,15 +705,17 @@ do
   step("low health pulses the health arc; values go to the game's bars", function()
     local v = CB.vit
     local got = {}
-    local sv = v.hp.bar.SetValue
-    v.hp.bar.SetValue = function(_, x) got.hp = x end
-    v.mp.bar.SetValue = function(_, x) got.mp = x end
+    for _, a in ipairs({ v.hp, v.mp }) do
+      for _, b in ipairs(a.bars) do b.SetValue = function(_, x) got[#got + 1] = a.key .. b.side .. "=" .. tostring(x) end end
+    end
     CB:UpdateVitals()
-    print("  bar values:", got.hp, got.mp, "health warn", v.hp.warn:IsShown(), v.hp.warn:GetAlpha(), "want", v.want)
-    assert(got.hp == 25 and got.mp == 80)
+    local s = table.concat(got, " ")
+    print("  bar values:", s, "health warn", v.hp.warn:IsShown(), v.hp.warn:GetAlpha(), "want", v.want)
+    assert(#v.hp.bars == 6, "glow, art and warning, two halves each")
+    assert(s:find("hpl=25", 1, true) and s:find("hpr=25", 1, true) and s:find("mpl=80", 1, true) and s:find("mpr=80", 1, true), "both halves of both arcs")
+    assert(v.hp.half.l.edge and v.hp.half.r.edge, "soft liquid ends")
     assert(v.hp.warn:IsShown() and v.hp.warn:GetAlpha() == 1, "under 30%: pulsing")
     assert(v.want == 1, "in a fight: full strength")
-    v.hp.bar.SetValue = sv; v.mp.bar.SetValue = sv
     H = 60; CB:UpdateVitals(); assert(v.hp.warn:GetAlpha() == 0, "over 30%: no pulse")
   end)
   step("Life Tap: mana low and health high", function()
@@ -754,7 +756,13 @@ do
     R.Hub.pages.procs = nil; R.Hub:Open("procs")
     CB.db.vitalsWidth = 800; CB:PlaceVitals(); assert(CB.vit.hp:GetHeight() == 200)
     CB.db.vitalsWidth = 640; CB:PlaceVitals()
-    CB:TestVitals(); assert(CB.vit.testing and CB.vit.mp.label:GetText() == "Life Tap")
+    local p = CB.vit.mp.at
+    print("  mana arc at:", p[1], p[2], p[3], p[4])
+    assert(p[1] == "BOTTOM" and p[4] == 300, "mana above the action bars")
+    CB.db.vitalsPos = { mp = { "CENTER", "CENTER", 10, 20 } }; CB:PlaceVitals()
+    p = CB.vit.mp.at; assert(p[1] == "CENTER" and p[4] == 20, "dragged spot kept")
+    CB:ResetVitals(); p = CB.vit.mp.at; assert(p[1] == "BOTTOM", "reset")
+    CB:TestVitals(); assert(CB.vit.testing and CB.vit.mp.label:GetText() == "Life Tap" and CB.vit.hp.grip:IsShown())
     CB.vit.testing = false
   end)
   CB.vit:Hide(); CB.vit = nil

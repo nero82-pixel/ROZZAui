@@ -35,6 +35,7 @@ function Methods.IsVisible(s) return s.__shown end
 function Methods.CreateFontString(s) return newObj("FontString", nil, s) end
 function Methods.CreateTexture(s) return newObj("Texture", nil, s) end
 function Methods.CreateMaskTexture(s) return newObj("MaskTexture", nil, s) end
+function Methods.GetStatusBarTexture(s) if s.__kind ~= "StatusBar" then return nil end s.__fill = s.__fill or newObj("Texture", nil, s) return s.__fill end
 function Methods.SetText(s, t) s.__text = t or ""; if s.__kind == "FontString" and t and t ~= "" then log("TEXT", t) end end
 function Methods.GetText(s) return s.__text end
 function Methods.GetStringWidth(s) return #(s.__text or "") * 6 end
