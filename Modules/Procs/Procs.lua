@@ -49,12 +49,14 @@ local M = R:NewModule("procs", {
   replaces = "MageProcs, Shadow Word: Death indicator",
   defaults = {
     on = true, sound = true, glows = true, pos = {}, off = {},
-    learned = {},
-  pdur = {}, -- proc key -> spell IDs seen on Forever (see SeekAura)
+    learned = {}, -- proc key -> spell IDs seen on Forever (see SeekAura)
+    pdur = {},    -- proc key -> how long it lasted when last read (timer when it can't be read)
     costly = {},  -- spells seen costing mana (a 0 cost then means a free-spell proc)
     castBase = {}, -- spell -> its usual cast time next to its reference spell (see SpellFaster)
     brackets = true, bracketSize = 460, bracketGap = 220, bracketNames = true, bracketPos = {}, counters = true, counterPos = {},
     swd = true, swdMode = "kill", swdRisk = 0, swdSound = true, swdPos = {}, swdSize = 160, swdAlpha = 0.5,
+    -- warlock health and mana arcs (Vitals.lua); on/off is per character
+    vitalsWidth = 640, vitalsTop = 0, vitalsBottom = 110, vitalsLowHP = 30, vitalsTap = true,
   },
 })
 

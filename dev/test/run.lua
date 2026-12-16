@@ -682,6 +682,85 @@ do
   CB.db.swdMode = "kill"; HP = 5000; CB.swd.testing = false; CB:UpdateDeath()
   PCLASS = "MAGE"
 end
+print("---- PROCS: warlock health and mana arcs ----")
+do
+  PCLASS = "WARLOCK"
+  local oUH, oUHM, oUP, oUPM = UnitHealth, UnitHealthMax, UnitPower, UnitPowerMax
+  local H, HM, P, PM = 25, 100, 80, 100
+  UnitHealth = function() return H end; UnitHealthMax = function() return HM end
+  UnitPower = function() return P end; UnitPowerMax = function() return PM end
+  SPELLS["Life Tap"] = { 1454, 136126 }; KNOWN[1454] = true
+  step("the middle line of the drawing", function()
+    local mid, flip = CB.VitalsSpine(0.5), CB.VitalsSpine(0.5, true)
+    print(("  spine: middle %.3f, ends %.3f / %.3f, flipped middle %.3f"):format(mid, CB.VitalsSpine(0.05), CB.VitalsSpine(0.95), flip))
+    assert(math.abs(mid - 0.744) < 0.01 and math.abs(flip - 0.256) < 0.01 and CB.VitalsSpine(0.05) < 0.35)
+  end)
+  step("built for a warlock, on by default", function()
+    CB:Off().vitals = nil; CB.vit = nil
+    CB:EnableVitals()
+    local v = CB.vit
+    assert(v and v.hp and v.mp and #v.hp.bubbles == 14 and #v.hp.sheens == 4, "arcs built")
+    assert(v.hp:GetWidth() == 640 and v.hp:GetHeight() == 160, "640 wide, a quarter as tall")
+  end)
+  step("low health pulses the health arc; values go to the game's bars", function()
+    local v = CB.vit
+    local got = {}
+    local sv = v.hp.bar.SetValue
+    v.hp.bar.SetValue = function(_, x) got.hp = x end
+    v.mp.bar.SetValue = function(_, x) got.mp = x end
+    CB:UpdateVitals()
+    print("  bar values:", got.hp, got.mp, "health warn", v.hp.warn:IsShown(), v.hp.warn:GetAlpha(), "want", v.want)
+    assert(got.hp == 25 and got.mp == 80)
+    assert(v.hp.warn:IsShown() and v.hp.warn:GetAlpha() == 1, "under 30%: pulsing")
+    assert(v.want == 1, "in a fight: full strength")
+    v.hp.bar.SetValue = sv; v.mp.bar.SetValue = sv
+    H = 60; CB:UpdateVitals(); assert(v.hp.warn:GetAlpha() == 0, "over 30%: no pulse")
+  end)
+  step("Life Tap: mana low and health high", function()
+    local v = CB.vit
+    H, P = 90, 10; CB:UpdateVitals()
+    print("  life tap:", v.mp.warn:IsShown(), v.mp.warn:GetAlpha(), v.mp.warn2:GetAlpha(), v.mp.label:GetText())
+    assert(v.mp.warn:IsShown() and v.mp.warn:GetAlpha() == 1 and v.mp.warn2:GetAlpha() == 1 and v.mp.label:GetText() == "Life Tap")
+    H = 50; CB:UpdateVitals(); assert(v.mp.warn2:GetAlpha() == 0, "health too low to tap")
+    CB.db.vitalsTap = false; H = 90; CB:UpdateVitals(); assert(not v.mp.warn:IsShown(), "reminder off"); CB.db.vitalsTap = true
+  end)
+  step("hidden health and mana: bars still get them, warnings use the game's curves", function()
+    local v = CB.vit
+    issecretvalue = function(x) return x == "SECRET" end
+    H, P = "SECRET", "SECRET"
+    C_CurveUtil = { CreateColorCurve = function() return { SetType = function() end, AddPoint = function() end } end }
+    Enum.LuaCurveType = { Step = 1 }
+    CreateColor = function(r, g, b, a) return { GetRGBA = function() return r, g, b, a end } end
+    UnitHealthPercent = function() return CreateColor(1, 1, 1, 1) end
+    UnitPowerPercent = function() return CreateColor(1, 1, 1, 0) end
+    CB:UpdateVitals()
+    print("  hidden: health warn", v.hp.warn:IsShown(), v.hp.warn:GetAlpha(), "mana warn", v.mp.warn:GetAlpha(), "sparks", v.hp.sparkF:IsShown())
+    assert(v.hp.warn:IsShown() and v.hp.warn:GetAlpha() == 1 and v.mp.warn:GetAlpha() == 0)
+    assert(v.hp.sparkF:IsShown(), "can't tell: sparks stay")
+    C_CurveUtil = nil; UnitHealthPercent = nil; UnitPowerPercent = nil
+    CB:UpdateVitals(); assert(not v.hp.warn:IsShown(), "no curve: no warning, no error")
+    issecretvalue = nil; H, P = 100, 100
+  end)
+  step("out of a fight with both full: fades away; off: hidden", function()
+    local v = CB.vit
+    local uac = UnitAffectingCombat; UnitAffectingCombat = function() return false end
+    CB:UpdateVitals(); assert(v.want == 0, "both full")
+    P = 70; CB:UpdateVitals(); assert(v.want == 0.8, "mana down: back")
+    UnitAffectingCombat = uac
+    CB.SetVitalsOn(false); assert(not v:IsShown() and CB:Off().vitals == true)
+    CB.SetVitalsOn(true); assert(v:IsShown())
+  end)
+  step("settings and test", function()
+    R.Hub.pages.procs = nil; R.Hub:Open("procs")
+    CB.db.vitalsWidth = 800; CB:PlaceVitals(); assert(CB.vit.hp:GetHeight() == 200)
+    CB.db.vitalsWidth = 640; CB:PlaceVitals()
+    CB:TestVitals(); assert(CB.vit.testing and CB.vit.mp.label:GetText() == "Life Tap")
+    CB.vit.testing = false
+  end)
+  CB.vit:Hide(); CB.vit = nil
+  UnitHealth, UnitHealthMax, UnitPower, UnitPowerMax = oUH, oUHM, oUP, oUPM
+  PCLASS = "MAGE"
+end
 print("---- PROCS: mage ----")
 CB.db.brackets = false -- these check the icons; brackets are tested below
 step("other spell glow", function() FIRE("SPELL_ACTIVATION_OVERLAY_GLOW_SHOW", 133); local c = CB.frame.icons[1]; print("  proc icon:", c and c:IsShown(), c and c.name:GetText())

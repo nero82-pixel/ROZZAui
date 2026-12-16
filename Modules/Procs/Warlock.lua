@@ -16,4 +16,7 @@ M:Class("WARLOCK", {
       desc = "You were hit: your next Shadow Bolt or Incinerate is instant.",
       auras = { "Backlash" }, art = "fire", side = "top" },
   },
+  -- health and mana arcs (Vitals.lua)
+  Options = function(m, card, caps, toggle) m:BuildVitalsOptions(card, caps, toggle) end,
+  Enable = function(m) m:EnableVitals() end,
 })

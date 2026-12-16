@@ -2,7 +2,7 @@
 
 ROZZAui is Myles's all-in-one, modular addon for **World of Warcraft: Forever** (WoW's Forever realms, run on the modern "Mainline" client: interface 16001/16000). It replaces most of his other addons with one simple, good-looking, non-intrusive UI that grows a module at a time. This file is everything a new session needs to carry on.
 
-Version at handoff: **1.6.1** (1.5.0 pushed to GitHub 2026-12-13 on Myles's say-so; 1.7.5–1.7.6 local only; 1.7.4 pushed) (`## Version:` in `ROZZAui.toc`).
+Version at handoff: **1.6.1** (1.5.0 pushed to GitHub 2026-12-13 on Myles's say-so; 1.8.0 local only; 1.7.6 pushed) (`## Version:` in `ROZZAui.toc`).
 
 ---
 
@@ -360,6 +360,14 @@ The mock is not the game. Anything secure (clicks, macros, buying, marking) has 
 **1.7.5** (local, /reload): Myles: a user with several paladins turned on the Righteous Fury reminder and it came on for all of them. Buffs' on/off (`off`) and spell picks (`pick`) now live per character in `R.char.buffs` (ROZZAuiCharDB) via `M:Mine()`; the first load on each character copies the old account-wide values, so nothing changes until changed there. Page heading "Your buffs (this character)". Proc alert on/off (`Procs db.off`) is still account-wide.
 
 **1.7.6** (local, /reload): Myles: "Yes, per character". Procs' on/off (procs, pips, small reminders) now in `R.char.procs.off` via `M:Off()`, copied from the old account-wide `db.off` on each character's first load. Heading "<Class> procs (this character)". Tests use `CB:Off()`.
+
+1.7.6 pushed to GitHub (374ace8..e6e4c9b) on Myles's say-so.
+
+**1.8.0** (local, FULL RESTART: new toc line and textures): warlock health and mana arcs. Myles asked for "graphical overlay bars similar to our brackets but for health and mana ... top and bottom of the screen", approved a canvas mockup (ROZZAui proc alerts mockup, artboards Vitals / VitalsStates / Arc), drew the arc (`dev/art/source/HnMbars.png`, 2048x512, uploaded via GitHub, commit 3d66061) and said "Build it".
+- `dev/art/make_vitals.py` -> `Media/Vitals/`: health, mana (flipped), *_glow, track, track_mana, mask, mask_mana, sheen, bubble, spark; prints the spine parabola (A=-2.12723 B=2.12338 C=0.21396, 0-1 across/down, top arc).
+- `Modules/Procs/Vitals.lua`: health is hidden in combat and mana always (0.10.30), so each arc is the game's StatusBar (`SetFillStyle("CENTER")`, drains from both ends) fed hidden values. Flowing light and bubbles live in a frame pinned to the bar's fill texture with `SetClipsChildren`, masked by the arc's shape; sparks pinned to the fill's edges. Warnings: low health (default 30%) pulses the health arc; Life Tap (mana < 35% and health > 70%, if known) pulses the mana arc with a label. Readable numbers first, else `UnitHealthPercent` / `UnitPowerPercent` step curves (two nested frames multiply for Life Tap). Fades out of combat once both are full, out when dead.
+- On/off per character (`M:Off().vitals`, default on for warlocks); width, heights, low-health %, Life Tap toggle and Test on the Procs page (warlock section).
+- Unverified in game: StatusBar CENTER fill cropping the art, clipping to the fill texture, masks, and the curve API.
 
 Still open, check in game:
 11. **Buffs mouse wheel**: confirmed working 2026-12-12.
