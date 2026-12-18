@@ -2,7 +2,7 @@
 
 ROZZAui is Myles's all-in-one, modular addon for **World of Warcraft: Forever** (WoW's Forever realms, run on the modern "Mainline" client: interface 16001/16000). It replaces most of his other addons with one simple, good-looking, non-intrusive UI that grows a module at a time. This file is everything a new session needs to carry on.
 
-Version at handoff: **1.6.1** (1.5.0 pushed to GitHub 2026-12-13 on Myles's say-so; 1.8.3 local only; 1.7.6 pushed) (`## Version:` in `ROZZAui.toc`).
+Version at handoff: **1.6.1** (1.5.0 pushed to GitHub 2026-12-13 on Myles's say-so; 1.9.0 local only; 1.7.6 pushed) (`## Version:` in `ROZZAui.toc`).
 
 ---
 
@@ -373,9 +373,15 @@ The mock is not the game. Anything secure (clicks, macros, buying, marking) has 
 
 **1.8.2** (/reload): Myles: "you've missed the alignment". In game, reverse fill drains from the right place but maps the texture from its left, so the left half's drawing slid toward the middle (its tapered end showed at the cut, the bubbles floated off it). Now the StatusBars draw nothing (WHITE8X8 at alpha 0) and only measure: a frame pinned to the fill texture clips (`SetClipsChildren`), and the drawing is a plain texture the size of the whole half inside it, so it is trimmed, never moved. The edge mask is stretched over that clip frame.
 
-Myles then found the arcs obtrusive and is mocking up health/mana orbs; wait for his mockup.
+Myles then found the arcs obtrusive and drew a globe instead: see 1.9.0.
 
 **1.8.3** (/reload): Myles: after targeting someone "the buff icon flashes on and off for ages like its trying to find them" (same complaint as 1.0.1; cause still not proven in game). Every way the target offer could drop for one check and return is closed in Buffs.lua: `M.offer` is held up to 5 s (`M.HOLD`) when auras or the GUID go secret; mana has 5% slack once offered; a buff seen on the target is remembered (`M.has`, until it runs low or the target changes) so an empty read does not bring it back; a cast that lands counts as having it for 5 minutes; a buff whose time is hidden counts as there. The target is offered at once (no 2 s wait); losing range still takes 3 s. `/rozza buffcheck` ends with the icon's last 12 comings and goings and why: ask for that if it still flashes.
+
+**1.9.0** (local, FULL RESTART: new textures): health and mana globes replace the arcs (Myles: "small on either side of the top rozza bar", mockup approved with "Build the globes"; canvas boards Orbs / OrbStates / Orb).
+- `dev/art/source/globe.png` (Myles's drawing) -> `dev/art/make_globes.py <root> [preview.png]` -> `Media/Vitals/` (128px on purpose: no mipmaps, about 56px on screen). Arc textures and `make_vitals.py` removed (in git before this).
+- `Modules/Procs/Vitals.lua` rewritten: globes pinned to `R.Strip.frame` (health left, mana right), same UI scale, re-placed when the strip gets built. One invisible vertical StatusBar per globe measures; a clip frame pinned to its fill trims the fixed drawing (slowly rotated with `SetRotation`), bubbles inside; a tiling wave texture (`SetTexCoord` scroll, "REPEAT") is pinned to the top of the fill and masked to the ball; glass and rim on top. Always shown while on (no fade out of combat). Warnings as before (low health, Life Tap), as a pulsing halo.
+- Settings: on/off per character, low health %, Life Tap, Size (`vitalsSize`, 36-120), Test. Old `vitalsWidth` / `vitalsPos` unused.
+- Unverified in game: the wave (tiling + mask) and the turning swirl.
 
 Still open, check in game:
 11. **Buffs mouse wheel**: confirmed working 2026-12-12.

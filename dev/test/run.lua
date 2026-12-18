@@ -713,7 +713,7 @@ do
   CB.db.swdMode = "kill"; HP = 5000; CB.swd.testing = false; CB:UpdateDeath()
   PCLASS = "MAGE"
 end
-print("---- PROCS: warlock health and mana arcs ----")
+print("---- PROCS: warlock health and mana globes ----")
 do
   PCLASS = "WARLOCK"
   local oUH, oUHM, oUP, oUPM = UnitHealth, UnitHealthMax, UnitPower, UnitPowerMax
@@ -721,32 +721,32 @@ do
   UnitHealth = function() return H end; UnitHealthMax = function() return HM end
   UnitPower = function() return P end; UnitPowerMax = function() return PM end
   SPELLS["Life Tap"] = { 1454, 136126 }; KNOWN[1454] = true
-  step("the middle line of the drawing", function()
-    local mid, flip = CB.VitalsSpine(0.5), CB.VitalsSpine(0.5, true)
-    print(("  spine: middle %.3f, ends %.3f / %.3f, flipped middle %.3f"):format(mid, CB.VitalsSpine(0.05), CB.VitalsSpine(0.95), flip))
-    assert(math.abs(mid - 0.744) < 0.01 and math.abs(flip - 0.256) < 0.01 and CB.VitalsSpine(0.05) < 0.35)
-  end)
-  step("built for a warlock, on by default", function()
+  step("built for a warlock, on by default, either side of the strip", function()
     CB:Off().vitals = nil; CB.vit = nil
     CB:EnableVitals()
     local v = CB.vit
-    assert(v and v.hp and v.mp and #v.hp.bubbles == 14 and #v.hp.sheens == 4, "arcs built")
-    assert(v.hp:GetWidth() == 640 and v.hp:GetHeight() == 160, "640 wide, a quarter as tall")
+    assert(v and v.hp and v.mp and #v.hp.bubbles == 8 and v.hp.level, "globes built")
+    assert(v.hp:GetWidth() == 56 and v.hp:GetHeight() == 56)
+    local tick = v:GetScript("OnUpdate"); tick(v, 0.02); assert(v:GetScript("OnUpdate") == tick, "animates without an error")
   end)
-  step("low health pulses the health arc; values go to the game's bars", function()
+  step("waits for the strip, follows its scale", function()
+    local v, f, s = CB.vit, R.Strip.frame, R.db.ui.scale
+    R.Strip.frame = nil; CB:UpdateVitals(); assert(v.strip == nil, "no strip yet")
+    R.Strip.frame = f or CreateFrame("Frame"); CB:UpdateVitals(); assert(v.strip == R.Strip.frame, "pinned once it exists")
+    R.db.ui.scale = 1.25; CB:UpdateVitals(); assert(v.scale == 1.25)
+    R.db.ui.scale = s; R.Strip.frame = f; CB:UpdateVitals()
+  end)
+  step("low health pulses the health globe; values go to the game's bars", function()
     local v = CB.vit
     local got = {}
     for _, a in ipairs({ v.hp, v.mp }) do
-      for _, b in ipairs(a.bars) do b.SetValue = function(_, x) got[#got + 1] = a.key .. b.side .. "=" .. tostring(x) end end
+      a.bar.SetValue = function(_, x) got[#got + 1] = a.key .. "=" .. tostring(x) end
     end
     CB:UpdateVitals()
     local s = table.concat(got, " ")
-    print("  bar values:", s, "health warn", v.hp.warn:IsShown(), v.hp.warn:GetAlpha(), "want", v.want)
-    assert(#v.hp.bars == 6, "glow, art and warning, two halves each")
-    assert(s:find("hpl=25", 1, true) and s:find("hpr=25", 1, true) and s:find("mpl=80", 1, true) and s:find("mpr=80", 1, true), "both halves of both arcs")
-    assert(v.hp.half.l.edge and v.hp.half.r.edge, "soft liquid ends")
+    print("  bar values:", s, "health warn", v.hp.warn:IsShown(), v.hp.warn:GetAlpha())
+    assert(s == "hp=25 mp=80")
     assert(v.hp.warn:IsShown() and v.hp.warn:GetAlpha() == 1, "under 30%: pulsing")
-    assert(v.want == 1, "in a fight: full strength")
     H = 60; CB:UpdateVitals(); assert(v.hp.warn:GetAlpha() == 0, "over 30%: no pulse")
   end)
   step("Life Tap: mana low and health high", function()
@@ -767,34 +767,26 @@ do
     UnitHealthPercent = function() return CreateColor(1, 1, 1, 1) end
     UnitPowerPercent = function() return CreateColor(1, 1, 1, 0) end
     CB:UpdateVitals()
-    print("  hidden: health warn", v.hp.warn:IsShown(), v.hp.warn:GetAlpha(), "mana warn", v.mp.warn:GetAlpha(), "sparks", v.hp.sparkF:IsShown())
+    print("  hidden: health warn", v.hp.warn:IsShown(), v.hp.warn:GetAlpha(), "mana warn", v.mp.warn:GetAlpha())
     assert(v.hp.warn:IsShown() and v.hp.warn:GetAlpha() == 1 and v.mp.warn:GetAlpha() == 0)
-    assert(v.hp.sparkF:IsShown(), "can't tell: sparks stay")
     C_CurveUtil = nil; UnitHealthPercent = nil; UnitPowerPercent = nil
     CB:UpdateVitals(); assert(not v.hp.warn:IsShown(), "no curve: no warning, no error")
     issecretvalue = nil; H, P = 100, 100
   end)
-  step("out of a fight with both full: fades away; off: hidden", function()
-    local v = CB.vit
-    local uac = UnitAffectingCombat; UnitAffectingCombat = function() return false end
-    CB:UpdateVitals(); assert(v.want == 0, "both full")
-    P = 70; CB:UpdateVitals(); assert(v.want == 0.8, "mana down: back")
-    UnitAffectingCombat = uac
+  step("dead: no warnings; off: hidden", function()
+    local v, dead = CB.vit, UnitIsDeadOrGhost
+    H = 0; UnitIsDeadOrGhost = function() return true end
+    CB:UpdateVitals(); assert(v:IsShown() and not v.hp.warn:IsShown())
+    UnitIsDeadOrGhost = dead; H = 100
     CB.SetVitalsOn(false); assert(not v:IsShown() and CB:Off().vitals == true)
     CB.SetVitalsOn(true); assert(v:IsShown())
   end)
   step("settings and test", function()
     R.Hub.pages.procs = nil; R.Hub:Open("procs")
-    CB.db.vitalsWidth = 800; CB:PlaceVitals(); assert(CB.vit.hp:GetHeight() == 200)
-    CB.db.vitalsWidth = 640; CB:PlaceVitals()
-    local p = CB.vit.mp.at
-    print("  mana arc at:", p[1], p[2], p[3], p[4])
-    assert(p[1] == "BOTTOM" and p[4] == 300, "mana above the action bars")
-    CB.db.vitalsPos = { mp = { "CENTER", "CENTER", 10, 20 } }; CB:PlaceVitals()
-    p = CB.vit.mp.at; assert(p[1] == "CENTER" and p[4] == 20, "dragged spot kept")
-    CB:ResetVitals(); p = CB.vit.mp.at; assert(p[1] == "BOTTOM", "reset")
-    CB:TestVitals(); assert(CB.vit.testing and CB.vit.mp.label:GetText() == "Life Tap" and CB.vit.hp.grip:IsShown())
-    CB.vit.testing = false
+    CB.db.vitalsSize = 80; CB:PlaceVitals(); assert(CB.vit.hp:GetHeight() == 80)
+    CB.db.vitalsSize = 56; CB:PlaceVitals()
+    CB:TestVitals(); assert(CB.vit.testing and CB.vit.mp.label:GetText() == "Life Tap" and CB.vit.hp.warn:IsShown())
+    CB.vit.testing = nil
   end)
   CB.vit:Hide(); CB.vit = nil
   UnitHealth, UnitHealthMax, UnitPower, UnitPowerMax = oUH, oUHM, oUP, oUPM
