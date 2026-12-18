@@ -123,8 +123,10 @@ local function AuraLeft(names, unit)
   local best
   for _, n in ipairs(names) do
     local ok, a = pcall(C_UnitAuras.GetAuraDataBySpellName, unit or "player", n, "HELPFUL")
-    if ok and a and not IsSecret(a.expirationTime) then
-      local left = (a.expirationTime and a.expirationTime > 0) and (a.expirationTime - GetTime()) or math.huge
+    if ok and a then
+      -- there, but its time is hidden: they have it
+      local exp = a.expirationTime
+      local left = (not IsSecret(exp) and exp and exp > 0) and (exp - GetTime()) or math.huge
       if not best or left > best then best = left end
     end
   end
@@ -219,10 +221,12 @@ end
 -- before they're offered, and out of range a moment before they're dropped.
 M.STEADY_IN, M.STEADY_OUT = 2, 3
 M.seen = {}
-local function Steady(guid, ok)
+-- quick: your target, the first time: no wait, you picked them.
+local function Steady(guid, ok, quick)
   if not guid or IsSecret(guid) then return ok end
   local now = GetTime()
   local s = M.seen[guid] or {}
+  if quick and ok and not s.offered then s.offered = true; s.inSince = now - M.STEADY_IN end
   M.seen[guid] = s
   if ok then s.outSince = nil; s.inSince = s.inSince or now
   else s.inSince = nil; s.outSince = s.outSince or now end
@@ -381,14 +385,51 @@ local function Nearby(why)
   return out
 end
 
+-- Your target's icon must not blink. M.offer: what was last offered for this
+-- target. If the game briefly won't answer, that offer is kept for a moment.
+-- M.has[guid][buff]: they were seen with it (until it runs low; forgotten when
+-- you change target), or you just cast it on them (5 minutes), so one later
+-- look that comes back empty doesn't offer it again.
+M.HOLD = 5
+M.has = {}
+local function Held()
+  local o = M.offer
+  if not o or not M.db.nearby or GetTime() - o.at > M.HOLD or not UnitExists("target") then return nil end
+  local guid = UnitGUID("target")
+  if not IsSecret(guid) and guid ~= o.guid then return nil end
+  return o
+end
+local function Has(guid, key)
+  local h = M.has[guid] and M.has[guid][key]
+  return h and GetTime() < h.untl
+end
+local function Remember(guid, key, untl, cast)
+  if not guid or IsSecret(guid) then return end
+  M.has[guid] = M.has[guid] or {}
+  M.has[guid][key] = { untl = untl, cast = cast }
+end
+function M:NewTarget()
+  self.offer = nil
+  for guid, list in pairs(self.has) do
+    for key, h in pairs(list) do if not h.cast or GetTime() >= h.untl then list[key] = nil end end
+    if not next(list) then self.has[guid] = nil end
+  end
+  local guid = UnitExists("target") and UnitGUID("target")
+  if guid and not IsSecret(guid) then self.seen[guid] = nil end
+end
+
 function M:NextNearby(refresh)
   if not self.db.nearby then return nil end
-  if not ManaOK() then M.why = "mana below the line"; return nil end
+  local enough, pct = ManaOK()
+  -- once offered, mana has to fall a little further before it goes
+  if not enough and not (M.offer and pct and pct >= (self.db.nearbyMana or 50) - 5) then
+    M.offer = nil; M.why = "mana below the line"; return nil
+  end
   local units = Nearby()
   if #units == 0 then return nil end
   for _, u in ipairs(units) do
     local guid = UnitGUID(u)
-    if IsSecret(guid) then M.why = "can't identify your target"
+    if IsSecret(guid) then M.why = "can't identify your target"; return Held()
     elseif Skipped(guid) then M.why = "target skipped (didn't take it)"
     else
       -- the buffs they're missing, and whether any of them reaches: one range
@@ -398,6 +439,8 @@ function M:NextNearby(refresh)
         local spell = def.others and On(def) and self:SpellFor(def)
         if spell then
           local yes, left = Needs(def, u, refresh)
+          if left and not yes then Remember(guid, def.key, GetTime() + left - refresh) end
+          if yes and not left and Has(guid, def.key) then yes = false end
           if yes then
             due[#due + 1] = { def = def, spell = spell, left = left }
             local ok, r = Reachable(u, spell, true)
@@ -405,12 +448,14 @@ function M:NextNearby(refresh)
           end
         end
       end
-      if #due == 0 then M.why = "target has every buff"
-      elseif not Steady(guid, reach) then M.why = "target " .. (reach and "just came in range" or (why or "out of range"))
+      if #due == 0 then M.offer = nil; M.why = "target has every buff"
+      elseif not Steady(guid, reach, true) then
+        M.offer = nil; M.why = "target " .. (reach and "just came in range" or (why or "out of range"))
       else
         local d = due[1]
         local _, icon = M.Known(d.spell)
-        return { def = d.def, spell = d.spell, icon = icon, unit = u, guid = guid, who = UnitLabel(u), left = d.left, nearby = true }
+        M.offer = { def = d.def, spell = d.spell, icon = icon, unit = u, guid = guid, who = UnitLabel(u), left = d.left, nearby = true, at = GetTime() }
+        return M.offer
       end
     end
   end
@@ -454,15 +499,22 @@ function M:Why()
     end
   end
   if #units == 0 and #why == 0 then say("  no one targeted") end
+  if #M.log > 0 then
+    say("the icon lately (seconds ago):")
+    for i = math.max(1, #M.log - 11), #M.log do say(("  %.0f: %s"):format(GetTime() - M.log[i][1], M.log[i][2])) end
+  end
   for _, s in ipairs(out) do R:Print(s) end
   return out
 end
+
+-- the last times the button came or went, for buffcheck
+M.log = {}
 
 -- The next buff to cast, or nil: { def, spell, icon, left, unit, who, nearby }
 function M:Next()
   M.why = nil
   if InCombatLockdown() or UnitIsDeadOrGhost("player") then M.why = "combat or dead"; return nil end
-  if C_Secrets and C_Secrets.ShouldAurasBeSecret and C_Secrets.ShouldAurasBeSecret() then M.why = "auras hidden by the game"; return nil end
+  if C_Secrets and C_Secrets.ShouldAurasBeSecret and C_Secrets.ShouldAurasBeSecret() then M.why = "auras hidden by the game"; return Held() end
   if self.db.pauseMounted and (IsMounted() or UnitOnTaxi("player")) then M.why = "mounted"; return nil end
   if self.db.pauseResting and IsResting() then M.why = "resting"; return nil end
   local refresh = (self.db.refreshMin or 3) * 60
@@ -496,7 +548,7 @@ local function Text(v)
   return ok and s or nil
 end
 function M:WatchCast(cur)
-  local w = { spell = cur.spell, who = cur.who or "them", unit = cur.unit }
+  local w = { spell = cur.spell, who = cur.who or "them", unit = cur.unit, cur = cur }
   self.watch = w
   C_Timer.After(1.5, function()
     if self.watch ~= w then return end
@@ -506,6 +558,16 @@ function M:WatchCast(cur)
         .. T.Hex("muted", " (unit " .. w.unit .. ")"))
     end
   end)
+end
+-- It went off: they have it now, whatever the next look says
+function M:CastLanded(id)
+  local cur = self.watch and self.watch.cur
+  if not (cur and cur.nearby and cur.def) then return end
+  if id and not IsSecret(id) then
+    local name = GetSpellInfo(id)
+    if name and not IsSecret(name) and name ~= cur.spell then return end
+  end
+  Remember(cur.guid, cur.def.key, GetTime() + 300, true)
 end
 function M:CastNews(kind, msg)
   local w = self.watch
@@ -560,6 +622,7 @@ function M:BuildButton()
     if M.WatchUse then M:WatchUse(cur) end
     if cur and cur.unit and cur.unit ~= "player" then M:WatchCast(cur) end
     if cur and cur.guid then
+      M.offer = nil
       local t = M.tried[cur.guid] or { n = 0 }
       t.n, t.at = t.n + 1, GetTime()
       M.tried[cur.guid] = t
@@ -612,6 +675,8 @@ function M:Update()
   if said ~= self.lastSaid then
     R:Debug("buff button: " .. (said and ("shows " .. said) or ("hides (" .. (M.why or "nothing due") .. ")")))
     self.lastSaid = said
+    M.log[#M.log + 1] = { GetTime(), said and ("shows " .. said) or ("hides (" .. (M.why or "nothing due") .. ")") }
+    if #M.log > 40 then table.remove(M.log, 1) end
   end
   b.cur = cur
   ClearOverrideBindings(self.wheelOwner)
@@ -771,7 +836,7 @@ function M:OnEnable()
     end
   end)
   R:On("GROUP_ROSTER_UPDATE", soon)
-  R:On("PLAYER_TARGET_CHANGED", function() if M.db.nearby then soon() end end)
+  R:On("PLAYER_TARGET_CHANGED", function() M:NewTarget(); if M.db.nearby then soon() end end)
   -- mana crossing the line for nearby buffing
   R:On("UNIT_POWER_UPDATE", function(unit)
     if unit ~= "player" or not M.db.nearby then return end
@@ -788,7 +853,7 @@ function M:OnEnable()
   R:On("UI_ERROR_MESSAGE", function(_, msg) if M.watch then M:CastNews("error", msg) end end)
   R:On("UNIT_SPELLCAST_SENT", function(unit) if unit == "player" and M.watch then M:CastNews("sent") end end)
   R:On("UNIT_SPELLCAST_START", function(unit) if unit == "player" and M.watch then M:CastNews("sent") end end)
-  R:On("UNIT_SPELLCAST_SUCCEEDED", function(unit) if unit == "player" and M.watch then M:CastNews("sent") end end)
+  R:On("UNIT_SPELLCAST_SUCCEEDED", function(unit, _, id) if unit == "player" and M.watch then M:CastLanded(id); M:CastNews("sent") end end)
   R:On("UNIT_SPELLCAST_FAILED", function(unit) if unit == "player" and M.watch then M:CastNews("error", "it failed") end end)
   R:On("BAG_UPDATE_DELAYED", soon)
   R:On("ZONE_CHANGED_NEW_AREA", soon)

@@ -576,7 +576,7 @@ do
     first = type(first) == "table" and first or nil
     later = type(later) == "table" and later or nil
     print("  at once:", first and first.who, "after 2.5s:", later and later.who)
-    assert(not (first and first.nearby) and later and later.nearby)
+    assert(first and first.nearby and later and later.nearby, "your target: offered at once")
     local r = C_Spell.IsSpellInRange; C_Spell.IsSpellInRange = function() return false end
     clk = clk + 1; BU:Update(); local brief = type(BU.btn.cur) == "table" and BU.btn.cur or nil
     clk = clk + 3; BU:Update(); local gone = type(BU.btn.cur) == "table" and BU.btn.cur or nil
@@ -601,8 +601,39 @@ do
   step("buffed target drops off; a new target is offered", function()
     UAURAS.target["Arcane Intellect"] = GetTime() + 1700
     assert(BU:Next() == nil)
-    NAMES.target = "Other Stranger"; UAURAS.target = {}; BU.seen = {}
+    NAMES.target = "Other Stranger"; UAURAS.target = {}; BU:NewTarget()
     local n = BU:Next(); assert(n and n.who and n.nearby, "new target")
+  end)
+  step("target icon does not blink", function()
+    local gt, clk = GetTime, GetTime()
+    GetTime = function() return clk end
+    BU.seen, BU.has, BU.tried = {}, {}, {}; BU.btn.cur = nil; BU:NewTarget()
+    UAURAS.target = {}
+    local function up() BU:Update(); local c = BU.btn.cur; return type(c) == "table" and c.nearby or false end
+    assert(up(), "offered")
+    -- the game stops answering for a moment
+    local oSec = C_Secrets
+    C_Secrets = { ShouldAurasBeSecret = function() return true end }
+    clk = clk + 1; assert(up(), "held through a blackout")
+    clk = clk + 9; assert(not up(), "not held for ever")
+    C_Secrets = oSec; assert(up(), "back")
+    -- mana wobbling on the line
+    MANA = 47; assert(up(), "47%: stays"); MANA = 40; assert(not up()); MANA = 47; assert(not up(), "47%: not offered afresh"); MANA = 80
+    -- their buff is seen, then a look comes back empty
+    UAURAS.target["Arcane Intellect"] = clk + 1700; assert(not up(), "has it")
+    UAURAS.target = {}
+    for _ = 1, 10 do clk = clk + 1; assert(not up(), "an empty look does not bring it back") end
+    BU:NewTarget(); assert(up(), "target again: a fresh look")
+    -- cast on them, and the buff never reads
+    BU:WatchCast(BU.btn.cur); FIRE("UNIT_SPELLCAST_SUCCEEDED", "player", "g", nil)
+    clk = clk + 8; assert(not up(), "just cast it"); BU:NewTarget(); assert(not up(), "still, after retargeting")
+    clk = clk + 301; assert(up(), "offered again later")
+    -- buff there but its time is hidden
+    issecretvalue = function(v) return v == "SECRET" end
+    UAURAS.target["Arcane Intellect"] = "SECRET"; assert(not up(), "hidden time still counts as having it")
+    issecretvalue = nil; UAURAS.target = {}
+    local o = table.concat(BU:Why(), "\n"); assert(o:find("the icon lately"), "buffcheck lists comings and goings")
+    GetTime = gt; BU.seen, BU.has, BU.tried = {}, {}, {}; BU.offer = nil; BU.watch = nil; BU:Update()
   end)
   step("group page", function() R.Hub.pages.buffs = nil; R.Hub:Open("buffs") end)
   BU.db.nearby = false; BU.tried = {}
