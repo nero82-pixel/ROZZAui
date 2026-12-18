@@ -2,7 +2,7 @@
 
 ROZZAui is Myles's all-in-one, modular addon for **World of Warcraft: Forever** (WoW's Forever realms, run on the modern "Mainline" client: interface 16001/16000). It replaces most of his other addons with one simple, good-looking, non-intrusive UI that grows a module at a time. This file is everything a new session needs to carry on.
 
-Version at handoff: **1.6.1** (1.5.0 pushed to GitHub 2026-12-13 on Myles's say-so; 1.9.0 local only; 1.7.6 pushed) (`## Version:` in `ROZZAui.toc`).
+Version at handoff: **1.6.1** (1.5.0 pushed to GitHub 2026-12-13 on Myles's say-so; 1.9.1 local only; 1.7.6 pushed) (`## Version:` in `ROZZAui.toc`).
 
 ---
 
@@ -382,6 +382,8 @@ Myles then found the arcs obtrusive and drew a globe instead: see 1.9.0.
 - `Modules/Procs/Vitals.lua` rewritten: globes pinned to `R.Strip.frame` (health left, mana right), same UI scale, re-placed when the strip gets built. One invisible vertical StatusBar per globe measures; a clip frame pinned to its fill trims the fixed drawing (slowly rotated with `SetRotation`), bubbles inside; a tiling wave texture (`SetTexCoord` scroll, "REPEAT") is pinned to the top of the fill and masked to the ball; glass and rim on top. Always shown while on (no fade out of combat). Warnings as before (low health, Life Tap), as a pulsing halo.
 - Settings: on/off per character, low health %, Life Tap, Size (`vitalsSize`, 36-120), Test. Old `vitalsWidth` / `vitalsPos` unused.
 - Unverified in game: the wave (tiling + mask) and the turning swirl.
+
+**1.9.1** (/reload): Myles got the game's "large number of errors" popup. `Logs/General.log` in the _forever_ folder records every Lua error (`[E][Lua] Lua Error:`): look there first. Cause: Death.lua's OnUpdate compared `eyes:GetAlpha()`; after `SetAlpha(secret)` on the skull, GetAlpha on its children is secret too. Now a plain `lit` flag. Rule: never read alpha/size back from a frame (or its children) that was given a hidden value.
 
 Still open, check in game:
 11. **Buffs mouse wheel**: confirmed working 2026-12-12.

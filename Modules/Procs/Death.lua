@@ -105,7 +105,12 @@ function M:BuildDeath()
     if s.ready then
       local t = GetTime()
       s.eyes:SetAlpha(0.25 + 0.55 * (0.5 + 0.5 * math.sin(t * 4.2)))
-    elseif s.eyes:GetAlpha() > 0 then s.eyes:SetAlpha(0) end
+      s.lit = true
+    elseif s.lit then
+      -- never ask the eyes for their alpha: once the skull has taken a hidden
+      -- one from the health curve, theirs reads back hidden as well
+      s.lit = false; s.eyes:SetAlpha(0)
+    end
   end)
   f:RegisterForDrag("LeftButton")
   f:SetScript("OnDragStart", function(s) s:StartMoving() end)

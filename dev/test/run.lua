@@ -699,6 +699,14 @@ do
     assert(CB.swd:IsShown() and CB.swd:GetAlpha() == 1)
     issecretvalue = nil; C_CurveUtil = nil; UnitHealthPercent = nil
   end)
+  step("hidden health: the eyes never read their opacity back (it is hidden too)", function()
+    local s, ga = CB.swd, CB.swd.eyes.GetAlpha
+    s.eyes.GetAlpha = function() error("attempt to compare a secret number value") end
+    local tick = s:GetScript("OnUpdate")
+    s.ready = true; tick(s); s.ready = false; tick(s); tick(s)
+    s.eyes.GetAlpha = ga
+    assert(s.eyes:GetAlpha() == 0, "eyes out once the kill is off")
+  end)
   step("procs page shows SW:D options for priests", function() R.Hub.pages.procs = nil; R.Hub:Open("procs") end)
   step("SW:D greys while on its cooldown (isActive), not for the global cooldown", function()
     HP = 780; CB.swd.testing = false
