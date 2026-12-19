@@ -56,6 +56,26 @@ step("craft panel: skill-up numbers", function()
   assert(cp.ups:IsShown() and cp.ups.cells[3]:GetText() == "190" and cp.frame:GetHeight() == h + 40, "the row makes room for itself")
   R.SkillUps[1] = nil; cp:Show(SELECTED or 1, ProfessionsFrame)
 end)
+step("craft panel without an AH addon: just the skill-up numbers", function()
+  local cp, auc, gw = R.CraftPanel, AucAdvanced, Goldwright
+  R.SkillUps[1] = 170210; cp:Show(1, ProfessionsFrame); local full = cp.frame:GetHeight()
+  AucAdvanced, Goldwright = nil, nil
+  local ok, err = pcall(function()
+    cp:Refresh()
+    assert(cp.frame:IsShown() and cp.ups:IsShown() and cp.ups.cells[2]:GetText() == "170", "box with the levels")
+    assert(cp.name:GetText() == RECIPES[1].name and cp.frame:GetHeight() < full, "named, and small")
+    for _, k in ipairs({ "vCard", "aCard", "dCard", "buyHead", "own" }) do assert(not cp[k]:IsShown(), k .. " hidden") end
+    for _, x in ipairs(cp.rows) do assert(not x:IsShown(), "mats hidden") end
+    for _, x in ipairs(cp.lines) do assert(not x:IsShown(), "costs hidden") end
+    R.SkillUps[1] = nil; cp:Refresh(); assert(not cp.frame:IsShown(), "no numbers: no box")
+    R.SkillUps[1] = 170210
+  end)
+  AucAdvanced, Goldwright = auc, gw
+  cp:Refresh()
+  assert(ok, err)
+  assert(cp.vCard:IsShown() and cp.own:IsShown() and cp.rows[1]:IsShown() and cp.frame:GetHeight() == full, "full box back with the addon")
+  R.SkillUps[1] = nil; cp:Show(SELECTED or 1, ProfessionsFrame)
+end)
 step("toggle own", function() R.CraftPanel.own.__scripts.OnClick(); end)
 
 LOG = {}

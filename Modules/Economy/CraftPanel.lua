@@ -214,6 +214,22 @@ function CP:Hide()
   if self.frame then self.frame:Hide() end
 end
 
+-- No auction addon (so no real profit to work out): just the recipe's name and
+-- its skill-up numbers. Nothing to say at all: no box.
+function CP:LevelsOnly(ups, name)
+  local f = self.frame
+  if not ups then f:Hide(); return end
+  self.name:SetText(name); self.scan:SetText("")
+  for i, cell in ipairs(self.ups.cells) do cell:SetText(ups[i]) end
+  self.ups:Show()
+  for _, x in ipairs({ self.vCard, self.aCard, self.dCard, self.buyHead, self.own, self.own.detail }) do x:Hide() end
+  for _, x in ipairs(self.rows) do x:Hide() end
+  for _, x in ipairs(self.lines) do x:Hide() end
+  f:SetHeight(46 + UPS_H - 4 + PAD)
+  f:SetBackdropColor(T.c.bg[1], T.c.bg[2], T.c.bg[3], R.db.ui.alpha)
+  f:Show()
+end
+
 function CP:Refresh()
   local f = self.frame
   if not f then return end
@@ -221,8 +237,13 @@ function CP:Refresh()
   if not db.craftPanel or not self.recipeID then f:Hide(); return end
 
   local rec = Rec.FromSchematic(self.recipeID)
-  if not rec then f:Hide(); return end
   local info = C_TradeSkillUI.GetRecipeInfo(self.recipeID)
+  local ups = CP.SkillUps(self.recipeID)
+  if not rec or not P.HasAH() then
+    self:LevelsOnly(ups, info and info.name or (rec and rec.o and P.Name(rec.o)) or "")
+    return
+  end
+  self.vCard:Show(); self.aCard:Show(); self.buyHead:Show(); self.own:Show()
   local e = Rec.Evaluate(rec)
 
   self.name:SetText(info and info.name or (rec.o and P.Name(rec.o)) or "")
@@ -238,7 +259,6 @@ function CP:Refresh()
       "after " .. math.floor(P.Cut() * 100) .. "% cut", P.HasAuc() and "No AH data" or "No AH addon")
   end
   -- skill-ups sit above the cards and push everything down; no numbers, no gap
-  local ups = CP.SkillUps(self.recipeID)
   local shift = ups and UPS_H or 0
   self.ups:SetShown(ups ~= nil)
   for i, cell in ipairs(self.ups.cells) do cell:SetText(ups and ups[i] or "") end
