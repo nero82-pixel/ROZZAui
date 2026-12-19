@@ -581,6 +581,30 @@ do
     BU.db.wheel = false; C_CurveUtil = nil; UnitPowerPercent = nil
     MANA = 80; issecretvalue = nil; BU:Update()
   end)
+  step("mana hidden: one look per target, so the fade can't blink", function()
+    issecretvalue = function(v) return v == "SECRET" end
+    MANA = "SECRET"
+    local line = 1
+    C_CurveUtil = { CreateColorCurve = function() return { AddPoint = function() end } end }
+    UnitPowerPercent = function(_, _, _, curve)
+      if curve then return { GetRGBA = function() return 1, 1, 1, line end } end
+      return "SECRET"
+    end
+    BU:NewTarget(); BU:Update(); local a = BU.btn:GetAlpha()
+    line = 0; BU:Update(); FIRE("UNIT_POWER_UPDATE", "player"); local still = BU.btn:GetAlpha()
+    MANA = 80; UnitPowerPercent = nil; BU:Update(); local read = BU.btn:GetAlpha()
+    MANA = "SECRET"; UnitPowerPercent = function(_, _, _, curve)
+      if curve then return { GetRGBA = function() return 1, 1, 1, line end } end
+      return "SECRET"
+    end
+    BU:Update(); local again = BU.btn:GetAlpha()
+    BU:NewTarget(); BU:Update(); local fresh = BU.btn:GetAlpha()
+    C_CurveUtil = nil; UnitPowerPercent = nil; MANA = 80; issecretvalue = nil; BU:NewTarget(); BU:Update()
+    assert(a == 1 and still == 1, "mana crossing the line leaves it alone")
+    assert(read == 1 and again == 1, "mana readable for a moment: still no blink")
+    assert(fresh == 0, "a new target gets a new look")
+    assert(BU.btn:GetAlpha() == 1, "readable again: solid")
+  end)
   step("your target: cast straight on them", function()
     BU.btn.cur = nil
     local n = BU:Next(); BU:Update()

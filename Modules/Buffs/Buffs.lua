@@ -429,6 +429,7 @@ local function Remember(guid, key, untl, cast)
 end
 function M:NewTarget()
   self.offer = nil
+  if self.btn then self.btn.fadeFor = nil end
   for guid, list in pairs(self.has) do
     for key, h in pairs(list) do if not h.cast or GetTime() >= h.untl then list[key] = nil end end
     if not next(list) then self.has[guid] = nil end
@@ -488,7 +489,7 @@ function M:Why()
   local mana, how = ManaPct()
   local function kind(v) return IsSecret(v) and "secret" or type(v) end
   say("mana: " .. (mana and (math.floor(mana) .. "% (needs " .. (self.db.nearbyMana or 50) .. "%, read by " .. how .. ")")
-    or ("hidden, so the nearby button fades out below " .. (self.db.nearbyMana or 50) .. "% instead (UnitPower" .. kind(UnitPower("player", 0)) .. ", max " .. kind(UnitPowerMax("player", 0))
+    or ("hidden, so the game fades the nearby button below " .. (self.db.nearbyMana or 50) .. "%, checked once per target (UnitPower" .. kind(UnitPower("player", 0)) .. ", max " .. kind(UnitPowerMax("player", 0))
       .. ", percent " .. (UnitPowerPercent and kind((select(2, pcall(UnitPowerPercent, "player", 0)))) or "none") .. ")")))
   if InCombatLockdown() then say("in combat: nothing until it ends") end
   if self.db.pauseMounted and (IsMounted() or UnitOnTaxi("player")) then say("mounted: paused (Buffs page > Pause while mounted)") end
@@ -520,7 +521,7 @@ function M:Why()
   if #units == 0 and #why == 0 then say("  no one targeted") end
   if #M.log > 0 then
     say("the icon lately (seconds ago):")
-    for i = math.max(1, #M.log - 11), #M.log do say(("  %.0f: %s"):format(GetTime() - M.log[i][1], M.log[i][2])) end
+    for i = math.max(1, #M.log - 19), #M.log do say(("  %.0f: %s"):format(GetTime() - M.log[i][1], M.log[i][2])) end
   end
   for _, s in ipairs(out) do R:Print(s) end
   return out
@@ -528,6 +529,10 @@ end
 
 -- the last times the button came or went, for buffcheck
 M.log = {}
+function M:Note(s)
+  self.log[#self.log + 1] = { GetTime(), s }
+  if #self.log > 40 then table.remove(self.log, 1) end
+end
 
 -- The next buff to cast, or nil: { def, spell, icon, left, unit, who, nearby }
 function M:Next()
@@ -651,6 +656,8 @@ function M:BuildButton()
   end
   b:HookScript("PostClick", after)
   -- hidden in combat by the game itself (secure), shown again after
+  b:HookScript("OnHide", function(s) if s.cur then M:Note("out of sight (combat started, or the UI was hidden)") end end)
+  b:HookScript("OnShow", function(s) if s.cur then M:Note("back in sight") end end)
   RegisterStateDriver(b, "visibility", "[combat] hide; show")
   self.btn = b
   self:PlaceButton()
@@ -694,8 +701,7 @@ function M:Update()
   if said ~= self.lastSaid then
     R:Debug("buff button: " .. (said and ("shows " .. said) or ("hides (" .. (M.why or "nothing due") .. ")")))
     self.lastSaid = said
-    M.log[#M.log + 1] = { GetTime(), said and ("shows " .. said) or ("hides (" .. (M.why or "nothing due") .. ")") }
-    if #M.log > 40 then table.remove(M.log, 1) end
+    self:Note(said and ("shows " .. said) or ("hides (" .. (M.why or "nothing due") .. ")"))
   end
   b.cur = cur
   ClearOverrideBindings(self.wheelOwner)
@@ -736,17 +742,25 @@ function M:Update()
     -- yours and your group's: gold edge; someone nearby: plain edge
     local edge = cur.nearby and "line" or "gold"
     if b.edge ~= edge then W.Skin(b, "raised", edge); b.edge = edge end
-    b:SetAlpha(1); b:EnableMouse(true)
-    -- nearby with hidden mana: fade by the game's mana curve, and keep the
-    -- wheel off so you can't cast blind while it's faded
-    local blind = cur.nearby and not ManaPct()
-    b.fading = blind and ManaFade(b) or false
+    b:EnableMouse(true)
+    -- nearby with hidden mana: shown or faded by the game's mana curve, and
+    -- the wheel stays off so you can't cast blind while it's faded. One look
+    -- per target: looking again each second made it blink on the line.
+    local same = cur.nearby and b.fadeFor ~= nil and b.fadeFor == cur.guid
+    local blind = cur.nearby and (same or not ManaPct())
+    if not same then
+      b:SetAlpha(1)
+      b.fading = blind and ManaFade(b) or false
+      b.fadeFor = blind and cur.guid or nil
+      if blind then self:Note("mana hidden: the game shows or fades it by your mana line") end
+    end
     if self.db.wheel and not cur.item and not blind then -- consumables: click (or key) only, never the wheel
       SetOverrideBindingClick(self.wheelOwner, true, "MOUSEWHEELUP", "ROZZAuiBuffWheel", "LeftButton")
       SetOverrideBindingClick(self.wheelOwner, true, "MOUSEWHEELDOWN", "ROZZAuiBuffWheel", "LeftButton")
     end
   else
     set("type", nil)
+    b.fadeFor = nil
     b:SetAlpha(0); b:EnableMouse(false)
   end
 end
@@ -859,7 +873,6 @@ function M:OnEnable()
   -- mana crossing the line for nearby buffing
   R:On("UNIT_POWER_UPDATE", function(unit)
     if unit ~= "player" or not M.db.nearby then return end
-    if M.btn and M.btn.fading then ManaFade(M.btn) end
     local above = ManaOK()
     if above ~= M.wasAbove then M.wasAbove = above; soon() end
   end)
