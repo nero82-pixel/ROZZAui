@@ -24,6 +24,20 @@ local function VerdictCard(parent, title)
   return c
 end
 
+-- Skill-ups: the recipe's colour by your skill. Orange is everything below
+-- yellow; green starts halfway from yellow to grey (checked in game). Returns
+-- the four texts, or nil for a recipe we have no numbers for.
+local UPS = { { "Orange", "ff8040" }, { "Yellow", "ffff00" }, { "Green", "40bf40" }, { "Grey", "9d9d9d" } }
+local UPS_H = 40
+function CP.SkillUps(recipeID)
+  local v = R.SkillUps and R.SkillUps[recipeID]
+  if not v then return nil end
+  local yellow, grey = math.floor(v / 1000), v % 1000
+  local orange = yellow > 1 and ("under " .. yellow) or "-"
+  if yellow == grey then return { orange, "-", "-", tostring(grey) } end -- straight to grey (smelting)
+  return { orange, tostring(yellow), tostring(math.floor((yellow + grey) / 2)), tostring(grey) }
+end
+
 function CP:Build(anchor)
   local f = CreateFrame("Frame", "ROZZAuiCraftPanel", anchor, "BackdropTemplate")
   self.frame = f
@@ -46,6 +60,20 @@ function CP:Build(anchor)
   self.name:SetPoint("RIGHT", -70, 0)
   self.scan = W.Text(head, "", 10, "muted", "regular", "RIGHT")
   self.scan:SetPoint("RIGHT", -12, 0)
+
+  -- skill-up numbers
+  local ups = W.Frame(f, WIDTH - PAD * 2, UPS_H - 4, "field", "lineSoft")
+  ups:SetPoint("TOPLEFT", PAD, -46)
+  ups.cells = {}
+  for i, u in ipairs(UPS) do
+    local w = (WIDTH - PAD * 2) / 4
+    local name = W.Text(ups, "|cff" .. u[2] .. u[1] .. "|r", 10, "soft", "regular", "CENTER")
+    name:SetPoint("TOP", ups, "TOPLEFT", w * (i - 0.5), -5)
+    local num = W.Text(ups, "", 12, "text", "bold", "CENTER")
+    num:SetPoint("TOP", ups, "TOPLEFT", w * (i - 0.5), -18)
+    ups.cells[i] = num
+  end
+  self.ups = ups
 
   -- verdict cards
   local cw = math.floor((WIDTH - PAD * 2 - 8) / 2)
@@ -209,12 +237,21 @@ function CP:Refresh()
     SetCard(self.aCard, P.HasAuc() and e.ahGain or nil, e.approx,
       "after " .. math.floor(P.Cut() * 100) .. "% cut", P.HasAuc() and "No AH data" or "No AH addon")
   end
+  -- skill-ups sit above the cards and push everything down; no numbers, no gap
+  local ups = CP.SkillUps(self.recipeID)
+  local shift = ups and UPS_H or 0
+  self.ups:SetShown(ups ~= nil)
+  for i, cell in ipairs(self.ups.cells) do cell:SetText(ups and ups[i] or "") end
+  self.vCard:ClearAllPoints(); self.vCard:SetPoint("TOPLEFT", PAD, -48 - shift)
+  self.dCard:ClearAllPoints()
+  self.dCard:SetPoint("TOPLEFT", PAD, -118 - shift); self.dCard:SetPoint("TOPRIGHT", -PAD, -118 - shift)
+
   local routes = (e.vendorGain and 1 or 0) + (e.ahGain and 1 or 0) + (e.deGain and 1 or 0)
   local good = (e.bestGain or 0) > 0 and routes > 1
   self.vCard.best:SetShown(good and e.best == "vendor")
   self.aCard.best:SetShown(good and e.best == "ah")
 
-  local top = -122
+  local top = -122 - shift
   if rec.o and e.deEach then
     SetCard(self.dCard, e.deGain, true,
       (e.deUnverified and "unverified estimate" or "estimate") .. ", mats sold after " .. math.floor(P.Cut() * 100) .. "% cut", "")

@@ -41,6 +41,18 @@ print("  recipes cached:", R.char.recipes and R.char.recipes.Cooking and "yes" o
 
 LOG = {}
 step("select recipe 2", function() SELECTED = 2; form.Init(); FLUSH() end)
+step("craft panel: skill-up numbers", function()
+  local cp = R.CraftPanel
+  local function t(id) local u = cp.SkillUps(id); return u and table.concat(u, " ") end
+  assert(t(3961) == "under 170 170 190 210", "Gyrochronatom")
+  assert(t(3955) == "under 175 175 187 200", "halves round down")
+  assert(t(3569) == "under 165 - - 165", "smelting goes straight to grey")
+  assert(t(987654321) == nil)
+  cp:Show(1, ProfessionsFrame); local h = cp.frame:GetHeight(); assert(not cp.ups:IsShown(), "no numbers: no row")
+  R.SkillUps[1] = 170210; cp:Refresh()
+  assert(cp.ups:IsShown() and cp.ups.cells[3]:GetText() == "190" and cp.frame:GetHeight() == h + 40, "the row makes room for itself")
+  R.SkillUps[1] = nil; cp:Show(SELECTED or 1, ProfessionsFrame)
+end)
 step("toggle own", function() R.CraftPanel.own.__scripts.OnClick(); end)
 
 LOG = {}
