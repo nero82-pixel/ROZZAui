@@ -33,6 +33,8 @@ local M = R:NewModule("buffs", {
 -- weapon = true: a main-hand weapon imbue, checked with GetWeaponEnchantInfo.
 -- others = true: can go on other players (group and nearby buffing).
 -- group / reagents: the group version, and what it needs in your bags.
+-- refresh: seconds left that count as running out, for buffs shorter than the
+-- "Refresh when under" setting. needPower: only offered when you can pay for it.
 ---------------------------------------------------------------------------
 M.BUFFS = {
   MAGE = {
@@ -68,7 +70,8 @@ M.BUFFS = {
     { key = "rf", label = "Righteous Fury", spells = { "Righteous Fury" }, any = { "Righteous Fury" }, off = true },
   },
   WARRIOR = {
-    { key = "shout", label = "Battle Shout", spells = { "Battle Shout" }, any = { "Battle Shout" }, off = true },
+    { key = "shout", label = "Battle Shout", spells = { "Battle Shout" }, any = { "Battle Shout" }, off = true,
+      refresh = 20, needPower = true, note = "Shows with 20 seconds left, once you have the rage." },
   },
   WARLOCK = {
     { key = "armor", label = "Armor", spells = { "Fel Armor", "Demon Armor", "Demon Skin" }, any = { "Fel Armor", "Demon Armor", "Demon Skin" } },
@@ -173,6 +176,22 @@ local function On(def)
 end
 
 local function Bool(v) if IsSecret(v) then return nil end return v end
+
+-- Only false when the game clearly says you're short of rage/mana for it
+local function CanPay(spell)
+  local f = (C_Spell and C_Spell.IsSpellUsable) or IsUsableSpell
+  if not f then return true end
+  local ok, _, noPower = pcall(f, spell)
+  return not (ok and Bool(noPower))
+end
+
+-- A short buff is on: its last seconds and your rage need a look every second
+function M:Ticking()
+  for _, def in ipairs(self:Defs()) do
+    if (def.refresh or def.needPower) and On(def) and self:SpellFor(def) then return true end
+  end
+  return false
+end
 
 ---------------------------------------------------------------------------
 -- Other players: your group, and (optional) friendly players nearby
@@ -525,8 +544,8 @@ function M:Next()
         local left
         if def.weapon then left = WeaponLeft() else left = AuraLeft(def.any) end
         local missing = not left
-        local low = left and left ~= math.huge and not def.noTimer and left < refresh
-        if missing or low then
+        local low = left and left ~= math.huge and not def.noTimer and left < math.min(refresh, def.refresh or refresh)
+        if (missing or low) and (not def.needPower or CanPay(spell)) then
           local _, icon = M.Known(spell)
           return { def = def, spell = spell, icon = icon, left = left }
         end
@@ -766,7 +785,7 @@ function M:BuildPage(outer)
   for _, def in ipairs(defs) do
     local known = {}
     for _, s in ipairs(def.spells) do if M.Known(s) then table.insert(known, s) end end
-    local row = card(def.label, #known > 0 and table.concat(known, ", ") or "Not learned yet")
+    local row = card(def.label, #known > 0 and (def.note or table.concat(known, ", ")) or "Not learned yet")
     W.Toggle(row, function()
       local v = M:Mine().off[def.key]; if v == nil then return not def.off end; return not v
     end, function(v) M:Mine().off[def.key] = not v; M:Update() end):SetPoint("RIGHT", -12, 0)
@@ -847,7 +866,7 @@ function M:OnEnable()
   -- people walk in and out of range: look again every second while it matters
   C_Timer.NewTicker(1, function()
     if InCombatLockdown() then return end
-    if (M.db.group and IsInGroup()) or M.db.nearby then M:Update() end
+    if (M.db.group and IsInGroup()) or M.db.nearby or M:Ticking() then M:Update() end
   end)
   -- what became of a click on someone else's buff
   R:On("UI_ERROR_MESSAGE", function(_, msg) if M.watch then M:CastNews("error", msg) end end)

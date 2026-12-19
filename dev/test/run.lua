@@ -453,6 +453,37 @@ step("wheel uses its own key-down button", function()
   assert(BINDS.MOUSEWHEELUP == "ROZZAuiBuffWheel" and BU.wheelBtn:GetAttribute("spell") == "Arcane Intellect")
   BU.db.wheel = false; BU:Update()
 end)
+print("---- BUFFS: Battle Shout (warrior) ----")
+do
+  local cls, auras, mine, known, usable = PCLASS, PAURAS, R.char.buffs, KNOWN[6673], C_Spell.IsSpellUsable
+  PCLASS = "WARRIOR"; PAURAS = {}; KNOWN[6673] = true; SPELLS["Battle Shout"] = { 6673, 132333 }
+  R.char.buffs = { off = {}, pick = {} }
+  local ok, noPower = true, false
+  C_Spell.IsSpellUsable = function() return ok, noPower end
+  local function due() local n = BU:Next(); return n and n.spell == "Battle Shout" or false end
+  step("battle shout: off until you turn it on", function() assert(not due() and not BU:Ticking()) end)
+  BU:Mine().off.shout = false
+  step("battle shout: missing, with the rage -> shows", function() assert(due()) end)
+  step("battle shout: fresh 2 minutes -> gone, back for the last 20 seconds", function()
+    PAURAS["Battle Shout"] = GetTime() + 120; assert(not due(), "just cast")
+    PAURAS["Battle Shout"] = GetTime() + 25; assert(not due(), "25 seconds left")
+    PAURAS["Battle Shout"] = GetTime() + 15; assert(due(), "15 seconds left")
+    assert(BU:Ticking(), "looks every second, or the 20 seconds would be missed")
+  end)
+  step("battle shout: not enough rage -> hidden", function()
+    ok, noPower = false, true; assert(not due())
+    BU:Update(); assert(BU.btn:GetAttribute("type") == nil)
+    ok, noPower = true, false; assert(due())
+  end)
+  step("battle shout: hidden rage answer -> still shows, no error", function()
+    local was = issecretvalue
+    issecretvalue = function(v) return v == "SECRET" end
+    ok, noPower = "SECRET", "SECRET"; local d = due()
+    issecretvalue = was; assert(d)
+  end)
+  PCLASS, PAURAS, R.char.buffs, KNOWN[6673], C_Spell.IsSpellUsable = cls, auras, mine, known, usable
+  SPELLS["Battle Shout"] = nil; BU:Update()
+end
 print("---- BUFFS: group and nearby ----")
 do
   -- you're buffed; party1 (Tankard) and party2 (Healy) aren't

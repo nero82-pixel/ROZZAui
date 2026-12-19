@@ -2,7 +2,7 @@
 
 ROZZAui is Myles's all-in-one, modular addon for **World of Warcraft: Forever** (WoW's Forever realms, run on the modern "Mainline" client: interface 16001/16000). It replaces most of his other addons with one simple, good-looking, non-intrusive UI that grows a module at a time. This file is everything a new session needs to carry on.
 
-Version at handoff: **1.6.1** (1.5.0 pushed to GitHub 2026-12-13 on Myles's say-so; 1.9.1 local only; 1.7.6 pushed) (`## Version:` in `ROZZAui.toc`).
+Version at handoff: **1.6.1** (1.5.0 pushed to GitHub 2026-12-13 on Myles's say-so; 1.9.2 local only; 1.7.6 pushed) (`## Version:` in `ROZZAui.toc`).
 
 ---
 
@@ -384,6 +384,8 @@ Myles then found the arcs obtrusive and drew a globe instead: see 1.9.0.
 - Unverified in game: the wave (tiling + mask) and the turning swirl.
 
 **1.9.1** (/reload): Myles got the game's "large number of errors" popup. `Logs/General.log` in the _forever_ folder records every Lua error (`[E][Lua] Lua Error:`): look there first. Cause: Death.lua's OnUpdate compared `eyes:GetAlpha()`; after `SetAlpha(secret)` on the skull, GetAlpha on its children is secret too. Now a plain `lit` flag. Rule: never read alpha/size back from a frame (or its children) that was given a hidden value.
+
+**1.9.2** (/reload): Battle Shout reminder (still off by default). It lasts 2 minutes, so the 3 minute "Refresh when under" kept it due forever: buff defs can now have `refresh` (seconds; 20 for the shout) and `needPower` (hidden while `C_Spell.IsSpellUsable` says not enough power; a hidden answer still shows it). `M:Ticking()` makes the 1 second look run for these. Unverified in game.
 
 Still open, check in game:
 11. **Buffs mouse wheel**: confirmed working 2026-12-12.
