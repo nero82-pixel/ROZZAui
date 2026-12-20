@@ -488,6 +488,63 @@ step("wheel uses its own key-down button", function()
   assert(BINDS.MOUSEWHEELUP == "ROZZAuiBuffWheel" and BU.wheelBtn:GetAttribute("spell") == "Arcane Intellect")
   BU.db.wheel = false; BU:Update()
 end)
+print("---- BUFFS: water breathing ----")
+do
+  local gt, icl, auras, sec, ps = GetTime, InCombatLockdown, PAURAS, C_Secrets.ShouldAurasBeSecret, PlaySound
+  local clk, wet, fight, sounds = 5000, true, false, 0
+  GetTime = function() return clk end
+  InCombatLockdown = function() return fight end
+  C_Secrets.ShouldAurasBeSecret = function() return fight end
+  IsSwimming = function() return wet end
+  PlaySound = function() sounds = sounds + 1 end
+  -- hidden in combat: the buff can't be seen at all
+  local look = BU.AuraLeft
+  BU.AuraLeft = function(n) if fight then return nil end return look(n) end
+  PAURAS = {}; BU.breathQuiet = false
+  local function shown() return BU.breath and BU.breath:IsShown() or false end
+  local function text() return shown() and BU.breath.big:GetText() or nil end
+  local function go(s) clk = clk + s; BU:BreathTick() end
+  local function put(name, left) PAURAS = { [name] = clk + left }; FIRE("UNIT_AURA", "player") end
+  local function reset() PAURAS = {}; wet, fight, sounds = true, false, 0; BU.breathEnd, BU.breathGoneAt, BU.breathDry, BU.breathTold = nil, nil, nil, nil; BU:BreathTick() end
+  for _, name in ipairs({ "Unending Breath", "Water Breathing", "Greater Water Breathing" }) do
+    step("water breathing: " .. name .. " counts down, then gone", function()
+      reset(); put(name, 600); assert(not shown(), "plenty left")
+      go(565); assert(not shown(), "35s left")
+      go(10); assert(text() == "WATER BREATHING: 25s", text()); assert(sounds == 1)
+      go(5); assert(sounds == 1, "one sound, not one a tick")
+      PAURAS = {}; FIRE("UNIT_AURA", "player"); assert(text() == "WATER BREATHING GONE" and sounds == 2)
+      go(9); assert(not shown(), "goes away")
+    end)
+  end
+  step("water breathing: renewed in time", function()
+    reset(); put("Unending Breath", 20); assert(shown()); put("Unending Breath", 600); assert(not shown())
+  end)
+  step("water breathing: in combat, counted from the last look", function()
+    reset(); put("Unending Breath", 40); fight = true; FIRE("UNIT_AURA", "player"); assert(not shown(), "hidden is not gone")
+    go(20); assert(text() == "WATER BREATHING: 20s", text())
+    go(21); assert(text() == "WATER BREATHING GONE")
+    PAURAS = { ["Unending Breath"] = clk + 600 }; fight = false; FIRE("PLAYER_REGEN_ENABLED"); assert(not shown(), "was renewed in the fight")
+  end)
+  step("water breathing: breath bar in combat proves it's gone", function()
+    reset(); put("Unending Breath", 400); fight = true; FIRE("MIRROR_TIMER_START", "BREATH"); assert(text() == "WATER BREATHING GONE")
+  end)
+  step("water breathing: quiet on land, told on the next dive", function()
+    reset(); wet = false; put("Water Breathing", 20); assert(not shown())
+    PAURAS = {}; FIRE("UNIT_AURA", "player"); assert(not shown() and sounds == 0)
+    wet = true; go(60); assert(not shown()); FIRE("MIRROR_TIMER_START", "FATIGUE"); assert(not shown())
+    FIRE("MIRROR_TIMER_START", "BREATH"); assert(text() == "WATER BREATHING GONE")
+    go(9); FIRE("MIRROR_TIMER_START", "BREATH"); assert(not shown(), "said once")
+  end)
+  step("water breathing: never had it, dead, or switched off: nothing", function()
+    reset(); FIRE("MIRROR_TIMER_START", "BREATH"); assert(not shown())
+    local dead = UnitIsDeadOrGhost; put("Unending Breath", 300)
+    UnitIsDeadOrGhost = function() return true end; PAURAS = {}; FIRE("UNIT_AURA", "player"); UnitIsDeadOrGhost = dead; assert(not shown())
+    BU.db.breath = false; put("Unending Breath", 10); BU:BreathTick(); assert(not shown()); BU.db.breath = true
+  end)
+  step("water breathing: test button", function() BU:TestBreath(); assert(shown()); BU.breathTest = false end)
+  reset()
+  GetTime, InCombatLockdown, PAURAS, C_Secrets.ShouldAurasBeSecret, PlaySound, IsSwimming, BU.AuraLeft = gt, icl, auras, sec, ps, nil, look
+end
 print("---- BUFFS: Battle Shout (warrior) ----")
 do
   local cls, auras, mine, known, usable = PCLASS, PAURAS, R.char.buffs, KNOWN[6673], C_Spell.IsSpellUsable

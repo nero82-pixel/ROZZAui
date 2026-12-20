@@ -2,7 +2,7 @@
 
 ROZZAui is Myles's all-in-one, modular addon for **World of Warcraft: Forever** (WoW's Forever realms, run on the modern "Mainline" client: interface 16001/16000). It replaces most of his other addons with one simple, good-looking, non-intrusive UI that grows a module at a time. This file is everything a new session needs to carry on.
 
-Version at handoff: **1.6.1** (1.5.0 pushed to GitHub 2026-12-13 on Myles's say-so; 1.10.2 local only; 1.7.6 pushed) (`## Version:` in `ROZZAui.toc`).
+Version at handoff: **1.6.1** (1.5.0 pushed to GitHub 2026-12-13 on Myles's say-so; 1.11.0 local only; 1.10.2 pushed) (`## Version:` in `ROZZAui.toc`).
 
 ---
 
@@ -394,6 +394,8 @@ Myles then found the arcs obtrusive and drew a globe instead: see 1.9.0.
 **1.10.1** (/reload): skill-up numbers for every profession: added the few recipes under Herbalism, Fishing, Skinning, Survival and Comprehension. Checked each skill line against the game data; only rank spells, specialisations and Enchanting 22434 (bad numbers, 320/310) are left out.
 
 **1.10.2** (/reload): without Auctioneer or Goldwright the craft panel is a small box with only the recipe name and skill-up numbers (`CP:LevelsOnly`), as Myles asked; before, it showed "No AH addon" and vendor profit built on unknown mat prices. No numbers for the recipe either: no box.
+
+**1.11.0** (FULL RESTART: new file in the toc): water breathing warning (`Modules/Buffs/Breath.lua`, settings on the Buffs page). Big text at 30 seconds left and when gone, for Unending Breath, Water Breathing and Greater Water Breathing (names from the game data, aura type 82), only while swimming. End time is remembered because buffs are hidden in combat; MIRROR_TIMER_START "BREATH" counts as proof it is gone, and tells you on the next dive if it ran out on land. Unverified in game.
 
 Still open, check in game:
 11. **Buffs mouse wheel**: confirmed working 2026-12-12.

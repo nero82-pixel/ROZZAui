@@ -24,6 +24,7 @@ local M = R:NewModule("buffs", {
     group = true, groupSpells = true, nearby = false, nearbyMana = 50,
     size = 44, pos = {}, off = {},
     consumables = true, consInstances = false, cons = {}, auraFor = {},
+    breath = true, breathSound = true,
   },
 })
 
@@ -135,6 +136,7 @@ local function AuraLeft(names, unit)
   end
   return best
 end
+M.AuraLeft = AuraLeft
 
 local function WeaponLeft()
   if not GetWeaponEnchantInfo then return nil end
@@ -835,6 +837,10 @@ function M:BuildPage(outer)
     y = y - 6
     M:BuildConsumables(card, function(label) W.Caps(page, label):SetPoint("TOPLEFT", PAD, y); y = y - 20 end)
   end
+  if M.BuildBreathOptions then
+    y = y - 6
+    M:BuildBreathOptions(card, function(label) W.Caps(page, label):SetPoint("TOPLEFT", PAD, y); y = y - 20 end, toggle)
+  end
   y = y - 6
   W.Caps(page, "Reminder"):SetPoint("TOPLEFT", PAD, y); y = y - 20
   toggle(card("Show the reminder", "The icon for the next missing buff. Shift-drag it to move it."), "reminder")
@@ -857,6 +863,7 @@ end
 ---------------------------------------------------------------------------
 function M:OnEnable()
   self:BuildButton()
+  if self.EnableBreath then self:EnableBreath() end
   local function soon()
     if M.pending then return end
     M.pending = true
