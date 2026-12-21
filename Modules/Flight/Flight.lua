@@ -117,20 +117,15 @@ local function Clock(s)
   return string.format("%d:%02d", math.floor(s / 60), s % 60)
 end
 
+R:Movable("flight", { label = "Flight time", module = "flight", at = { "TOP", 0, -90 },
+  db = function() return M.db, "pos" end, build = function() M:Build() end })
+
 function M:Build()
   if self.bar then return end
   local f = W.Frame(UIParent, 260, 44, "bg", "line")
   f:SetFrameStrata("MEDIUM")
-  f:SetMovable(true); f:SetClampedToScreen(true); f:EnableMouse(true)
-  f:RegisterForDrag("LeftButton")
-  f:SetScript("OnDragStart", function(s) s:StartMoving() end)
-  f:SetScript("OnDragStop", function(s)
-    s:StopMovingOrSizing()
-    local p, _, rp, x, y = s:GetPoint()
-    M.db.pos = { p, rp, x, y }
-  end)
-  local p = self.db.pos
-  if p and p[1] then f:SetPoint(p[1], UIParent, p[2], p[3], p[4]) else f:SetPoint("TOP", UIParent, "TOP", 0, -90) end
+  f:EnableMouse(true)
+  R.Move.Attach("flight", f)
   f.dest = W.Text(f, "", 12, "text", "bold"); f.dest:SetPoint("TOPLEFT", 10, -8); f.dest:SetPoint("RIGHT", -70, 0)
   f.dest:SetWordWrap(false)
   f.time = W.Text(f, "", 14, "gold", "bold", "RIGHT"); f.time:SetPoint("TOPRIGHT", -10, -7)

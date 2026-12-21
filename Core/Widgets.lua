@@ -407,3 +407,85 @@ function W.Scroll(parent)
   sf.child = child
   return sf, child
 end
+
+-- A scrolling settings page inside a hub page: returns the scroll frame and the
+-- page to build on. Finish with scroll:SetContentHeight(h).
+function W.Page(outer)
+  local scroll, page = W.Scroll(outer)
+  scroll:SetAllPoints()
+  local w = outer:GetWidth() or 0
+  page:SetWidth(w > 0 and w or (860 - 168 - 2))
+  return scroll, page
+end
+
+---------------------------------------------------------------------------
+-- Settings cards down a page. L = W.Cards(page, { db = function() return M.db end,
+-- after = function() end (run after any toggle), pad = 22, y = -20 })
+--   L.head(title, text [, room])       the page's heading; room: how much height it takes
+--   L.caps(label)                      a section heading
+--   L.card(label, text [, room])       a full-width row (row.desc: its text); room: kept free on the right
+--   L.toggle(card, key [, after])      an on/off switch for db[key] on a card
+--   L.switch(label, text, get, set)    a card with an on/off switch, in one
+--   L.stepper(card, steps, get, set, fmt [, width, x])  a [-] value [+] through a list of values
+-- L.y is where the next thing goes. They're plain functions (no self), so they
+-- can be handed on: local card, toggle, caps = L.card, L.toggle, L.caps
+---------------------------------------------------------------------------
+function W.Cards(page, o)
+  o = o or {}
+  local PAD = o.pad or 22
+  local L = { y = o.y or -20 }
+
+  function L.head(title, text, room)
+    W.Text(page, title, 16, "text", "bold"):SetPoint("TOPLEFT", PAD, L.y)
+    if text then
+      local sub = W.Text(page, text, 12, "muted")
+      sub:SetPoint("TOPLEFT", PAD, L.y - 24); sub:SetPoint("RIGHT", page, "RIGHT", -PAD, 0); sub:SetWordWrap(true)
+    end
+    L.y = L.y - (room or 66)
+  end
+
+  function L.caps(label)
+    L.y = L.y - 6
+    W.Caps(page, label):SetPoint("TOPLEFT", PAD, L.y)
+    L.y = L.y - 20
+  end
+
+  function L.card(label, text, room)
+    local row = W.Frame(page, 10, 52, "raised", "lineSoft")
+    row:SetPoint("TOPLEFT", PAD, L.y); row:SetPoint("TOPRIGHT", -PAD, L.y)
+    if label then W.Text(row, label, 12, "text", "bold"):SetPoint("TOPLEFT", 12, -10) end
+    if text then
+      row.desc = W.Text(row, text, 11, "muted")
+      row.desc:SetPoint("TOPLEFT", 12, -28); row.desc:SetPoint("RIGHT", -(room or 170), 0)
+    end
+    L.y = L.y - 60
+    return row
+  end
+
+  local function switch(row, get, set, after)
+    if row.desc then row.desc:SetPoint("RIGHT", -52, 0) end -- a switch is small: let the text run on
+    local tg = W.Toggle(row, get, function(v)
+      set(v)
+      if after then after() end
+      if o.after then o.after() end
+    end)
+    tg:SetPoint("RIGHT", -12, 0)
+    return tg
+  end
+  function L.toggle(row, key, after)
+    return switch(row, function() return o.db()[key] end, function(v) o.db()[key] = v end, after)
+  end
+  function L.switch(label, text, get, set) return switch(L.card(label, text), get, set) end
+
+  function L.stepper(row, steps, get, set, fmt, width, x)
+    local function idx()
+      local v = get()
+      for i, s in ipairs(steps) do if s >= v then return i end end
+      return #steps
+    end
+    local st = W.Stepper(row, idx, function(i) set(steps[i]) end, 1, 1, #steps, function(i) return fmt(steps[i]) end)
+    st:SetWidth(width or 110); st:SetPoint("RIGHT", x or -12, 0)
+    return st
+  end
+  return L
+end

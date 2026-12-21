@@ -121,38 +121,18 @@ end
 -- Options page
 ---------------------------------------------------------------------------
 function M:BuildPage(outer)
-  local scroll, page = W.Scroll(outer)
-  scroll:SetAllPoints()
-  page:SetWidth((outer:GetWidth() and outer:GetWidth() > 0) and outer:GetWidth() or (860 - 168 - 2))
-  local PAD, y = 22, -20
-  W.Text(page, "Combat cues", 16, "text", "bold"):SetPoint("TOPLEFT", PAD, y)
-  local sub = W.Text(page, "Help in a fight: your wand on right-click. Proc alerts and Shadow Word: Death are on the Procs page.", 12, "muted")
-  sub:SetPoint("TOPLEFT", PAD, y - 24); sub:SetPoint("RIGHT", page, "RIGHT", -PAD, 0); sub:SetWordWrap(true)
-  y = y - 66
-
-  local function card(label, desc)
-    local row = W.Frame(page, 10, 52, "raised", "lineSoft")
-    row:SetPoint("TOPLEFT", PAD, y); row:SetPoint("TOPRIGHT", -PAD, y)
-    W.Text(row, label, 12, "text", "bold"):SetPoint("TOPLEFT", 12, -10)
-    local d = W.Text(row, desc, 11, "muted"); d:SetPoint("TOPLEFT", 12, -28); d:SetPoint("RIGHT", -170, 0)
-    y = y - 60
-    return row
-  end
-  local function toggle(row, key, after)
-    W.Toggle(row, function() return M.db[key] end, function(v) M.db[key] = v; if after then after() end end):SetPoint("RIGHT", -12, 0)
-  end
-  local function caps(label) y = y - 6; W.Caps(page, label):SetPoint("TOPLEFT", PAD, y); y = y - 20 end
+  local scroll, page = W.Page(outer)
+  local L = W.Cards(page, { db = function() return M.db end })
+  local card, toggle, caps = L.card, L.toggle, L.caps
+  L.head("Combat cues", "Help in a fight: your wand on right-click. Proc alerts and Shadow Word: Death are on the Procs page.")
 
   caps("Wand")
   toggle(card("Right-click shoots", "Right-click an enemy to start your wand. Elsewhere right-click works as normal."), "wandClick", function() M:ApplyWand() end)
-  local VOL = { 0, 10, 25, 50, 75, 100 }
-  local r5 = card("Wand sound", "Sound effects go down while you're shooting, back up when you stop.")
-  local function vi() for i, v in ipairs(VOL) do if v >= (M.db.wandVolume or 100) then return i end end return #VOL end
-  local vs = W.Stepper(r5, vi, function(i) M.db.wandVolume = VOL[i] end, 1, 1, #VOL,
-    function(i) return VOL[i] == 0 and "Muted" or VOL[i] == 100 and "Normal" or (VOL[i] .. "%") end)
-  vs:SetWidth(110); vs:SetPoint("RIGHT", -12, 0)
+  L.stepper(card("Wand sound", "Sound effects go down while you're shooting, back up when you stop."), { 0, 10, 25, 50, 75, 100 },
+    function() return M.db.wandVolume or 100 end, function(v) M.db.wandVolume = v end,
+    function(v) return v == 0 and "Muted" or v == 100 and "Normal" or (v .. "%") end)
 
-  scroll:SetContentHeight(-y + 40)
+  scroll:SetContentHeight(-L.y + 40)
 end
 
 ---------------------------------------------------------------------------
@@ -172,10 +152,5 @@ function M:OnEnable()
   R:On("PLAYER_REGEN_ENABLED", function() if M.wandPending then wand() end end)
   wand()
 
-  local isLoaded = (C_AddOns and C_AddOns.IsAddOnLoaded) or IsAddOnLoaded
-  for _, other in ipairs({ "MeffortSuite", "Wandcraft" }) do
-    if isLoaded and isLoaded(other) then
-      R:Print(other .. " is still enabled. ROZZAui Combat cues covers it; disable it if you see doubles.")
-    end
-  end
+  R:Overlaps({ "MeffortSuite", "Wandcraft" }, "ROZZAui Combat cues covers it; disable it if you see doubles.")
 end

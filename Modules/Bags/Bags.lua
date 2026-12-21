@@ -175,21 +175,9 @@ end
 -- Hub page: options and saved characters
 ---------------------------------------------------------------------------
 function M:BuildPage(page)
-  local PAD = 22
-  local y = -20
-  local head = W.Text(page, "Bags", 16, "text", "bold"); head:SetPoint("TOPLEFT", PAD, y)
-  local sub = W.Text(page, "Press B or click the dock icon to open your bags. Drag the title bar to move them.", 12, "muted")
-  sub:SetPoint("TOPLEFT", head, "BOTTOMLEFT", 0, -6)
-  y = y - 52
-
-  local function opt(label, desc, get, set)
-    local row = W.Frame(page, 10, 52, "raised", "lineSoft")
-    row:SetPoint("TOPLEFT", PAD, y); row:SetPoint("TOPRIGHT", -PAD, y)
-    W.Text(row, label, 12, "text", "bold"):SetPoint("TOPLEFT", 12, -10)
-    local d = W.Text(row, desc, 11, "muted"); d:SetPoint("TOPLEFT", 12, -28)
-    local tg = W.Toggle(row, get, set); tg:SetPoint("RIGHT", -12, 0)
-    y = y - 60
-  end
+  local L = W.Cards(page, { db = function() return M.db end })
+  local opt = L.switch
+  L.head("Bags", "Press B or click the dock icon to open your bags. Drag the title bar to move them.", 52)
   opt("Use ROZZAui bags", "Off gives you Blizzard's bags back. Takes effect after a reload.",
     function() return M.db.replace end, function(v) M.db.replace = v; R.needsReload = true; R:Fire("RELOAD_NEEDED") end)
   opt("Use ROZZAui bank window", "Shows your bank in the same style as your bags. Off gives you Blizzard's bank window.",
@@ -202,15 +190,12 @@ function M:BuildPage(page)
   opt("Glow on new items", "What you've picked up since you last had your bags open. Point at it, or close the bags, to clear it.",
     function() return M.db.glowNew end, function(v) M.db.glowNew = v; B:MarkNew() end)
 
-  local row = W.Frame(page, 10, 52, "raised", "lineSoft")
-  row:SetPoint("TOPLEFT", PAD, y); row:SetPoint("TOPRIGHT", -PAD, y)
-  W.Text(row, "Columns", 12, "text", "bold"):SetPoint("TOPLEFT", 12, -10)
-  W.Text(row, "Bags and bank width.", 11, "muted"):SetPoint("TOPLEFT", 12, -28)
+  local row = L.card("Columns", "Bags and bank width.")
   local s2 = W.Stepper(row, function() return M.db.bankColumns end, function(v) M.db.bankColumns = v; B:Refresh() end, 1, 6, 20, function(v) return "Bank " .. v end)
   s2:SetWidth(120); s2:SetPoint("RIGHT", -12, 0)
   local s1 = W.Stepper(row, function() return M.db.columns end, function(v) M.db.columns = v; B:Refresh() end, 1, 6, 20, function(v) return "Bags " .. v end)
   s1:SetWidth(120); s1:SetPoint("RIGHT", s2, "LEFT", -12, 0)
-  y = y - 76
+  local PAD, y = 22, L.y - 16
 
   local ch = W.Text(page, "Saved characters", 13, "text", "bold"); ch:SetPoint("TOPLEFT", PAD, y)
   y = y - 24
@@ -339,12 +324,7 @@ function M:OnEnable(db)
   end
   R:Listen("APPEARANCE_CHANGED", function() B:ApplyAppearance(); BK:ApplyAppearance() end)
 
-  local isLoaded = (C_AddOns and C_AddOns.IsAddOnLoaded) or IsAddOnLoaded
-  for _, other in ipairs({ "BagSmith", "BankStack" }) do
-    if isLoaded and isLoaded(other) then
-      R:Print(other .. " is still enabled. ROZZAui Bags replaces it; disable it to avoid two bag windows.")
-    end
-  end
+  R:Overlaps({ "BagSmith", "BankStack" }, "ROZZAui Bags replaces it; disable it to avoid two bag windows.")
 end
 
 SLASH_ROZZABAGS1 = "/rbags"

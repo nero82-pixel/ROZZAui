@@ -36,10 +36,7 @@ R:On("PLAYER_LOGIN", function()
   R.Dock:Build()
   R.Strip:Build()
 
-  local isLoaded = (C_AddOns and C_AddOns.IsAddOnLoaded) or IsAddOnLoaded
-  if isLoaded and isLoaded("VendorValue") then
-    R:Print("VendorValue is still enabled. ROZZAui's Economy module replaces it, so disable VendorValue to avoid double tooltip lines.")
-  end
+  R:Overlaps({ "VendorValue" }, "ROZZAui's Economy module replaces it, so disable VendorValue to avoid double tooltip lines.")
 end)
 
 R:On("PLAYER_REGEN_DISABLED", function()
@@ -74,8 +71,9 @@ SlashCmdList.ROZZAUI = function(msg)
   elseif msg == "mailcheck" and R.BagMail and R.BagMail.Why then
     R.BagMail:Why()
   elseif msg == "reset" then
-    R.db.ui.dockY, R.db.ui.stripX, R.db.ui.stripY, R.db.ui.hub = -196, 0, -12, {}
-    R:Print("positions reset. /reload to apply.")
+    if R.Move.ResetAll() then R:Print("everything is back where it started.") end
+  elseif msg == "move" then
+    if R.Move.active then R.Move.Stop() else R.Move.Start() end
   elseif R.modules[msg] then
     local m = R.modules[msg]
     if not m.BuildPage then
@@ -86,7 +84,7 @@ SlashCmdList.ROZZAUI = function(msg)
       R.Hub:Open(msg)
     end
   else
-    R:Print("/rozza  open  |  /rozza settings  |  /rozza economy (or any page)  |  /rozza reset (positions)  |  /rozza errors")
+    R:Print("/rozza  open  |  /rozza settings  |  /rozza economy (or any page)  |  /rozza move  |  /rozza reset (positions)  |  /rozza errors")
     R:Print("to look into a problem: /rozza buffcheck  |  proccheck  |  proctrace  |  mailcheck  |  debug")
   end
 end

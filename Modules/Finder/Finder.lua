@@ -55,20 +55,15 @@ end
 ---------------------------------------------------------------------------
 -- The bar
 ---------------------------------------------------------------------------
+R:Movable("finder", { label = "Target finder", module = "finder", at = { "TOP", 0, -120 },
+  db = function() return M.db, "pos" end, on = function() return M.db.shown end })
+
 function M:Build()
   if self.bar then return end
   local f = W.Frame(UIParent, 330, 66, "bg", "line")
   f:SetFrameStrata("MEDIUM")
-  f:SetMovable(true); f:SetClampedToScreen(true); f:EnableMouse(true)
-  f:RegisterForDrag("LeftButton")
-  f:SetScript("OnDragStart", function(s) s:StartMoving() end)
-  f:SetScript("OnDragStop", function(s)
-    s:StopMovingOrSizing()
-    local p, _, rp, x, y = s:GetPoint()
-    M.db.pos = { p, rp, x, y }
-  end)
-  local p = self.db.pos
-  if p and p[1] then f:SetPoint(p[1], UIParent, p[2], p[3], p[4]) else f:SetPoint("TOP", UIParent, "TOP", 0, -120) end
+  f:EnableMouse(true)
+  R.Move.Attach("finder", f)
 
   local close = W.IconButton(f, "close", 22, function() M:SetShown(false) end, "Hide (the dock button brings it back)")
   close:SetPoint("TOPRIGHT", -4, -4)
@@ -265,27 +260,13 @@ end
 -- Options page
 ---------------------------------------------------------------------------
 function M:BuildPage(page)
-  local PAD, y = 22, -20
-  W.Text(page, "Target finder", 16, "text", "bold"):SetPoint("TOPLEFT", PAD, y)
-  local sub = W.Text(page, "Type a name in the finder bar, put the ROZZAfind macro on an action bar (click Find to pick it up) and press it. Each press targets the nearest match and marks it. With several names, each press moves on to the next: skull, cross, square and on down.", 12, "muted")
-  sub:SetPoint("TOPLEFT", PAD, y - 24); sub:SetPoint("RIGHT", page, "RIGHT", -PAD, 0); sub:SetWordWrap(true)
-  y = y - 76
-  local function card(label, desc)
-    local row = W.Frame(page, 10, 52, "raised", "lineSoft")
-    row:SetPoint("TOPLEFT", PAD, y); row:SetPoint("TOPRIGHT", -PAD, y)
-    W.Text(row, label, 12, "text", "bold"):SetPoint("TOPLEFT", 12, -10)
-    local d = W.Text(row, desc, 11, "muted"); d:SetPoint("TOPLEFT", 12, -28); d:SetPoint("RIGHT", -170, 0)
-    y = y - 60
-    return row
-  end
-  local r1 = card("Show the finder bar", "Drag it anywhere. The dock button shows and hides it too.")
-  W.Toggle(r1, function() return M.db.shown end, function(v) M:SetShown(v) end):SetPoint("RIGHT", -12, 0)
-  local r2 = card("Mark what it finds", "Solo, or when you lead or assist a group. Never toggles a marker off.")
-  W.Toggle(r2, function() return M.db.mark end, function(v) M.db.mark = v; M:Apply() end):SetPoint("RIGHT", -12, 0)
-  local r3 = card("Alert when one comes into view", "A chime and a flash of the bar. Enemies only: Forever hides friendly NPC nameplates from addons.")
-  W.Toggle(r3, function() return M.db.alert end, function(v) M.db.alert = v end):SetPoint("RIGHT", -12, 0)
+  local L = W.Cards(page, { db = function() return M.db end })
+  L.head("Target finder", "Type a name in the finder bar, put the ROZZAfind macro on an action bar (click Find to pick it up) and press it. Each press targets the nearest match and marks it. With several names, each press moves on to the next: skull, cross, square and on down.", 76)
+  L.switch("Show the finder bar", "Drag it anywhere. The dock button shows and hides it too.", function() return M.db.shown end, function(v) M:SetShown(v) end)
+  L.toggle(L.card("Mark what it finds", "Solo, or when you lead or assist a group. Never toggles a marker off."), "mark", function() M:Apply() end)
+  L.toggle(L.card("Alert when one comes into view", "A chime and a flash of the bar. Enemies only: Forever hides friendly NPC nameplates from addons."), "alert")
   local note = W.Text(page, "Give ROZZAfind's action bar slot a key in Key Bindings for one-key finding. Also: /rfind Name", 11, "muted")
-  note:SetPoint("TOPLEFT", PAD, y - 6); note:SetPoint("RIGHT", page, "RIGHT", -PAD, 0); note:SetWordWrap(true)
+  note:SetPoint("TOPLEFT", 22, L.y - 6); note:SetPoint("RIGHT", page, "RIGHT", -22, 0); note:SetWordWrap(true)
 end
 
 function M:OnDockClick() self:SetShown(not self.db.shown) end

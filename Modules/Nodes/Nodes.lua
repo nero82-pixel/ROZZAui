@@ -193,22 +193,11 @@ local function ZoneName(mapID)
 end
 
 function M:BuildPage(page)
-  local PAD, y = 22, -20
-  W.Text(page, "Map nodes", 16, "text", "bold"):SetPoint("TOPLEFT", PAD, y)
-  local sub = W.Text(page, "Every herb and ore node you gather is pinned on your world map. Hover a pin for details.", 12, "muted")
-  sub:SetPoint("TOPLEFT", PAD, y - 24)
-  y = y - 56
-
-  local function card(label, desc, get, set)
-    local row = W.Frame(page, 10, 52, "raised", "lineSoft")
-    row:SetPoint("TOPLEFT", PAD, y); row:SetPoint("TOPRIGHT", -PAD, y)
-    W.Text(row, label, 12, "text", "bold"):SetPoint("TOPLEFT", 12, -10)
-    W.Text(row, desc, 11, "muted"):SetPoint("TOPLEFT", 12, -28)
-    W.Toggle(row, get, function(v) set(v); M:Refresh() end):SetPoint("RIGHT", -12, 0)
-    y = y - 60
-  end
-  card("Herbs", "Green pins.", function() return M.db.showHerbs end, function(v) M.db.showHerbs = v end)
-  card("Ore", "Orange pins.", function() return M.db.showOre end, function(v) M.db.showOre = v end)
+  local L = W.Cards(page, { db = function() return M.db end, after = function() M:Refresh() end })
+  L.head("Map nodes", "Every herb and ore node you gather is pinned on your world map. Hover a pin for details.", 56)
+  L.toggle(L.card("Herbs", "Green pins."), "showHerbs")
+  L.toggle(L.card("Ore", "Orange pins."), "showOre")
+  local PAD, y = 22, L.y
 
   local lh = W.Text(page, "Saved zones", 13, "text", "bold"); lh:SetPoint("TOPLEFT", PAD, y - 4)
   local list = W.List(page, 34, function(row)
@@ -269,8 +258,5 @@ function M:OnEnable()
     R:On("PLAYER_ENTERING_WORLD", function() if not M.layer then M:BuildLayer() end end)
   end
 
-  local isLoaded = (C_AddOns and C_AddOns.IsAddOnLoaded) or IsAddOnLoaded
-  if isLoaded and isLoaded("Playfulls_Nodes") then
-    R:Print("Playfulls Nodes is still enabled. ROZZAui Map nodes replaces it; disable it to avoid double pins.")
-  end
+  R:Overlaps({ "Playfulls_Nodes" }, "ROZZAui Map nodes replaces it; disable it to avoid double pins.")
 end

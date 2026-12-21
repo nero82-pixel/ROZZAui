@@ -13,9 +13,7 @@ local function Card(parent, w, h)
 end
 
 function Settings:BuildPage(outer)
-  local scroll, page = W.Scroll(outer)
-  scroll:SetAllPoints()
-  page:SetWidth((outer:GetWidth() and outer:GetWidth() > 0) and outer:GetWidth() or (860 - 168 - 2))
+  local scroll, page = W.Page(outer)
   local pad = 22
   local head = W.Text(page, "Modules", 16, "text", "bold")
   head:SetPoint("TOPLEFT", pad, -20)
@@ -118,7 +116,12 @@ function Settings:BuildPage(outer)
     x = x + chip:GetWidth() + 8
   end
 
-  local foot = W.Text(page, "Shift-drag the dock or the info strip to move them.  /rozza opens this window.  v" .. R.version, 10, "muted")
+  local move = W.Button(page, "Move everything", "primary", function() R.Move.Start() end)
+  move:SetPoint("TOPRIGHT", page, "TOPLEFT", width - pad, ay + 6)
+  move:SetScript("OnEnter", function(s) W.Tip(s, "Move everything", { "Shows a box for each alert, meter and bar, so you can drag them all in one go." }) end)
+  move:SetScript("OnLeave", function() GameTooltip:Hide() end)
+
+  local foot = W.Text(page, "/rozza opens this window, /rozza move moves things.  Shift-drag also moves the dock and the info strip.  v" .. R.version, 10, "muted")
   foot:SetPoint("TOPLEFT", pad, ky - 22 - 22 - 26)
   scroll:SetContentHeight(-(ky - 22 - 22 - 26) + 30)
 end

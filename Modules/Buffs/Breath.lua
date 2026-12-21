@@ -36,26 +36,21 @@ end
 ---------------------------------------------------------------------------
 -- The warning itself
 ---------------------------------------------------------------------------
+R:Movable("breath", { label = "Water breathing warning", module = "buffs", at = { "CENTER", 0, 260 },
+  db = function() return M.db, "breathPos" end, on = function() return M.db.breath end, build = function() M:BuildBreath() end })
+
 function M:BuildBreath()
   if self.breath then return self.breath end
   local f = CreateFrame("Frame", "ROZZAuiBreath", UIParent)
   f:SetSize(520, 70)
   f:SetFrameStrata("HIGH")
-  f:SetMovable(true); f:SetClampedToScreen(true); f:EnableMouse(false)
-  local p = self.db.breathPos
-  if p and p[1] then f:SetPoint(p[1], UIParent, p[2], p[3], p[4]) else f:SetPoint("CENTER", UIParent, "CENTER", 0, 260) end
+  f:EnableMouse(false)
+  R.Move.Attach("breath", f)
   f.big = W.Text(f, "", 34, "loss", "bold", "CENTER")
   f.big:SetPoint("TOP"); f.big:SetShadowColor(0, 0, 0, 1); f.big:SetShadowOffset(2, -2)
   f.sub = W.Text(f, "", 16, "text", "bold", "CENTER")
   f.sub:SetPoint("TOP", f.big, "BOTTOM", 0, -4); f.sub:SetShadowColor(0, 0, 0, 1); f.sub:SetShadowOffset(1, -1)
   f:SetScript("OnUpdate", function(s) s:SetAlpha(0.8 + 0.2 * math.sin(GetTime() * 6)) end) -- only runs while it shows
-  f:RegisterForDrag("LeftButton")
-  f:SetScript("OnDragStart", function(s) s:StartMoving() end)
-  f:SetScript("OnDragStop", function(s)
-    s:StopMovingOrSizing()
-    local a, _, rp, x, y = s:GetPoint()
-    M.db.breathPos = { a, rp, x, y }
-  end)
   f:Hide()
   self.breath = f
   return f

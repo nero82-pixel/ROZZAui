@@ -141,21 +141,16 @@ local function Num(v) return type(v) == "number" and not IsSecret(v) and v or ni
 ---------------------------------------------------------------------------
 -- The alert row
 ---------------------------------------------------------------------------
+R:Movable("procs", { label = "Proc icons", module = "procs", at = { "CENTER", 0, 120 },
+  db = function() return M.db, "pos" end, on = function() return M.db.on end })
+
 function M:Build()
   if self.frame then return end
   local f = CreateFrame("Frame", "ROZZAuiProcs", UIParent)
   f:SetSize(220, 64)
-  f:SetMovable(true); f:SetClampedToScreen(true)
   f:EnableMouse(false)
-  local p = self.db.pos
-  if p and p[1] then f:SetPoint(p[1], UIParent, p[2], p[3], p[4]) else f:SetPoint("CENTER", UIParent, "CENTER", 0, 120) end
+  R.Move.Attach("procs", f)
   f.icons = {}
-  f:SetScript("OnDragStart", function(s) s:StartMoving() end)
-  f:SetScript("OnDragStop", function(s)
-    s:StopMovingOrSizing()
-    local a, _, rp, x, y = s:GetPoint()
-    M.db.pos = { a, rp, x, y }
-  end)
   self.frame = f
   self.active = {}   -- key -> { t, icon, name, aura, glow, exp, dur }
 end
@@ -269,27 +264,25 @@ local function SpineX(spine, e)
   return spine[i] + (spine[j] - spine[i]) * (p - i)
 end
 
+R:Movable("brackets", { label = "Proc brackets", module = "procs", free = true, at = { "CENTER", 0, 40 }, size = { 150, 30 },
+  note = "Drag to move them all together. The outline is how far they reach.",
+  extent = function() local h = M.db.bracketSize or 460; return 2 * ((M.db.bracketGap or 220) + h / 2 * TIPS), h end,
+  db = function() return M.db, "bracketPos" end, on = function() return M.db.on and M.db.brackets end })
+
 function M:BuildBrackets()
   if self.holder then return end
   local h = CreateFrame("Frame", "ROZZAuiProcBrackets", UIParent)
   h:SetSize(40, 40)
   h:SetFrameStrata("LOW") -- under every window; the holder itself never takes the mouse
-  h:SetMovable(true); h:EnableMouse(false)
-  local p = self.db.bracketPos
-  if p and p[1] then h:SetPoint(p[1], UIParent, p[2], p[3], p[4]) else h:SetPoint("CENTER", UIParent, "CENTER", 0, 40) end
+  h:EnableMouse(false)
   -- a small grip between the brackets, only while testing, to drag them
   local grip = CreateFrame("Frame", nil, UIParent, "BackdropTemplate")
   grip:SetSize(150, 30); grip:SetPoint("CENTER", h, "CENTER", 0, 0)
   grip:SetFrameStrata("MEDIUM")
   W.Skin(grip, "raised", "gold")
   local gt = W.Text(grip, "Drag to move", 12, "goldText", "bold", "CENTER"); gt:SetPoint("CENTER")
-  grip:EnableMouse(true); grip:RegisterForDrag("LeftButton")
-  grip:SetScript("OnDragStart", function() h:StartMoving() end)
-  grip:SetScript("OnDragStop", function()
-    h:StopMovingOrSizing()
-    local a, _, rp, x, y = h:GetPoint()
-    M.db.bracketPos = { a, rp, x, y }
-  end)
+  grip:EnableMouse(true)
+  R.Move.Attach("brackets", h, grip)
   grip:Hide()
   self.grip = grip
   h.sides = {}
@@ -602,6 +595,12 @@ end
 -- (Arcane Blast). Lit pips = stacks; all lit pulses.
 ---------------------------------------------------------------------------
 local PIP = 22
+R:Movable("pips", { label = "Stack pips", module = "procs",
+  -- just under the tops of the art, and moving with it, until you drag them away
+  at = function(c) c:SetPoint("CENTER", M.holder, "CENTER", 0, (M.db.bracketSize or 460) * 0.31 - 10) end,
+  db = function() return M.db, "counterPos" end,
+  on = function() local cls = M:MyClass(); return M.db.on and M.db.counters and cls and cls.counters and #cls.counters > 0 end })
+
 function M:BuildCounter()
   local h = self.holder
   if not h or self.counter then return end
@@ -613,13 +612,7 @@ function M:BuildCounter()
   c.fade = c:CreateAnimationGroup()
   local fa = c.fade:CreateAnimation("Alpha"); fa:SetFromAlpha(0); fa:SetToAlpha(1); fa:SetDuration(0.15)
   -- movable on its own: while testing it takes the mouse and says so
-  c:SetMovable(true); c:SetClampedToScreen(true); c:EnableMouse(false)
-  c:SetScript("OnDragStart", function(s) s:StartMoving() end)
-  c:SetScript("OnDragStop", function(s)
-    s:StopMovingOrSizing()
-    local a, _, rp, x, y = s:GetPoint()
-    M.db.counterPos = { a, rp, x, y }
-  end)
+  c:EnableMouse(false)
   -- how long until the stacks wear off: seconds beside the pips, a thin bar under them
   c.time = W.Text(c, "", 13, "goldText", "bold", "LEFT")
   c.time:SetPoint("LEFT", c, "RIGHT", 8, 0); c.time:SetShadowOffset(1, -1)
@@ -633,17 +626,7 @@ function M:BuildCounter()
   c.hint:SetPoint("BOTTOM", c, "TOP", 0, 6); c.hint:SetShadowOffset(1, -1); c.hint:Hide()
   c:Hide()
   self.counter = c
-  self:PlaceCounter()
-end
-
-function M:PlaceCounter()
-  local h = self.holder
-  local c = self.counter
-  if not c then return end
-  c:ClearAllPoints()
-  local p = self.db.counterPos
-  if p and p[1] then c:SetPoint(p[1], UIParent, p[2], p[3], p[4])
-  else c:SetPoint("CENTER", h, "CENTER", 0, (self.db.bracketSize or 460) * 0.31 - 10) end -- just under the tops of the art
+  R.Move.Attach("pips", c)
 end
 
 function M:Pip(i)
@@ -1552,14 +1535,14 @@ function M:Test()
   local ck = cls and cls.counters and cls.counters[1]
   if ck and self.db.counters then
     self.counterTest = { k = ck, n = (ck.max or 4) - 1, exp = now + 15, dur = 15 }; self:ScanCounters()
-    if self.counter then self.counter:EnableMouse(true); self.counter:RegisterForDrag("LeftButton"); self.counter.hint:Show() end
+    if self.counter then self.counter:EnableMouse(true); self.counter.hint:Show() end
   end
   self.miniTest = {}
   for _, k in ipairs(cls and cls.minis or {}) do
     self.miniTest[#self.miniTest + 1] = { k = k, exp = now + 15, dur = 15, icon = ProcIcon(k) }
   end
   self:ScanMinis()
-  self.frame:EnableMouse(true); self.frame:RegisterForDrag("LeftButton")
+  self.frame:EnableMouse(true)
   if self.grip and self.db.brackets then self.grip:Show() end
   R:Print("proc alert test: drag the icon, or the 'Drag to move' grip between the brackets. Gone in 15 seconds.")
   R:After(15, function()
@@ -1633,28 +1616,11 @@ end
 -- Options page
 ---------------------------------------------------------------------------
 function M:BuildPage(outer)
-  local scroll, page = W.Scroll(outer)
-  scroll:SetAllPoints()
-  page:SetWidth((outer:GetWidth() and outer:GetWidth() > 0) and outer:GetWidth() or (860 - 168 - 2))
-  local PAD, y = 22, -20
+  local scroll, page = W.Page(outer)
   local cls = self:MyClass()
-  W.Text(page, "Procs", 16, "text", "bold"):SetPoint("TOPLEFT", PAD, y)
-  local sub = W.Text(page, "When one of your spells procs, glowing brackets light up either side of you (or a big icon) until you use it or it runs out.", 12, "muted")
-  sub:SetPoint("TOPLEFT", PAD, y - 24); sub:SetPoint("RIGHT", page, "RIGHT", -PAD, 0); sub:SetWordWrap(true)
-  y = y - 66
-
-  local function card(label, desc)
-    local row = W.Frame(page, 10, 52, "raised", "lineSoft")
-    row:SetPoint("TOPLEFT", PAD, y); row:SetPoint("TOPRIGHT", -PAD, y)
-    W.Text(row, label, 12, "text", "bold"):SetPoint("TOPLEFT", 12, -10)
-    local d = W.Text(row, desc, 11, "muted"); d:SetPoint("TOPLEFT", 12, -28); d:SetPoint("RIGHT", -170, 0)
-    y = y - 60
-    return row
-  end
-  local function toggle(row, key, after)
-    W.Toggle(row, function() return M.db[key] end, function(v) M.db[key] = v; if after then after() end end):SetPoint("RIGHT", -12, 0)
-  end
-  local function caps(label) y = y - 6; W.Caps(page, label):SetPoint("TOPLEFT", PAD, y); y = y - 20 end
+  local L = W.Cards(page, { db = function() return M.db end })
+  local card, toggle, caps = L.card, L.toggle, L.caps
+  L.head("Procs", "When one of your spells procs, glowing brackets light up either side of you (or a big icon) until you use it or it runs out.")
   local function refresh() M:ScanAuras() end
 
   caps("Alerts")
@@ -1681,29 +1647,26 @@ function M:BuildPage(outer)
   toggle(card("Flank brackets", "Procs with art show as glowing brackets either side of you instead of icons."), "brackets", function() M:Layout() end)
   toggle(card("Names under them", "The proc's name and time left under each bracket."), "bracketNames", function() M:Layout() end)
   local sr = card("Size", "How tall the brackets are.")
-  W.Slider(sr, function() return M.db.bracketSize or 460 end, function(v) M.db.bracketSize = v; M:PlaceBrackets(); M:PlaceCounter(); M:TickBrackets() end,
+  W.Slider(sr, function() return M.db.bracketSize or 460 end, function(v) M.db.bracketSize = v; M:PlaceBrackets(); R.Move.Place("pips"); M:TickBrackets() end,
     260, 700, 10, function(v) return v .. " px" end, 140):SetPoint("RIGHT", -12, 0)
   local gr = card("Distance", "How far from the middle of the screen they sit.")
   W.Slider(gr, function() return M.db.bracketGap or 220 end, function(v) M.db.bracketGap = v; M:PlaceBrackets() end,
     20, 400, 5, function(v) return v .. " px" end, 140):SetPoint("RIGHT", -12, 0)
   toggle(card("Stack counters", "Pips over your head for stacking spells (mage: Arcane Blast)."), "counters", function() M:ScanCounters() end)
   local cr = card("Stack counter position", "Test alert lets you drag the pips anywhere. Reset puts them back above you.")
-  W.Button(cr, "Reset", "secondary", function() M.db.counterPos = {}; M:PlaceCounter() end):SetPoint("RIGHT", -12, 0)
+  W.Button(cr, "Reset", "secondary", function() R.Move.Reset("pips") end):SetPoint("RIGHT", -12, 0)
 
   if cls then
     if cls.procs and #cls.procs > 0 then
       caps(cls.name .. " procs (this character)")
       for _, p in ipairs(cls.procs) do
-        local row = card(p.label, p.desc or "")
-        W.Toggle(row, function() return ProcOn(p) end, function(v) SetOn(p, v); refresh() end):SetPoint("RIGHT", -12, 0)
+        L.switch(p.label, p.desc or "", function() return ProcOn(p) end, function(v) SetOn(p, v); refresh() end)
       end
       for _, k in ipairs(cls.counters or {}) do
-        local row = card(k.label .. " stacks", k.desc or "")
-        W.Toggle(row, function() return ProcOn(k) end, function(v) SetOn(k, v); M:ScanCounters() end):SetPoint("RIGHT", -12, 0)
+        L.switch(k.label .. " stacks", k.desc or "", function() return ProcOn(k) end, function(v) SetOn(k, v); M:ScanCounters() end)
       end
       for _, k in ipairs(cls.minis or {}) do
-        local row = card(k.label .. " (small reminder)", k.desc or "")
-        W.Toggle(row, function() return ProcOn(k) end, function(v) SetOn(k, v); M:ScanMinis() end):SetPoint("RIGHT", -12, 0)
+        L.switch(k.label .. " (small reminder)", k.desc or "", function() return ProcOn(k) end, function(v) SetOn(k, v); M:ScanMinis() end)
       end
     end
     if cls.Options then cls.Options(M, card, caps, toggle) end
@@ -1712,7 +1675,7 @@ function M:BuildPage(outer)
     card("Nothing listed yet", "Spell glows still show. Type /rozza proccheck with a proc up to see its buff name.")
   end
 
-  scroll:SetContentHeight(-y + 40)
+  scroll:SetContentHeight(-L.y + 40)
 end
 
 ---------------------------------------------------------------------------
@@ -1767,8 +1730,5 @@ function M:OnEnable()
   if cls and cls.Enable then cls.Enable(self) end
   self:ScanAuras()
 
-  local isLoaded = (C_AddOns and C_AddOns.IsAddOnLoaded) or IsAddOnLoaded
-  if isLoaded and isLoaded("MageProcs") then
-    R:Print("MageProcs is still enabled. ROZZAui Procs covers it; disable it if you see doubles.")
-  end
+  R:Overlaps({ "MageProcs" }, "ROZZAui Procs covers it; disable it if you see doubles.")
 end

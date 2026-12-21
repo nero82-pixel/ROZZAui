@@ -36,10 +36,7 @@ end
 -- Disenchant block (Goldwright source): possible mats, chance, value range, and the
 -- chance-weighted average compared with selling the item to a vendor.
 local GetItemInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo
-local function addOnLoaded(name)
-  local f = (C_AddOns and C_AddOns.IsAddOnLoaded) or IsAddOnLoaded
-  return f and f(name) and true or false
-end
+local addOnLoaded = R.AddOnOn
 
 local function MatLabel(id)
   local name, _, quality, _, _, _, _, _, _, icon = GetItemInfo(id)

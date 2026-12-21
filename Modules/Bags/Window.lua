@@ -298,6 +298,9 @@ local function NewWindow(kind, globalName)
   return self
 end
 
+R:Movable("bags", { label = "Bags", module = "bags", window = true, at = { "BOTTOMRIGHT", -70, 110 }, db = function() return db(), "pos" end })
+R:Movable("bank", { label = "Bank", module = "bags", window = true, at = { "TOPLEFT", 40, -110 }, db = function() return db(), "bankPos" end })
+
 function Win:Build()
   if self.frame then return end
   local isBank = self.kind == "bank"
@@ -306,14 +309,8 @@ function Win:Build()
   W.Skin(f, "bg", "line", R.db.ui.alpha)
   f:SetFrameStrata("HIGH")
   f:SetToplevel(true)
-  f:SetClampedToScreen(true)
-  f:SetMovable(true)
   f:EnableMouse(true)
   f:SetScale(R.db.ui.scale)
-  local pos = isBank and db().bankPos or db().pos
-  if pos.point then f:SetPoint(pos.point, UIParent, pos.relPoint, pos.x, pos.y)
-  elseif isBank then f:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 40, -110)
-  else f:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", -70, 110) end
   f:Hide()
   table.insert(UISpecialFrames, self.globalName)
   if isBank then f:SetScript("OnHide", function() self:OnBankHidden() end)
@@ -325,13 +322,7 @@ function Win:Build()
   W.Fill(bar, "bar"):SetAllPoints()
   local sep = W.Line(bar, true, "lineSoft"); sep:SetPoint("BOTTOMLEFT"); sep:SetPoint("BOTTOMRIGHT")
   bar:EnableMouse(true)
-  bar:RegisterForDrag("LeftButton")
-  bar:SetScript("OnDragStart", function() f:StartMoving() end)
-  bar:SetScript("OnDragStop", function()
-    f:StopMovingOrSizing()
-    local p, _, rp, x, y = f:GetPoint()
-    pos.point, pos.relPoint, pos.x, pos.y = p, rp, x, y
-  end)
+  R.Move.Attach(isBank and "bank" or "bags", f, bar)
 
   local logo = W.Frame(bar, 20, 20, "bar", "gold"); logo:SetPoint("LEFT", 12, 0)
   W.Text(logo, "R", 12, "gold", "title", "CENTER"):SetPoint("CENTER")

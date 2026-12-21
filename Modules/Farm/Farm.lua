@@ -204,28 +204,19 @@ end
 ---------------------------------------------------------------------------
 -- Mini tracker (on screen while a session runs)
 ---------------------------------------------------------------------------
+R:Movable("farm", { label = "Farming tracker", module = "farm", at = { "TOPRIGHT", -200, -220 },
+  db = function() return M.db, "trackerPos" end, on = function() return M.db.showTracker end, build = function() M:BuildTracker() end })
+
 function M:BuildTracker()
   if self.tracker then return end
-  local db = self.db
   local f = CreateFrame("Frame", "ROZZAuiFarm", UIParent, "BackdropTemplate")
   self.tracker = f
   W.Skin(f, "bg", "line", 0.9)
   f:SetSize(230, 112)
   f:SetFrameStrata("MEDIUM")
-  f:SetClampedToScreen(true)
-  f:SetMovable(true)
   f:EnableMouse(true)
-  f:RegisterForDrag("LeftButton")
-  f:SetScript("OnDragStart", function(s) s:StartMoving() end)
-  f:SetScript("OnDragStop", function(s)
-    s:StopMovingOrSizing()
-    local p, _, rp, x, y = s:GetPoint()
-    db.trackerPos.point, db.trackerPos.relPoint, db.trackerPos.x, db.trackerPos.y = p, rp, x, y
-  end)
-  local pos = db.trackerPos
-  if pos.point then f:SetPoint(pos.point, UIParent, pos.relPoint, pos.x, pos.y)
-  else f:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -200, -220) end
   f:SetScale(R.db.ui.scale)
+  R.Move.Attach("farm", f)
   f:Hide()
 
   local head = CreateFrame("Frame", nil, f)

@@ -607,6 +607,9 @@ end
 ---------------------------------------------------------------------------
 -- Reminder button (secure: casting needs your click or key press)
 ---------------------------------------------------------------------------
+R:Movable("buffs", { label = "Buff reminder", module = "buffs", shift = true, at = { "CENTER", 0, -170 },
+  db = function() return M.db, "pos" end, on = function() return M.db.reminder end })
+
 function M:BuildButton()
   if self.btn then return end
   local b = CreateFrame("Button", "ROZZAuiBuffButton", UIParent, "SecureActionButtonTemplate, BackdropTemplate")
@@ -616,14 +619,6 @@ function M:BuildButton()
   b:RegisterForClicks("LeftButtonUp")
   b:SetAttribute("useOnKeyDown", false)
   b:SetAttribute("unit", "player")
-  b:SetMovable(true); b:SetClampedToScreen(true)
-  b:RegisterForDrag("LeftButton")
-  b:SetScript("OnDragStart", function(s) if IsShiftKeyDown() and not InCombatLockdown() then s:StartMoving() end end)
-  b:SetScript("OnDragStop", function(s)
-    s:StopMovingOrSizing()
-    local p, _, rp, x, y = s:GetPoint()
-    M.db.pos = { p, rp, x, y }
-  end)
   W.Skin(b, "raised", "gold")
   b.icon = b:CreateTexture(nil, "ARTWORK")
   b.icon:SetPoint("TOPLEFT", 3, -3); b.icon:SetPoint("BOTTOMRIGHT", -3, 3)
@@ -662,7 +657,7 @@ function M:BuildButton()
   b:HookScript("OnShow", function(s) if s.cur then M:Note("back in sight") end end)
   RegisterStateDriver(b, "visibility", "[combat] hide; show")
   self.btn = b
-  self:PlaceButton()
+  R.Move.Attach("buffs", b)
 
   -- The mouse wheel has no "release", so a wheel binding only ever sends a
   -- key-down click, which the reminder button (acting on release) ignores.
@@ -684,14 +679,6 @@ function M:BuildButton()
   ]])
   RegisterStateDriver(h, "combat", "[combat] 1; 0")
   self.wheelOwner = h
-end
-
-function M:PlaceButton()
-  local b = self.btn
-  b:ClearAllPoints()
-  local p = self.db.pos
-  if p and p[1] then b:SetPoint(p[1], UIParent, p[2], p[3], p[4])
-  else b:SetPoint("CENTER", UIParent, "CENTER", 0, -170) end
 end
 
 function M:Update()
@@ -771,32 +758,16 @@ end
 -- Options page
 ---------------------------------------------------------------------------
 function M:BuildPage(outer)
-  local scroll, page = W.Scroll(outer)
-  scroll:SetAllPoints()
-  page:SetWidth((outer:GetWidth() and outer:GetWidth() > 0) and outer:GetWidth() or (860 - 168 - 2))
-  local PAD, y = 22, -20
-  W.Text(page, "Buffs", 16, "text", "bold"):SetPoint("TOPLEFT", PAD, y)
-  local sub = W.Text(page, "Out of combat, the next buff that's due shows as an icon: yours first, then your group's. Click it, press its key or roll the wheel to cast it.", 12, "muted")
-  sub:SetPoint("TOPLEFT", PAD, y - 24); sub:SetPoint("RIGHT", page, "RIGHT", -PAD, 0); sub:SetWordWrap(true)
-  y = y - 66
-
-  local function card(label, desc)
-    local row = W.Frame(page, 10, 52, "raised", "lineSoft")
-    row:SetPoint("TOPLEFT", PAD, y); row:SetPoint("TOPRIGHT", -PAD, y)
-    W.Text(row, label, 12, "text", "bold"):SetPoint("TOPLEFT", 12, -10)
-    local d = W.Text(row, desc, 11, "muted"); d:SetPoint("TOPLEFT", 12, -28); d:SetPoint("RIGHT", -170, 0)
-    y = y - 60
-    return row
-  end
-  local function toggle(row, key, after)
-    W.Toggle(row, function() return M.db[key] end, function(v) M.db[key] = v; if after then after() end; M:Update() end):SetPoint("RIGHT", -12, 0)
-  end
+  local scroll, page = W.Page(outer)
+  local L = W.Cards(page, { db = function() return M.db end, after = function() M:Update() end })
+  local card, toggle, caps = L.card, L.toggle, L.caps
+  L.head("Buffs", "Out of combat, the next buff that's due shows as an icon: yours first, then your group's. Click it, press its key or roll the wheel to cast it.", 60)
 
   -- your class's buffs
-  W.Caps(page, "Your buffs (this character)"):SetPoint("TOPLEFT", PAD, y); y = y - 20
+  caps("Your buffs (this character)")
   local defs = self:Defs()
   if #defs == 0 then
-    local t = W.Text(page, "Nothing to keep up for your class yet.", 11, "muted"); t:SetPoint("TOPLEFT", PAD, y); y = y - 26
+    local t = W.Text(page, "Nothing to keep up for your class yet.", 11, "muted"); t:SetPoint("TOPLEFT", 22, L.y); L.y = L.y - 26
   end
   for _, def in ipairs(defs) do
     local known = {}
@@ -820,42 +791,31 @@ function M:BuildPage(outer)
       b:SetPoint("RIGHT", -64, 0)
     end
   end
-  y = y - 6
+  L.y = L.y - 6
 
   -- buffing other people
   local castable = {}
   for _, def in ipairs(defs) do if def.others then castable[#castable + 1] = def.label end end
   if #castable > 0 then
-    y = y - 6
-    W.Caps(page, "Other players"):SetPoint("TOPLEFT", PAD, y); y = y - 20
+    caps("Other players")
     toggle(card("Buff your group", "Party and raid members in range, after your own buffs."), "group")
     toggle(card("Use the group version", "When 3 or more in one group need it and you have the reagent."), "groupSpells")
     toggle(card("Buff your target", "A friendly player you target who isn't in your group, while above " .. (M.db.nearbyMana or 50) .. "% mana."), "nearby")
   end
 
-  if M.BuildConsumables then
-    y = y - 6
-    M:BuildConsumables(card, function(label) W.Caps(page, label):SetPoint("TOPLEFT", PAD, y); y = y - 20 end)
-  end
-  if M.BuildBreathOptions then
-    y = y - 6
-    M:BuildBreathOptions(card, function(label) W.Caps(page, label):SetPoint("TOPLEFT", PAD, y); y = y - 20 end, toggle)
-  end
-  y = y - 6
-  W.Caps(page, "Reminder"):SetPoint("TOPLEFT", PAD, y); y = y - 20
+  if M.BuildConsumables then M:BuildConsumables(card, caps) end
+  if M.BuildBreathOptions then M:BuildBreathOptions(card, caps, toggle) end
+  caps("Reminder")
   toggle(card("Show the reminder", "The icon for the next missing buff. Shift-drag it to move it."), "reminder")
-  local REF = { 1, 2, 3, 5, 10 }
-  local r = card("Refresh when under", "A buff with less time than this left counts as missing.")
-  local function ri() for i, v in ipairs(REF) do if v >= (M.db.refreshMin or 3) then return i end end return #REF end
-  local st = W.Stepper(r, ri, function(i) M.db.refreshMin = REF[i]; M:Update() end, 1, 1, #REF, function(i) return REF[i] .. " min" end)
-  st:SetWidth(110); st:SetPoint("RIGHT", -12, 0)
+  L.stepper(card("Refresh when under", "A buff with less time than this left counts as missing."), { 1, 2, 3, 5, 10 },
+    function() return M.db.refreshMin or 3 end, function(v) M.db.refreshMin = v; M:Update() end, function(v) return v .. " min" end)
   toggle(card("Buff with the mouse wheel", "While a class buff is due, rolling the wheel casts it. Consumables are click only. Back to zooming once you're buffed, and always in combat."), "wheel")
   toggle(card("Pause while mounted", "Also on flight paths."), "pauseMounted")
   toggle(card("Pause in cities and inns", "No reminders while resting."), "pauseResting")
 
   local note = W.Text(page, "Key binding: Options > Key Bindings > AddOns > ROZZAui > Cast next buff.", 11, "muted")
-  note:SetPoint("TOPLEFT", PAD, y - 6)
-  scroll:SetContentHeight(-y + 40)
+  note:SetPoint("TOPLEFT", 22, L.y - 6)
+  scroll:SetContentHeight(-L.y + 40)
 end
 
 ---------------------------------------------------------------------------
@@ -905,10 +865,5 @@ function M:OnEnable()
   R:Every(20, function() if not InCombatLockdown() then M:Update() end end)
   soon()
 
-  local isLoaded = (C_AddOns and C_AddOns.IsAddOnLoaded) or IsAddOnLoaded
-  for _, other in ipairs({ "BuffTap" }) do
-    if isLoaded and isLoaded(other) then
-      R:Print(other .. " is still enabled. ROZZAui Buffs covers its reminders; disable it if you see doubles.")
-    end
-  end
+  R:Overlaps({ "BuffTap" }, "ROZZAui Buffs covers its reminders; disable it if you see doubles.")
 end

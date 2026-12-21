@@ -277,28 +277,18 @@ local STEPS_MONEY = { 0, 1, 5, 10, 25, 50, 100, 500, 1000, 5000, 10000, 50000 }
 local STEPS_SEC = { 3, 5, 10, 15, 30, 60 }
 
 function E.BuildTab(host)
-  local scroll, tab = W.Scroll(host)
-  scroll:SetAllPoints()
-  tab:SetWidth((host:GetWidth() and host:GetWidth() > 0) and host:GetWidth() or 690)
-  local PAD, y = 18, -16
+  local scroll, tab = W.Page(host)
+  local PAD = 18
+  local L = W.Cards(tab, { pad = PAD, y = -16 })
 
   local intro = W.Text(tab, "While the auction house is open and watching is on, ROZZAui checks every item's lowest buyout every few seconds. "
     .. "Finds pop up beside the auction house with a Buy button. Buyouts only, never bids, and nothing is bought without your click.", 11, "muted")
-  intro:SetPoint("TOPLEFT", PAD, y); intro:SetPoint("RIGHT", tab, "RIGHT", -PAD, 0); intro:SetWordWrap(true)
-  y = y - 46
+  intro:SetPoint("TOPLEFT", PAD, L.y); intro:SetPoint("RIGHT", tab, "RIGHT", -PAD, 0); intro:SetWordWrap(true)
+  L.y = L.y - 46
 
-  local function row(label, desc)
-    local r = W.Frame(tab, 10, 52, "raised", "lineSoft")
-    r:SetPoint("TOPLEFT", PAD, y); r:SetPoint("TOPRIGHT", -PAD, y)
-    W.Text(r, label, 12, "text", "bold"):SetPoint("TOPLEFT", 12, -10)
-    local d = W.Text(r, desc, 11, "muted"); d:SetPoint("TOPLEFT", 12, -28); d:SetPoint("RIGHT", -250, 0)
-    y = y - 60
-    return r
-  end
+  local function row(label, desc) return L.card(label, desc, 180) end
   local function stepper(r, key, steps, default, fmt, x)
-    local function idx() for i, v in ipairs(steps) do if v >= (db()[key] or default) then return i end end return #steps end
-    local st = W.Stepper(r, idx, function(i) db()[key] = steps[i]; R:Fire("SNIPER_CHANGED") end, 1, 1, #steps, function(i) return fmt(steps[i]) end)
-    st:SetWidth(110); st:SetPoint("RIGHT", x or -12, 0)
+    L.stepper(r, steps, function() return db()[key] or default end, function(v) db()[key] = v; R:Fire("SNIPER_CHANGED") end, fmt, 110, x)
   end
   local money = function(v) return v == 0 and "any" or T.Money(v) end
 
@@ -328,14 +318,11 @@ function E.BuildTab(host)
   end):SetPoint("RIGHT", -12, 0)
 
   -- rules: whole groups of items at once
-  y = y - 6
-  W.Caps(tab, "Rules"):SetPoint("TOPLEFT", PAD, y); y = y - 18
+  L.caps("Rules")
   local rhint = W.Text(tab, "Flag every item that fits: quality or better, required level in the range, under your max price and/or a share of its market value.", 11, "muted")
-  rhint:SetPoint("TOPLEFT", PAD, y); rhint:SetPoint("RIGHT", tab, "RIGHT", -PAD, 0); rhint:SetWordWrap(true)
-  y = y - 32
-  local radd = W.Frame(tab, 10, 52, "raised", "lineSoft")
-  radd:SetPoint("TOPLEFT", PAD, y); radd:SetPoint("TOPRIGHT", -PAD, y)
-  y = y - 60
+  rhint:SetPoint("TOPLEFT", PAD, L.y); rhint:SetPoint("RIGHT", tab, "RIGHT", -PAD, 0); rhint:SetWordWrap(true)
+  L.y = L.y - 32
+  local radd = L.card()
   local function box(parent, w, hint, numeric)
     local b = CreateFrame("EditBox", nil, parent, "BackdropTemplate")
     W.Skin(b, "field", "lineSoft"); b:SetSize(w, 26); b:SetAutoFocus(false)
@@ -404,18 +391,15 @@ function E.BuildTab(host)
     r.label:SetText(S.RuleLabel(it.rule))
     r.on:Refresh()
   end)
-  rlist:SetPoint("TOPLEFT", PAD, y)
+  rlist:SetPoint("TOPLEFT", PAD, L.y)
   rlist:SetPoint("RIGHT", tab, "RIGHT", -PAD, 0)
   rlist:SetHeight(34 * 4)
   tab.rlist = rlist
-  y = y - 34 * 4 - 10
+  L.y = L.y - 34 * 4 - 10
 
   -- snipe list
-  y = y - 6
-  W.Caps(tab, "Snipe list"):SetPoint("TOPLEFT", PAD, y); y = y - 20
-  local add = W.Frame(tab, 10, 52, "raised", "lineSoft")
-  add:SetPoint("TOPLEFT", PAD, y); add:SetPoint("TOPRIGHT", -PAD, y)
-  y = y - 60
+  L.caps("Snipe list")
+  local add = L.card()
   local function field(w, hint)
     local b = CreateFrame("EditBox", nil, add, "BackdropTemplate")
     W.Skin(b, "field", "lineSoft"); b:SetSize(w, 26); b:SetAutoFocus(false)
@@ -502,11 +486,11 @@ function E.BuildTab(host)
       r.name:SetText(P.Name(it.id) .. T.Hex("muted", "  " .. label) .. T.Money(math.floor(o.worth), o.under and "warn" or nil))
     end
   end)
-  list:SetPoint("TOPLEFT", PAD, y)
+  list:SetPoint("TOPLEFT", PAD, L.y)
   list:SetPoint("RIGHT", tab, "RIGHT", -PAD, 0)
   list:SetHeight(34 * 8)
   tab.list = list
-  scroll:SetContentHeight(-y + 34 * 8 + 20)
+  scroll:SetContentHeight(-L.y + 34 * 8 + 20)
 
   function host:Fill() list:SetItems(E.ListItems()); rlist:SetItems(E.RuleItems()) end
 end

@@ -19,28 +19,22 @@ function Strip:Dirty(id)
   for _, s in ipairs(self.slots) do if s.id == id then s.wait = nil end end
 end
 
+R:Movable("strip", { label = "Info strip", shift = true, fix = "TOP",
+  on = function() return R.db.ui.showStrip and #Strip.slots > 0 end,
+  get = function() return "TOP", "TOP", R.db.ui.stripX, R.db.ui.stripY end,
+  set = function(x, y) R.db.ui.stripX, R.db.ui.stripY = x, y end,
+  clear = function() R.db.ui.stripX, R.db.ui.stripY = R.defaults.ui.stripX, R.defaults.ui.stripY end })
+
 function Strip:Build()
   if self.frame then return end
   local f = CreateFrame("Frame", "ROZZAuiStrip", UIParent, "BackdropTemplate")
   self.frame = f
   f:SetHeight(26)
   f:SetFrameStrata("MEDIUM")
-  f:SetClampedToScreen(true)
   W.Skin(f, "bg", "line", 0.82)
-  f:SetPoint("TOP", UIParent, "TOP", R.db.ui.stripX, R.db.ui.stripY)
   f:SetScale(R.db.ui.scale)
-  f:SetMovable(true)
   f:EnableMouse(true)
-  f:RegisterForDrag("LeftButton")
-  f:SetScript("OnDragStart", function(self) if IsShiftKeyDown() then self:StartMoving() end end)
-  f:SetScript("OnDragStop", function(self)
-    self:StopMovingOrSizing()
-    local cx = (self:GetLeft() + self:GetRight()) / 2 - UIParent:GetWidth() / 2 / self:GetScale()
-    local top = self:GetTop() - UIParent:GetTop() / self:GetScale()
-    R.db.ui.stripX, R.db.ui.stripY = math.floor(cx), math.floor(top)
-    self:ClearAllPoints()
-    self:SetPoint("TOP", UIParent, "TOP", R.db.ui.stripX, R.db.ui.stripY)
-  end)
+  R.Move.Attach("strip", f)
 
   self.cells, self.seps = {}, {}
   self:Layout()

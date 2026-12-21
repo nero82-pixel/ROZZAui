@@ -89,6 +89,10 @@ local function ShortNumber(v)
   return tostring(math.floor(v + 0.5))
 end
 
+R:Movable("threat", { label = "Threat meter", module = "threat", at = { "BOTTOMRIGHT", -330, 240 },
+  db = function() return M.db, "pos" end,
+  build = function() if not M.frame:IsShown() then M.frame:SetHeight(HEAD_H + 6 + M.db.rows * (ROW_H + 2)) end end })
+
 function M:Build()
   if self.frame then return end
   local db = self.db
@@ -97,19 +101,9 @@ function M:Build()
   W.Skin(f, "bg", "line", 0.88)
   f:SetWidth(db.width)
   f:SetFrameStrata("MEDIUM")
-  f:SetClampedToScreen(true)
-  f:SetMovable(true)
   f:EnableMouse(true)
-  f:RegisterForDrag("LeftButton")
-  f:SetScript("OnDragStart", function(s) s:StartMoving() end)
-  f:SetScript("OnDragStop", function(s)
-    s:StopMovingOrSizing()
-    local p, _, rp, x, y = s:GetPoint()
-    db.pos.point, db.pos.relPoint, db.pos.x, db.pos.y = p, rp, x, y
-  end)
-  if db.pos.point then f:SetPoint(db.pos.point, UIParent, db.pos.relPoint, db.pos.x, db.pos.y)
-  else f:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", -330, 240) end
   f:SetScale(R.db.ui.scale)
+  R.Move.Attach("threat", f)
   f:Hide()
 
   local head = CreateFrame("Frame", nil, f)
@@ -290,27 +284,20 @@ local function ShowNumber(fs, v)
   if not pcall(fs.SetText, fs, v) then fs:SetText(T.Hex("muted", "protected")) end
 end
 
+R:Movable("dps", { label = "DPS meter", module = "threat", at = { "TOPLEFT", 12, -12 },
+  db = function() return M.db, "dpsPos" end, on = function() return M.db.dps end,
+  build = function() if not M.dpsFrame:IsShown() then M.dpsFrame:SetHeight(22 + DPS_MAX * (DPS_ROW + 1)) end end })
+
 function M:BuildDps()
   if self.dpsFrame then return end
-  local db = self.db
   local f = CreateFrame("Frame", "ROZZAuiDps", UIParent, "BackdropTemplate")
   self.dpsFrame = f
   W.Skin(f, "bg", "line", 0.8)
   f:SetWidth(DPS_W)
   f:SetFrameStrata("MEDIUM")
-  f:SetClampedToScreen(true)
-  f:SetMovable(true)
   f:EnableMouse(true)
-  f:RegisterForDrag("LeftButton")
-  f:SetScript("OnDragStart", function(s) s:StartMoving() end)
-  f:SetScript("OnDragStop", function(s)
-    s:StopMovingOrSizing()
-    local p, _, rp, x, y = s:GetPoint()
-    db.dpsPos.point, db.dpsPos.relPoint, db.dpsPos.x, db.dpsPos.y = p, rp, x, y
-  end)
-  if db.dpsPos.point then f:SetPoint(db.dpsPos.point, UIParent, db.dpsPos.relPoint, db.dpsPos.x, db.dpsPos.y)
-  else f:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 12, -12) end
   f:SetScale(R.db.ui.scale)
+  R.Move.Attach("dps", f)
   f.title = W.Caps(f, "DPS"); T.SetColor(f.title, "gold")
   f.title:SetPoint("TOPLEFT", 6, -5)
   f.rows = {}
@@ -407,39 +394,20 @@ end
 -- Hub page
 ---------------------------------------------------------------------------
 function M:BuildPage(page)
-  local PAD, y = 22, -20
-  W.Text(page, "Threat", 16, "text", "bold"):SetPoint("TOPLEFT", PAD, y)
-  local sub = W.Text(page, "Shows in combat with an enemy targeted. Drag it to move it.", 12, "muted")
-  sub:SetPoint("TOPLEFT", PAD, y - 24)
-  y = y - 56
-
-  local function card(label, desc)
-    local row = W.Frame(page, 10, 52, "raised", "lineSoft")
-    row:SetPoint("TOPLEFT", PAD, y); row:SetPoint("TOPRIGHT", -PAD, y)
-    W.Text(row, label, 12, "text", "bold"):SetPoint("TOPLEFT", 12, -10)
-    W.Text(row, desc, 11, "muted"):SetPoint("TOPLEFT", 12, -28)
-    y = y - 60
-    return row
-  end
-
-  local r1 = card("Show when solo", "Off: only when you're in a group or have a pet out.")
-  W.Toggle(r1, function() return M.db.showSolo end, function(v) M.db.showSolo = v end):SetPoint("RIGHT", -12, 0)
-
-  local r2 = card("Rows", "How many players to list.")
-  local st = W.Stepper(r2, function() return M.db.rows end, function(v) M.db.rows = v end, 1, 3, 15, function(v) return tostring(v) end)
-  st:SetPoint("RIGHT", -12, 0)
-
-  local r3 = card("Position it", "Shows test bars for 20 seconds so you can drag the meters where you want them.")
+  local L = W.Cards(page, { db = function() return M.db end })
+  local card, toggle = L.card, L.toggle
+  L.head("Threat", "Shows in combat with an enemy targeted. Drag it to move it.", 56)
+  toggle(card("Show when solo", "Off: only when you're in a group or have a pet out."), "showSolo")
+  W.Stepper(card("Rows", "How many players to list."), function() return M.db.rows end, function(v) M.db.rows = v end, 1, 3, 15, tostring):SetPoint("RIGHT", -12, 0)
+  local r3 = card("Position it", "Shows test bars for 20 seconds so you can drag the meters where you want them.", 220)
   local tb = W.Button(r3, "Threat test", "primary", function() M:Test() end)
   tb:SetPoint("RIGHT", -12, 0)
   W.Button(r3, "DPS test", "secondary", function() M:TestDps() end):SetPoint("RIGHT", tb, "LEFT", -6, 0)
-
-  local r4 = card("DPS meter", "Tiny meter for you and your party, top left by default. Each fight starts fresh; the last one stays up after combat.")
-  W.Toggle(r4, function() return M.db.dps end, function(v) M.db.dps = v; M:UpdateDps() end):SetPoint("RIGHT", -12, 0)
+  toggle(card("DPS meter", "Tiny meter for you and your party, top left by default. Each fight starts fresh; the last one stays up after combat."), "dps", function() M:UpdateDps() end)
 
   local info = W.Text(page, "Bars: green is safe, orange is getting close, red means you have or are about to pull aggro. "
     .. "\"protected\" means Forever is hiding that unit's threat from addons right now.", 11, "muted")
-  info:SetPoint("TOPLEFT", PAD, y - 6); info:SetPoint("RIGHT", page, "RIGHT", -PAD, 0)
+  info:SetPoint("TOPLEFT", 22, L.y - 6); info:SetPoint("RIGHT", page, "RIGHT", -22, 0)
   info:SetWordWrap(true)
 end
 
@@ -473,8 +441,5 @@ function M:OnEnable()
   R:Every(0.5, function() if InCombatLockdown() then M:UpdateDps() end end)
   self:UpdateDps()
 
-  local isLoaded = (C_AddOns and C_AddOns.IsAddOnLoaded) or IsAddOnLoaded
-  if isLoaded and isLoaded("ForeverThreat") then
-    R:Print("ForeverThreat is still enabled. ROZZAui Threat replaces it; disable it to avoid two meters.")
-  end
+  R:Overlaps({ "ForeverThreat" }, "ROZZAui Threat replaces it; disable it to avoid two meters.")
 end

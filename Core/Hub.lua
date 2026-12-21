@@ -5,6 +5,7 @@ local Hub = {}
 R.Hub = Hub
 
 local RAIL_W, TITLE_H = 168, 44
+R:Movable("hub", { label = "ROZZAui window", window = true, at = { "CENTER", 0, 40 }, db = function() return R.db.ui, "hub" end })
 
 function Hub:Build()
   if self.frame then return end
@@ -15,13 +16,6 @@ function Hub:Build()
   f:SetToplevel(true)
   f:SetClampedToScreen(true)
   W.Skin(f, "bg", "line", R.db.ui.alpha)
-  local pos = R.db.ui.hub
-  if pos.point then
-    f:SetPoint(pos.point, UIParent, pos.relPoint, pos.x, pos.y)
-  else
-    f:SetPoint("CENTER", 0, 40)
-  end
-  f:SetMovable(true)
   f:EnableMouse(true)
   f:Hide()
   table.insert(UISpecialFrames, "ROZZAuiHub") -- Esc closes it
@@ -34,13 +28,7 @@ function Hub:Build()
   local sep = W.Line(bar, true, "lineSoft")
   sep:SetPoint("BOTTOMLEFT"); sep:SetPoint("BOTTOMRIGHT")
   bar:EnableMouse(true)
-  bar:RegisterForDrag("LeftButton")
-  bar:SetScript("OnDragStart", function() f:StartMoving() end)
-  bar:SetScript("OnDragStop", function()
-    f:StopMovingOrSizing()
-    local p, _, rp, x, y = f:GetPoint()
-    pos.point, pos.relPoint, pos.x, pos.y = p, rp, x, y
-  end)
+  R.Move.Attach("hub", f, bar)
 
   local logo = W.Frame(bar, 22, 22, "bar", "gold")
   logo:SetPoint("LEFT", 14, 0)

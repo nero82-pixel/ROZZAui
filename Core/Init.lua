@@ -72,6 +72,15 @@ end
 function R:After(sec, fn) C_Timer.After(sec, self:Guard("timer", fn)) end
 function R:Every(sec, fn) return C_Timer.NewTicker(sec, self:Guard("repeating timer", fn)) end
 
+-- Is another addon on? Overlaps says so in chat for each of these that is
+local IsLoaded = (C_AddOns and C_AddOns.IsAddOnLoaded) or IsAddOnLoaded
+function R.AddOnOn(name) return IsLoaded and IsLoaded(name) and true or false end
+function R:Overlaps(names, advice)
+  for _, name in ipairs(names) do
+    if self.AddOnOn(name) then self:Print(name .. " is still enabled. " .. advice) end
+  end
+end
+
 local function merge(dst, src)
   for k, v in pairs(src) do
     if type(v) == "table" then

@@ -78,7 +78,10 @@ function Mixin(o) return o end
 BackdropTemplateMixin = {}
 function wipe(t) for k in pairs(t) do t[k] = nil end return t end
 UIParent = newObj("Frame"); UIParent.__w = 1920
-function UIParent.GetTop() return 1080 end
+function UIParent.GetTop() return UIParent.__h > 0 and UIParent.__h or 1080 end
+function UIParent.GetBottom() return 0 end
+function UIParent.GetLeft() return 0 end
+function UIParent.GetRight() return UIParent.__w end
 UISpecialFrames = {}
 STANDARD_TEXT_FONT = "Fonts\\FRIZQT__.TTF"
 NUM_BAG_SLOTS = 4

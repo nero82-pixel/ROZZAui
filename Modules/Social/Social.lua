@@ -321,45 +321,18 @@ end
 -- Hub page
 ---------------------------------------------------------------------------
 function M:BuildPage(outer)
-  local scroll, page = W.Scroll(outer)
-  scroll:SetAllPoints()
-  page:SetWidth((outer:GetWidth() and outer:GetWidth() > 0) and outer:GetWidth() or (860 - 168 - 2))
-  local PAD, y = 22, -20
-  W.Text(page, "Social", 16, "text", "bold"):SetPoint("TOPLEFT", PAD, y)
-  y = y - 40
-  local function card(label, desc, get, set)
-    local row = W.Frame(page, 10, 52, "raised", "lineSoft")
-    row:SetPoint("TOPLEFT", PAD, y); row:SetPoint("TOPRIGHT", -PAD, y)
-    W.Text(row, label, 12, "text", "bold"):SetPoint("TOPLEFT", 12, -10)
-    W.Text(row, desc, 11, "muted"):SetPoint("TOPLEFT", 12, -28)
-    W.Toggle(row, get, set):SetPoint("RIGHT", -12, 0)
-    y = y - 60
-  end
-  card("Thank people who buff you", "A /thank emote at whoever buffed you. Never in combat or mid-cast, and only for buffs of a minute or more.",
-    function() return M.db.thank end, function(v) M.db.thank = v end)
+  local scroll, page = W.Page(outer)
+  local L = W.Cards(page, { db = function() return M.db end })
+  L.head("Social", nil, 40)
+  L.toggle(L.card("Thank people who buff you", "A /thank emote at whoever buffed you. Never in combat or mid-cast, and only for buffs of a minute or more."), "thank")
   local function stepper(label, desc, key, steps, unit)
-    local row = W.Frame(page, 10, 52, "raised", "lineSoft")
-    row:SetPoint("TOPLEFT", PAD, y); row:SetPoint("TOPRIGHT", -PAD, y)
-    W.Text(row, label, 12, "text", "bold"):SetPoint("TOPLEFT", 12, -10)
-    W.Text(row, desc, 11, "muted"):SetPoint("TOPLEFT", 12, -28)
-    local function idx()
-      for i, v in ipairs(steps) do if v >= (M.db[key] or steps[1]) then return i end end
-      return #steps
-    end
-    local function fmt(i)
-      local v = steps[i]
+    L.stepper(L.card(label, desc, 140), steps, function() return M.db[key] or steps[1] end, function(v) M.db[key] = v end, function(v)
       if unit then return v .. " " .. unit end
       return v < 60 and (v .. " sec") or (v % 60 == 0 and (math.floor(v / 60) .. " min") or (string.format("%.1f min", v / 60)))
-    end
-    local st = W.Stepper(row, idx, function(i) M.db[key] = steps[i] end, 1, 1, #steps, fmt)
-    st:SetWidth(120); st:SetPoint("RIGHT", -12, 0)
-    y = y - 60
+    end, 120)
   end
   do
-    local row = W.Frame(page, 10, 52, "raised", "lineSoft")
-    row:SetPoint("TOPLEFT", PAD, y); row:SetPoint("TOPRIGHT", -PAD, y)
-    W.Text(row, "Thank with", 12, "text", "bold"):SetPoint("TOPLEFT", 12, -10)
-    W.Text(row, "A random one of these each time.", 11, "muted"):SetPoint("TOPLEFT", 12, -28)
+    local row = L.card("Thank with", "A random one of these each time.")
     local prev
     for i = #M.THANK_EMOTES, 1, -1 do
       local id, label = M.THANK_EMOTES[i][1], M.THANK_EMOTES[i][2]
@@ -373,18 +346,15 @@ function M:BuildPage(outer)
       if prev then c:SetPoint("RIGHT", prev, "LEFT", -4, 0) else c:SetPoint("RIGHT", -12, 0) end
       prev = c
     end
-    y = y - 60
   end
-  card("Thank everyone", "On: each person who buffs you gets their own thank, a few seconds apart, never more than the limit below. Off: one thank at a time.",
-    function() return M.db.thankEveryone end, function(v) M.db.thankEveryone = v end)
+  L.toggle(L.card("Thank everyone", "On: each person who buffs you gets their own thank, a few seconds apart, never more than the limit below. Off: one thank at a time."), "thankEveryone")
   stepper("When thanking everyone, at most", "Thanks in any one minute. They're always at least 5 seconds apart.", "perMinute", { 2, 3, 4, 6, 8, 10 }, "a minute")
   stepper("Otherwise, one thank every", "With Thank everyone off, however many people buff you.", "cooldown", { 30, 60, 120, 300, 600 })
   stepper("Same person again after", "Someone who keeps buffing you is thanked once, not every time.", "perPerson", { 300, 600, 1800, 3600 })
-  card("Skip your group", "Don't thank party or raid members for their buffs.",
-    function() return M.db.skipGroup end, function(v) M.db.skipGroup = v end)
-  card("Emote wheel on the ` key", "Hold ` , point at an emote and let go. It plays at your target if you have one.",
-    function() return M.db.bindWheel end, function(v) M.db.bindWheel = v; M:ApplyBinding() end)
+  L.toggle(L.card("Skip your group", "Don't thank party or raid members for their buffs."), "skipGroup")
+  L.toggle(L.card("Emote wheel on the ` key", "Hold ` , point at an emote and let go. It plays at your target if you have one."), "bindWheel", function() M:ApplyBinding() end)
 
+  local PAD, y = 22, L.y
   local lh = W.Text(page, "On the wheel", 13, "text", "bold"); lh:SetPoint("TOPLEFT", PAD, y - 6)
   local x, row = PAD, 0
   for _, e in ipairs(M.WHEEL) do
@@ -408,10 +378,5 @@ function M:OnEnable()
   R:On("PLAYER_REGEN_DISABLED", function() M:CloseWheel(false) end)
   self:ApplyBinding()
 
-  local isLoaded = (C_AddOns and C_AddOns.IsAddOnLoaded) or IsAddOnLoaded
-  for _, other in ipairs({ "TFTB", "EmoteForever" }) do
-    if isLoaded and isLoaded(other) then
-      R:Print(other .. " is still enabled. ROZZAui Social replaces it; disable it to avoid double emotes.")
-    end
-  end
+  R:Overlaps({ "TFTB", "EmoteForever" }, "ROZZAui Social replaces it; disable it to avoid double emotes.")
 end

@@ -7,6 +7,18 @@ R.Dock = Dock
 
 local BTN, PAD = 34, 5
 
+R:Movable("dock", { label = "Dock", shift = true, fix = "TOPRIGHT", note = "Drag it up or down the edge.",
+  get = function() return "TOPRIGHT", "TOPRIGHT", 1, R.db.ui.dockY end,
+  set = function(_, y) R.db.ui.dockY = y end,
+  clear = function() R.db.ui.dockY = R.defaults.ui.dockY end,
+  after = function() Dock:PlaceTab() end })
+
+function Dock:PlaceTab()
+  if not self.tab then return end
+  self.tab:ClearAllPoints()
+  self.tab:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", 0, R.db.ui.dockY - 20)
+end
+
 function Dock:Build()
   if self.frame then return end
   local f = CreateFrame("Frame", "ROZZAuiDock", UIParent, "BackdropTemplate")
@@ -16,9 +28,7 @@ function Dock:Build()
   f:SetFrameStrata("HIGH")
   f:SetFrameLevel(20)
   f:SetToplevel(true)
-  f:SetClampedToScreen(true)
   W.Skin(f, "bg", "line", 0.82)
-  f:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", 1, R.db.ui.dockY)
   f:SetScale(R.db.ui.scale)
 
   local grip = f:CreateTexture(nil, "ARTWORK")
@@ -67,17 +77,8 @@ function Dock:Build()
   f:SetScale(R:FitScale(nil, -y + PAD))
 
   -- move with Shift + drag (vertical only)
-  f:SetMovable(true)
   f:EnableMouse(true)
-  f:RegisterForDrag("LeftButton")
-  f:SetScript("OnDragStart", function(self) if IsShiftKeyDown() then self:StartMoving() end end)
-  f:SetScript("OnDragStop", function(self)
-    self:StopMovingOrSizing()
-    local top = self:GetTop() - UIParent:GetTop() / self:GetScale()
-    R.db.ui.dockY = math.floor(top)
-    self:ClearAllPoints()
-    self:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", 1, R.db.ui.dockY)
-  end)
+  R.Move.Attach("dock", f)
   f:SetScript("OnEnter", function() Dock:Wake() end)
   f:SetScript("OnLeave", function() Dock:Sleep() end)
 
@@ -86,7 +87,6 @@ function Dock:Build()
   self.tab = tab
   tab:SetSize(8, 64)
   tab:SetFrameStrata("HIGH")
-  tab:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", 0, R.db.ui.dockY - 20)
   local tt = tab:CreateTexture(nil, "ARTWORK")
   tt:SetPoint("TOPRIGHT"); tt:SetPoint("BOTTOMRIGHT")
   tt:SetWidth(5)
@@ -103,8 +103,7 @@ function Dock:Apply()
   self.frame:SetShown(not tucked and not self.combatHidden)
   self.tab:SetShown(tucked and not self.combatHidden)
   self.frame:SetScale(R:FitScale(nil, self.frame:GetHeight()))
-  self.tab:ClearAllPoints()
-  self.tab:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", 0, R.db.ui.dockY - 20)
+  self:PlaceTab()
 end
 
 -- Tucked mode: show while the mouse is near, hide shortly after it leaves.

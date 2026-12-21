@@ -80,13 +80,16 @@ local SKULL = "Interface\\AddOns\\ROZZAui\\Media\\Procs\\swd_skull"
 local EYES = "Interface\\AddOns\\ROZZAui\\Media\\Procs\\swd_eyes"
 local FADE = 0.6 -- starts showing this far above the line (0.6 = at 160% of it)
 
+R:Movable("skull", { label = "Shadow Word: Death", module = "procs", at = { "CENTER", 0, 200 },
+  db = function() return M.db, "swdPos" end, build = function() M:BuildDeath() end,
+  on = function() return M.db.swd and select(2, UnitClass("player")) == "PRIEST" end })
+
 function M:BuildDeath()
   if self.swd then return self.swd end
   local f = CreateFrame("Frame", "ROZZAuiDeath", UIParent)
   f:SetFrameStrata("LOW")
-  f:SetMovable(true); f:SetClampedToScreen(true); f:EnableMouse(false)
-  local p = self.db.swdPos
-  if p and p[1] then f:SetPoint(p[1], UIParent, p[2], p[3], p[4]) else f:SetPoint("CENTER", UIParent, "CENTER", 0, 200) end
+  f:EnableMouse(false)
+  R.Move.Attach("skull", f)
   f.inner = CreateFrame("Frame", nil, f)
   f.inner:SetAllPoints()
   f.tex = f.inner:CreateTexture(nil, "ARTWORK")
@@ -112,13 +115,6 @@ function M:BuildDeath()
       s.lit = false; s.eyes:SetAlpha(0)
     end
   end))
-  f:RegisterForDrag("LeftButton")
-  f:SetScript("OnDragStart", function(s) s:StartMoving() end)
-  f:SetScript("OnDragStop", function(s)
-    s:StopMovingOrSizing()
-    local a, _, rp, x, y = s:GetPoint()
-    M.db.swdPos = { a, rp, x, y }
-  end)
   f.testing = false
   f:Hide()
   self.swd = f

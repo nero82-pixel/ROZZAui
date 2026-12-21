@@ -447,26 +447,15 @@ end
 -- Options tab
 ---------------------------------------------------------------------------
 local function BuildOptions(host)
-  local scroll, tab = W.Scroll(host)
-  scroll:SetAllPoints()
-  tab:SetWidth((host:GetWidth() and host:GetWidth() > 0) and host:GetWidth() or 690)
-  local y = -18
+  local scroll, tab = W.Page(host)
+  local L = W.Cards(tab, { pad = PAD, y = -18 })
   local function opt(label, desc, get, set)
-    local row = W.Frame(tab, 10, 52, "raised", "lineSoft")
-    row:SetPoint("TOPLEFT", PAD, y); row:SetPoint("TOPRIGHT", -PAD, y)
-    local t = W.Text(row, label, 12, "text", "bold"); t:SetPoint("TOPLEFT", 12, -10)
-    local d = W.Text(row, desc, 11, "muted"); d:SetPoint("TOPLEFT", 12, -28); d:SetPoint("RIGHT", -60, 0)
-    local tg = W.Toggle(row, get, function(v) set(v); R:Fire("PRICES_CHANGED") end)
-    tg:SetPoint("RIGHT", -12, 0)
-    y = y - 60
-    return tg
+    return L.switch(label, desc, get, function(v) set(v); R:Fire("PRICES_CHANGED") end)
   end
   -- AH price source: Auctioneer or Goldwright
   do
-    local row = W.Frame(tab, 10, 52, "raised", "lineSoft")
-    row:SetPoint("TOPLEFT", PAD, y); row:SetPoint("TOPRIGHT", -PAD, y)
-    W.Text(row, "AH price source", 12, "text", "bold"):SetPoint("TOPLEFT", 12, -10)
-    local d = W.Text(row, "", 11, "muted"); d:SetPoint("TOPLEFT", 12, -28); d:SetPoint("RIGHT", -200, 0)
+    local row = L.card("AH price source", "", 224)
+    local d = row.desc
     local chips = {}
     local function paint()
       for id, c in pairs(chips) do
@@ -498,7 +487,6 @@ local function BuildOptions(host)
     row:SetScript("OnShow", paint)
     tab.paintSource = paint
     paint()
-    y = y - 60
   end
 
   opt("Prices on item tooltips", "Vendor sell, vendor buy and AH lowest, each and for the stack.",
@@ -510,29 +498,16 @@ local function BuildOptions(host)
   opt("Buy flags on tooltips", "Flags items you can buy on the AH and vendor, or craft and vendor, for a profit.",
     function() return db().flagTooltip end, function(v) db().flagTooltip = v end)
 
-  -- minimum profit for a buy flag
-  local STEPS = { 1, 5, 10, 25, 50, 100, 200, 500, 1000, 2500, 5000, 10000 }
-  local row = W.Frame(tab, 10, 52, "raised", "lineSoft")
-  row:SetPoint("TOPLEFT", PAD, y); row:SetPoint("TOPRIGHT", -PAD, y)
-  W.Text(row, "Buy flag minimum profit", 12, "text", "bold"):SetPoint("TOPLEFT", 12, -10)
-  W.Text(row, "Profit per item before an item is flagged.", 11, "muted"):SetPoint("TOPLEFT", 12, -28)
-  local function idx()
-    for i, v in ipairs(STEPS) do if v >= (db().flagMin or 10) then return i end end
-    return #STEPS
-  end
-  local st = W.Stepper(row, idx, function(i) db().flagMin = STEPS[i] end, 1, 1, #STEPS, function(i) return T.Money(STEPS[i]) end)
-  st:SetWidth(130); st:SetPoint("RIGHT", -12, 0)
-  y = y - 60
+  L.stepper(L.card("Buy flag minimum profit", "Profit per item before an item is flagged."),
+    { 1, 5, 10, 25, 50, 100, 200, 500, 1000, 2500, 5000, 10000 }, function() return db().flagMin or 10 end, function(v) db().flagMin = v end, T.Money, 130)
 
   opt("Neutral auction house (15% cut)", "Off: 5%. On: 15%. With Goldwright, its measured cut is used instead.",
     function() return db().ahCut == 15 end, function(v) db().ahCut = v and 15 or 5 end)
   opt("Disenchant estimates", "Craft-and-disenchant profit in crafting, and (with Goldwright) possible mats and value on gear tooltips.",
     function() return db().disenchant end, function(v) db().disenchant = v end)
   do
-    local row = W.Frame(tab, 10, 52, "raised", "lineSoft")
-    row:SetPoint("TOPLEFT", PAD, y); row:SetPoint("TOPRIGHT", -PAD, y)
-    W.Text(row, "Disenchant mats priced at", 12, "text", "bold"):SetPoint("TOPLEFT", 12, -10)
-    local d = W.Text(row, "", 11, "muted"); d:SetPoint("TOPLEFT", 12, -28); d:SetPoint("RIGHT", -230, 0)
+    local row = L.card("Disenchant mats priced at", "", 212)
+    local d = row.desc
     local chips = {}
     local function paint()
       local cur = db().deMatPrice or "market"
@@ -549,23 +524,11 @@ local function BuildOptions(host)
     end
     row:SetScript("OnShow", paint)
     paint()
-    y = y - 60
   end
-  do
-    local STEPS = { 0, 5, 10, 15, 20, 25, 30 }
-    local row = W.Frame(tab, 10, 52, "raised", "lineSoft")
-    row:SetPoint("TOPLEFT", PAD, y); row:SetPoint("TOPRIGHT", -PAD, y)
-    W.Text(row, "Shopping list safety margin", 12, "text", "bold"):SetPoint("TOPLEFT", 12, -10)
-    W.Text(row, "Knocked off the disenchant value before working out what to pay. Disenchants are luck, so leave room.", 11, "muted"):SetPoint("TOPLEFT", 12, -28)
-    local function idx()
-      for i, v in ipairs(STEPS) do if v >= (db().shopMargin or 10) then return i end end
-      return #STEPS
-    end
-    local st = W.Stepper(row, idx, function(i) db().shopMargin = STEPS[i]; R:Fire("PRICES_CHANGED") end, 1, 1, #STEPS, function(i) return STEPS[i] .. "%" end)
-    st:SetWidth(110); st:SetPoint("RIGHT", -12, 0)
-    y = y - 60
-  end
-  scroll:SetContentHeight(-y + 10)
+  L.stepper(L.card("Shopping list safety margin", "Knocked off the disenchant value before working out what to pay. Disenchants are luck, so leave room.", 130),
+    { 0, 5, 10, 15, 20, 25, 30 }, function() return db().shopMargin or 10 end, function(v) db().shopMargin = v; R:Fire("PRICES_CHANGED") end,
+    function(v) return v .. "%" end)
+  scroll:SetContentHeight(-L.y + 10)
   function host:Fill() if tab.paintSource then tab.paintSource() end end
 end
 

@@ -2929,5 +2929,121 @@ step("procs rest when nothing is up", function()
   for _, u in ipairs(undo) do u() end
   assert(ok, err)
 end)
+do
+  local MV = R.Move
+  -- a frame that knows where it is: SetPoint is worked out against the screen (1920x1080)
+  local function real(f, w, h, scale)
+    f.__w, f.__h, f.GetScale = w, h, function() return scale or 1 end
+    f.GetEffectiveScale = f.GetScale
+    f.SetPoint = function(s, p, rel, rp, x, y)
+      s.at = { p, rp, x, y }
+      local sw, sh = 1920 / (scale or 1), 1080 / (scale or 1)
+      local function edge(name, W_, H_) return name:find("LEFT") and 0 or name:find("RIGHT") and W_ or W_ / 2, name:find("BOTTOM") and 0 or name:find("TOP") and H_ or H_ / 2 end
+      local sx, sy = edge(rp, sw, sh)
+      local fx, fy = edge(p, w, h)
+      s.l, s.b = sx + x - fx, sy + y - fy
+    end
+    f.GetLeft = function(s) return s.l end
+    f.GetRight = function(s) return s.l + s.__w end
+    f.GetBottom = function(s) return s.b end
+    f.GetTop = function(s) return s.b + s.__h end
+    f.GetCenter = function(s) return s.l + s.__w / 2, s.b + s.__h / 2 end
+  end
+  local function undo(f) for _, k in ipairs({ "GetScale", "GetEffectiveScale", "SetPoint", "GetLeft", "GetRight", "GetBottom", "GetTop", "GetCenter" }) do f[k] = nil end end
+
+  step("every movable piece is registered with what it needs", function()
+    local want = { "hub", "dock", "strip", "breath", "buffs", "finder", "flight", "skull", "procs", "brackets", "pips", "threat", "dps", "farm", "bags", "bank" }
+    for _, id in ipairs(want) do local d = MV.byId[id]; assert(d and d.label and (d.at or d.get), id) end
+    assert(#MV.list == #want, "count " .. #MV.list)
+    for _, id in ipairs({ "dock", "strip", "buffs", "procs", "brackets", "pips", "threat", "dps" }) do assert(MV.byId[id].frame, id .. " attached") end
+  end)
+  step("dragging saves from the nearest corner, at any scale", function()
+    local d, f = MV.byId.threat, R.modules.threat.frame
+    local saved = R.modules.threat.db.pos
+    R.modules.threat.db.pos = {}
+    for _, scale in ipairs({ 1, 0.8, 1.25 }) do
+      real(f, 230, 100, scale)
+      MV.Reset("threat"); assert(f.at[1] == "BOTTOMRIGHT" and f.at[3] == -330 and f.at[4] == 240)
+      f.__scripts.OnDragStart(f)
+      f.l, f.b = 30, 1080 / scale - 100 - 40 -- dropped 30 in and 40 down from the top left
+      f.__scripts.OnDragStop(f)
+      local p = R.modules.threat.db.pos
+      assert(p[1] == "TOPLEFT" and p[2] == "TOPLEFT" and p[3] == 30 and p[4] == -40, scale .. ": " .. table.concat(p, " "))
+      assert(f.l == 30 and f.b == 1080 / scale - 140, "stays where it was dropped")
+    end
+    undo(f); R.modules.threat.db.pos = saved
+  end)
+  step("spots saved the old way still count", function()
+    local f, T2 = R.modules.threat.frame, R.modules.threat
+    local saved = T2.db.pos
+    real(f, 230, 100)
+    T2.db.pos = { point = "LEFT", relPoint = "LEFT", x = 55, y = 7 }; MV.Place("threat")
+    assert(f.at[1] == "LEFT" and f.at[3] == 55 and f.at[4] == 7)
+    MV.Reset("threat"); assert(f.at[1] == "BOTTOMRIGHT")
+    undo(f); T2.db.pos = saved
+  end)
+  step("dock slides up and down only; strip keeps its top anchor", function()
+    local f, g = R.Dock.frame, R.Strip.frame
+    local ui = R.db.ui
+    local a, b, c = ui.dockY, ui.stripX, ui.stripY
+    real(f, 44, 400); real(g, 300, 26)
+    MV.Place("dock"); MV.Place("strip")
+    SHIFT = false; f.__scripts.OnDragStart(f); f.l = 500; f.__scripts.OnDragStop(f); assert(ui.dockY == a, "needs Shift")
+    MV.Place("dock")
+    SHIFT = true
+    f.__scripts.OnDragStart(f); f.l, f.b = 700, 1080 - 400 - 300; f.__scripts.OnDragStop(f)
+    assert(ui.dockY == -300 and f.at[1] == "TOPRIGHT" and f.at[3] == 1, "dock " .. ui.dockY)
+    g.__scripts.OnDragStart(g); g.l, g.b = 960 - 150 + 80, 1080 - 26 - 50; g.__scripts.OnDragStop(g)
+    assert(ui.stripX == 80 and ui.stripY == -50, ui.stripX .. " " .. ui.stripY)
+    SHIFT = nil
+    MV.Reset("dock"); MV.Reset("strip"); assert(ui.dockY == -196 and ui.stripX == 0 and ui.stripY == -12)
+    undo(f); undo(g); ui.dockY, ui.stripX, ui.stripY = a, b, c
+  end)
+  step("move mode: a box over each piece, dragging one moves it", function()
+    SlashCmdList.ROZZAUI("move")
+    assert(MV.active and MV.panel:IsShown() and not (R.Hub.frame and R.Hub.frame:IsShown()))
+    local shown = {}
+    for _, d in ipairs(MV.list) do if d.box and d.box.used then shown[#shown + 1] = d.id end end
+    print("  boxes:", table.concat(shown, " "))
+    assert(not (MV.byId.bags.box or MV.byId.hub.box), "windows have a title bar")
+    assert(not (MV.byId.skull.box and MV.byId.skull.box.used), "skull is for priests")
+    for _, id in ipairs({ "dock", "strip", "buffs", "breath", "procs", "brackets", "pips", "threat", "dps", "flight", "farm" }) do
+      assert(MV.byId[id].box and MV.byId[id].box.used, "no box for " .. id)
+    end
+    local PM = R.modules.procs
+    local d, f = MV.byId.brackets, PM.holder
+    real(f, 440, 322); MV.Reset("brackets")
+    real(d.box, 150, 30); MV.Sync()
+    d.box.l, d.box.b = 960 - 75, 580 - 15 -- over the middle of the brackets
+    d.box.__scripts.OnDragStart(d.box)
+    d.box.l, d.box.b = d.box.l + 25, d.box.b - 60
+    d.box.__scripts.OnDragStop(d.box)
+    local p = PM.db.bracketPos
+    assert(p[1] == "CENTER" and p[3] == 25 and p[4] == -20, table.concat(p, " "))
+    d.box.__scripts.OnMouseUp(d.box, "RightButton")
+    assert(#PM.db.bracketPos == 0 and f.at[4] == 40, "right-click puts it back")
+    undo(f); undo(d.box)
+    MV.panel:Hide()
+    assert(not MV.active and not d.box:IsShown(), "closing the panel ends it")
+  end)
+  step("move mode ends when a fight starts, and won't start in one", function()
+    MV.Start(); assert(MV.active)
+    FIRE("PLAYER_REGEN_DISABLED"); assert(not MV.active and not MV.panel:IsShown())
+    FIRE("PLAYER_REGEN_ENABLED")
+    local c = InCombatLockdown; InCombatLockdown = function() return true end
+    MV.Start(); local on = MV.active
+    local pos = R.modules.finder.db.pos; R.modules.finder.db.pos = { "LEFT", "LEFT", 9, 9 }
+    SlashCmdList.ROZZAUI("reset"); local kept = R.modules.finder.db.pos[3] == 9
+    InCombatLockdown = c; R.modules.finder.db.pos = pos
+    assert(not on and kept)
+  end)
+  step("reset puts everything back, built or not", function()
+    local FL, HU = R.modules.flight, R.db.ui
+    FL.db.pos = { "LEFT", "LEFT", 9, 9 }; HU.hub = { point = "TOP", relPoint = "TOP", x = 1, y = 1 }
+    R.modules.bags.db.bankPos = { point = "TOP", relPoint = "TOP", x = 1, y = 1 }; HU.dockY = -20
+    SlashCmdList.ROZZAUI("reset")
+    assert(not FL.db.pos[1] and not HU.hub.point and not R.modules.bags.db.bankPos.point and HU.dockY == -196)
+  end)
+end
 print("ERRORS:", #ERRORS)
 for _, e in ipairs(ERRORS) do print("  ", e) end
