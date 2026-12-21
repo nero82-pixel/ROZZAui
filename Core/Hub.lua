@@ -147,13 +147,14 @@ function Hub:Open(id)
     self.pages[m.id] = page
     local ok, err = pcall(m.BuildPage, m, page)
     if not ok then
+      R:Error(m.name .. " page", err)
       local e = W.Text(page, "This page hit an error: " .. tostring(err), 12, "loss")
       e:SetPoint("TOPLEFT", 18, -18); e:SetWidth(560); e:SetWordWrap(true)
     end
   end
   page:Show()
   self:SetFooter("")
-  if page.OnShow then pcall(page.OnShow, page) end
+  if page.OnShow then R:Try(m.name .. " page", page.OnShow, page) end
   self.current = m.id
   self.title:SetText(m.name)
   self:Select(m.id)

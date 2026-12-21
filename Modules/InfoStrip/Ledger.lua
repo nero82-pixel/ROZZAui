@@ -186,6 +186,14 @@ function L.Incoming(name)
   }
 end
 
+-- Just the total (the strip asks every second)
+function L.Due()
+  local c = L.Char()
+  local due = c.mail or 0
+  for _, e in ipairs(c.sold) do due = due + (e.net or 0) end
+  return due
+end
+
 function L.SpentTotal()
   local s, t = L.Session(), 0
   for _, k in ipairs(CATS) do t = t + (s.spent[k] or 0) end
@@ -230,7 +238,7 @@ function L:Enable()
 
   R:On("AUCTION_HOUSE_SHOW", function()
     at.ah = true
-    C_Timer.After(1.5, function() if at.ah then QueryOwned() end end)
+    R:After(1.5, function() if at.ah then QueryOwned() end end)
   end)
   R:On("AUCTION_HOUSE_CLOSED", function() at.ah = false end)
   R:On("OWNED_AUCTIONS_UPDATED", ReadOwned)

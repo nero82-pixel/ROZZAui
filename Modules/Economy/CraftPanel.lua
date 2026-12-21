@@ -412,7 +412,7 @@ function CP:Hook()
     local info = form and form.GetRecipeInfo and form:GetRecipeInfo()
     if info and info.recipeID then CP:Show(info.recipeID, pf) else CP:Hide() end
   end
-  self.Update = function() C_Timer.After(0, current) end
+  self.Update = function() R:After(0, current) end
   local form = pf.CraftingPage and pf.CraftingPage.SchematicForm
   if form and form.Init then hooksecurefunc(form, "Init", self.Update) end
   if EventRegistry then

@@ -242,7 +242,7 @@ function M:BuildWheel()
     f.slots[i] = s
   end
 
-  f:SetScript("OnUpdate", function() M:TrackWheel() end)
+  f:SetScript("OnUpdate", R:Guard("emote wheel", function() M:TrackWheel() end))
 end
 
 function M:Select(i)
@@ -403,7 +403,7 @@ end
 -- Enable
 ---------------------------------------------------------------------------
 function M:OnEnable()
-  R:On("UNIT_AURA", function(unit, info) M:OnAura(unit, info) end)
+  R:OnUnit("player", "UNIT_AURA", function(unit, info) M:OnAura(unit, info) end)
   R:On("PLAYER_REGEN_ENABLED", function() if M.bindPending then M.bindPending = false; M:ApplyBinding() end end)
   R:On("PLAYER_REGEN_DISABLED", function() M:CloseWheel(false) end)
   self:ApplyBinding()

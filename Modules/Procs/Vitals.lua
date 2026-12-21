@@ -268,14 +268,18 @@ function M:BuildVitals()
   v.mp = Globe(v, "mana")
   v.hp.pulse:Play(); v.mp.pulse:Play()
   local next = 0
+  local drawn = 0
+  local function Frame(s)
+    local t = GetTime()
+    if t >= next then next = t + 0.05; M:UpdateVitals() end
+    -- slow drifting shapes: 30 times a second looks the same as every frame
+    if t - drawn >= 0.03 then drawn = t; Animate(s.hp, t); Animate(s.mp, t) end
+  end
   v:SetScript("OnUpdate", function(s)
-    local ok, err = pcall(function()
-      local t = GetTime()
-      if t >= next then next = t + 0.05; M:UpdateVitals() end
-      Animate(s.hp, t); Animate(s.mp, t)
-    end)
+    local ok, err = pcall(Frame, s)
     if not ok then
       s:SetScript("OnUpdate", nil)
+      R:Error("globes", err)
       R:Print("Health and mana globes stopped: " .. tostring(err))
     end
   end)
@@ -294,7 +298,7 @@ function M:TestVitals()
   v.mp.warn:SetAlpha(1); v.mp.warn2:SetAlpha(1); v.mp.label:SetText("Life Tap"); v.mp.warn:Show()
   v:Show()
   R:Print("Health and mana globes: test for 15 seconds (low health, and a Life Tap reminder).")
-  C_Timer.After(15, function()
+  R:After(15, function()
     if v.testing == run then v.testing = nil; M:UpdateVitals() end
   end)
 end

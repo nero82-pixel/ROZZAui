@@ -1,5 +1,7 @@
 -- ROZZAui info strip: a slim pill at the top of the screen.
 -- Modules add slots with R.Strip:AddSlot(id, { order, text = fn, onClick = fn, tooltip = fn(lines) })
+-- text is asked for every second; every = n asks every n seconds instead, and
+-- R.Strip:Dirty(id) at the next second (for something an event tells you about).
 local _, R = ...
 local T, W = R.T, R.W
 local Strip = { slots = {} }
@@ -11,6 +13,10 @@ function Strip:AddSlot(id, def)
   table.insert(self.slots, def)
   table.sort(self.slots, function(a, b) return a.order < b.order end)
   if self.frame then self:Layout() end
+end
+
+function Strip:Dirty(id)
+  for _, s in ipairs(self.slots) do if s.id == id then s.wait = nil end end
 end
 
 function Strip:Build()
@@ -38,7 +44,7 @@ function Strip:Build()
 
   self.cells, self.seps = {}, {}
   self:Layout()
-  C_Timer.NewTicker(1, function() Strip:Update() end)
+  R:Every(1, function() Strip:Update() end)
   self:Apply()
 end
 
@@ -61,12 +67,13 @@ function Strip:Layout()
       cell:SetScript("OnDragStop", function() f:GetScript("OnDragStop")(f) end)
       self.cells[i] = cell
     end
-    cell.slot = slot
+    cell.slot, cell.shown = slot, nil
+    slot.wait = nil
     cell:SetScript("OnClick", function() if cell.slot.onClick then cell.slot.onClick() end end)
     cell:SetScript("OnEnter", function(self)
       if self.slot.tooltip then
         local lines = {}
-        local ok, title = pcall(self.slot.tooltip, lines)
+        local ok, title = R:Try("info strip " .. self.slot.id .. " tooltip", self.slot.tooltip, lines)
         if ok then W.Tip(self, title or self.slot.id, lines, "ANCHOR_BOTTOM") end
       end
     end)
@@ -89,19 +96,39 @@ function Strip:Layout()
     cell:Show()
     cell.x = x
   end
-  self:Update()
+  self:Update(true)
 end
 
-function Strip:Update()
+-- Only what changed is touched; all = everything afresh
+function Strip:Update(all)
   if not self.frame or not self.frame:IsShown() then return end
-  local x = 4
+  -- now and then measure it all again: a font can finish loading late
+  self.ticks = (self.ticks or 0) + 1
+  if self.ticks >= 30 then self.ticks, all = 0, true end
+  local moved = all
   for i, slot in ipairs(self.slots) do
     local cell = self.cells[i]
     if cell then
-      local ok, txt = pcall(slot.text)
-      cell.text:SetText(ok and txt or "?")
-      local w = cell.text:GetStringWidth() + 20
-      cell:SetWidth(w)
+      slot.wait = (slot.wait or 1) - 1
+      if all or slot.wait <= 0 then
+        slot.wait = slot.every or 1
+        local ok, txt = R:Try("info strip " .. slot.id, slot.text)
+        txt = ok and txt or "?"
+        if all or cell.shown ~= txt then
+          cell.shown = txt
+          cell.text:SetText(txt)
+          local w = cell.text:GetStringWidth() + 20
+          if w ~= cell.w then cell.w = w; cell:SetWidth(w); moved = true end
+        end
+      end
+    end
+  end
+  if not moved then return end
+  local x = 4
+  for i in ipairs(self.slots) do
+    local cell = self.cells[i]
+    if cell then
+      local w = cell.w or 20
       if i > 1 then
         self.seps[i]:ClearAllPoints()
         self.seps[i]:SetPoint("LEFT", self.frame, "LEFT", x, 0)
@@ -120,7 +147,7 @@ function Strip:Apply()
   local show = R.db.ui.showStrip and #self.slots > 0 and not self.combatHidden
   self.frame:SetShown(show)
   self.frame:SetScale(R.db.ui.scale)
-  if show then self:Update() end
+  if show then self:Update(true) end
 end
 
 function Strip:SetCombat(inCombat)

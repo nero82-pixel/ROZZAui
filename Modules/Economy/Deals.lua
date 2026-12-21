@@ -13,7 +13,8 @@ local function db() return R.modules.economy.db end
 -- Returns { buy, count, profit, route = "vendor"|"craft", via } or nil
 function Deals.Check(itemID, ahEach, atBest)
   local total
-  if not ahEach then
+  local given = ahEach ~= nil
+  if not given then
     ahEach, atBest, total = P.AHMin(itemID)
   end
   if not ahEach then return nil end
@@ -29,8 +30,10 @@ function Deals.Check(itemID, ahEach, atBest)
     if p >= min then best = { profit = p, route = "vendor", out = sell } end
   end
 
+  -- one item at a time (tooltips): the farm values kept for half a minute will do
   local V = R.FarmValues
-  local craft = V and V:Craft(itemID)
+  local craft
+  if V then if given then craft = V:Craft(itemID) else craft = V:Item(itemID).craft end end
   if craft and craft.vendor then
     local p = craft.vendor - ahEach
     if p >= min and (not best or p > best.profit) then

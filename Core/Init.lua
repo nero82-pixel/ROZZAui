@@ -25,6 +25,53 @@ function R:Debug(...)
   if self.db and self.db.debug then self:Print("|cffff8040debug|r", ...) end
 end
 
+---------------------------------------------------------------------------
+-- Error log. Handlers, timers and pages are protected so one fault can't take
+-- the rest down with it; what went wrong is kept here (the last 20, saved) and
+-- mentioned once a session. /rozza errors shows it (Errors.lua).
+---------------------------------------------------------------------------
+local MAX_ERRORS = 20
+R.errors = {} -- newest last: { where, text, n, at, version }; the saved list from InitDB on
+local told = false
+
+function R:Error(where, err)
+  local text = "(hidden by the game)"
+  if not self.IsSecret(err) then
+    local ok, s = pcall(tostring, err)
+    if ok and not self.IsSecret(s) then text = s:gsub("^.-AddOns.ROZZAui.", ""):sub(1, 400) end
+  end
+  where = tostring(where)
+  local e
+  for i, x in ipairs(self.errors) do
+    if x.where == where and x.text == text and x.version == self.version then e = table.remove(self.errors, i); break end
+  end
+  e = e or { where = where, text = text, n = 0, version = self.version }
+  e.n, e.at = e.n + 1, date and date("%d %b %H:%M") or ""
+  table.insert(self.errors, e)
+  while #self.errors > MAX_ERRORS do table.remove(self.errors, 1) end
+  if not told then
+    told = true
+    self:Print("something in ROZZAui hit an error (" .. where .. "). It carries on without it. /rozza errors shows what, to send on.")
+  end
+  self:Debug(where, text)
+end
+
+-- Run fn(...); an error goes to the log. Returns whether it worked, then its results
+function R:Try(where, fn, ...)
+  local ok, a, b = pcall(fn, ...)
+  if not ok then self:Error(where, a) end
+  return ok, a, b
+end
+-- The same as a function to hand to a script or timer
+function R:Guard(where, fn)
+  return function(...)
+    local ok, err = pcall(fn, ...)
+    if not ok then R:Error(where, err) end
+  end
+end
+function R:After(sec, fn) C_Timer.After(sec, self:Guard("timer", fn)) end
+function R:Every(sec, fn) return C_Timer.NewTicker(sec, self:Guard("repeating timer", fn)) end
+
 local function merge(dst, src)
   for k, v in pairs(src) do
     if type(v) == "table" then
@@ -58,9 +105,34 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
   if not list then return end
   for i = 1, #list do
     local ok, err = pcall(list[i], ...)
-    if not ok then R:Debug(event, err) end
+    if not ok then R:Error(event, err) end
   end
 end)
+
+-- The same for a unit event, only for one unit ("player", "target"...): the game
+-- then never wakes us for the other forty people around. fn(unit, ...)
+local unitFrames = {}
+function R:OnUnit(unit, event, fn)
+  local f = unitFrames[unit]
+  if not f then
+    f = CreateFrame("Frame")
+    f.list = {}
+    unitFrames[unit] = f
+    f:SetScript("OnEvent", function(s, ev, ...)
+      local list = s.list[ev]
+      for i = 1, list and #list or 0 do
+        local ok, err = pcall(list[i], ...)
+        if not ok then R:Error(ev, err) end
+      end
+    end)
+  end
+  if not f.list[event] then
+    f.list[event] = {}
+    local ok = pcall(f.RegisterUnitEvent, f, event, unit)
+    if not ok then self:Debug("unknown event", event) end
+  end
+  table.insert(f.list[event], fn)
+end
 
 -- Simple internal messages between modules
 local callbacks = {}
@@ -71,7 +143,7 @@ end
 function R:Fire(msg, ...)
   for _, fn in ipairs(callbacks[msg] or {}) do
     local ok, err = pcall(fn, ...)
-    if not ok then R:Debug(msg, err) end
+    if not ok then R:Error(msg, err) end
   end
 end
 
@@ -135,6 +207,13 @@ function R:InitDB()
   ROZZAuiCharDB = ROZZAuiCharDB or {}
   self.db = merge(ROZZAuiDB, self.defaults)
   self.char = ROZZAuiCharDB
+  -- errors from before the saved data was there go on the end of the saved list
+  if type(self.db.errors) ~= "table" then self.db.errors = {} end
+  if self.errors ~= self.db.errors then
+    for _, e in ipairs(self.errors) do table.insert(self.db.errors, e) end
+    self.errors = self.db.errors
+    while #self.errors > MAX_ERRORS do table.remove(self.errors, 1) end
+  end
   for _, m in ipairs(self.moduleList) do
     self.db.modules[m.id] = self.db.modules[m.id] or {}
     if m.defaults then merge(self.db.modules[m.id], m.defaults) end

@@ -60,6 +60,7 @@ function M:OnEnable(db)
     R.char.recipes = nil
   end
   R.EconTooltip:Enable()
+  R:After(15, function() if R.Shopping then R.Shopping.Later() end end) -- ready before your first cloth tooltip
 
   -- learn vendor buy prices
   R:On("MERCHANT_SHOW", function() P.ScanMerchant() end)
@@ -74,16 +75,16 @@ function M:OnEnable(db)
   R:On("TRADE_SKILL_SHOW", function()
     hook()
     if R.CraftPanel.Update then R.CraftPanel.Update() end
-    C_Timer.After(1, function() R.Recipes:Capture() end)
+    R:After(1, function() R.Recipes:Capture() end)
   end)
   R:On("TRADE_SKILL_LIST_UPDATE", function()
     if R.CraftPanel.Update then R.CraftPanel.Update() end
-    C_Timer.After(0.5, function() R.Recipes:Capture() end)
+    R:After(0.5, function() R.Recipes:Capture() end)
   end)
   R:On("GET_ITEM_INFO_RECEIVED", function()
     if R.CraftPanel.frame and R.CraftPanel.frame:IsShown() and not M.queued then
       M.queued = true
-      C_Timer.After(0.2, function() M.queued = false; R.CraftPanel:Refresh() end)
+      R:After(0.2, function() M.queued = false; R.CraftPanel:Refresh() end)
     end
   end)
   R:Listen("PRICES_CHANGED", function() if R.CraftPanel.frame and R.CraftPanel.frame:IsShown() then R.CraftPanel:Refresh() end end)
@@ -96,8 +97,9 @@ function M:OnEnable(db)
   end)
 
   -- info strip slot
+  R:Listen("PRICES_CHANGED", function() R.Strip:Dirty("ahscan") end)
   R.Strip:AddSlot("ahscan", {
-    order = 40,
+    order = 40, every = 10,
     text = function() return T.Hex("muted", (P.Source() == "goldwright" and "AH data " or "AH scan ")) .. P.ScanAgeText(true) end,
     onClick = function() R.Hub:Open("economy") end,
     tooltip = function(lines)

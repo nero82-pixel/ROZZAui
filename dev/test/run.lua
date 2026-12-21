@@ -316,7 +316,7 @@ step("shopping: buys an in-between mat when that's cheaper than making it", func
   GWDATA[72] = keepLL
   -- craft panel: Cured Medium Hide on the AH at 5s 44c, made from Medium Hide (10c) + Salt (1c): craft it
   GWDATA[9102] = { mv = 544, min = 544, units = 10 }; GWDATA[9104] = { mv = 4, min = 4, units = 50 }
-  R.Recipes.producers = nil
+  R.Recipes.producers = nil; P.Forget()
   local ev = R.Recipes.Evaluate(all["Test Leatherworker"].Leatherworking[303])
   for _, m in ipairs(ev.mats) do print("  craft panel mat:", P.Name(m.id), m.src, math.floor(m.each), "buy", m.buy) end
   local cured = ev.mats[1]
@@ -338,7 +338,7 @@ step("shopping: buys an in-between mat when that's cheaper than making it", func
   -- rows are totals for the amount needed: 2 cured hides, so the buy line is 2 x 5s 44c
   assert(shown[1]:find("^2\195\151") and shown[4]:find("10s 88c"), "rows should show the whole amount")
   -- cheaper on the AH than making it: bought
-  GWDATA[9102] = { mv = 5, min = 5, units = 10 }
+  GWDATA[9102] = { mv = 5, min = 5, units = 10 }; P.Forget()
   ev = R.Recipes.Evaluate(all["Test Leatherworker"].Leatherworking[303])
   print("  cured hide at 5c:", ev.mats[1].src)
   assert(ev.mats[1].src == "ah")
@@ -2725,6 +2725,209 @@ end)
 step("alt item shift-click", function()
   local b = R.Bags:Cached(1); b.entry = { id = 10, link = "|Hitem:10|h[x]|h" }
   b.__scripts.OnClick(b)
+end)
+step("bags: only what you just picked up glows", function()
+  local D, Bags, savedInv = R.BagData, R.Bags, INV
+  local savedGID = GetInventoryItemID
+  INV = {}
+  for _, b in ipairs(D.BAGS) do INV[b] = { size = b < 2 and 16 or 0 } end
+  local WORN = 51
+  GetInventoryItemID = function(_, inv) if inv == 16 then return WORN end end
+  INV[0][1] = { id = 50, count = 20, q = 1 }; INV[0][2] = { id = 50, count = 7, q = 1 }; INV[0][3] = { id = 20, count = 4, q = 1 }
+  Bags:EnsureButtons(D.BAGS)
+  for _, bag in ipairs({ 0, 1 }) do for _, b in pairs(Bags.Pool.secure[bag]) do b.NewItemTexture = NEWOBJ("Texture"); b.rglow = nil end end
+  local function btn(bag, slot) return Bags.Pool.secure[bag][slot] end
+  local function glowing()
+    local n, at = 0, nil
+    for _, c in ipairs(Bags.cells) do if c.btn.rglow then n = n + 1; at = c.btn end end
+    return n, at
+  end
+  local ok, err = pcall(function()
+    FIRE("PLAYER_ENTERING_WORLD", true, false)
+    FIRE("BAG_UPDATE_DELAYED") -- bags filling in during the load
+    Bags:Open()
+    assert(glowing() == 0, "logged in: nothing is new")
+    FLUSH(); Bags:Refresh(); assert(glowing() == 0, "settled: still nothing")
+    INV[0][2].count = 9; FIRE("BAG_UPDATE_DELAYED"); FLUSH()
+    local n, at = glowing(); assert(n == 1 and at == btn(0, 2), "looted 2 cloth: the smaller stack glows")
+    at.__scripts.OnEnter(at); assert(glowing() == 0, "pointed at it: seen")
+    INV[0][1], INV[1][4] = nil, INV[0][1]; FIRE("BAG_UPDATE_DELAYED"); FLUSH(); assert(glowing() == 0, "moved a stack: not new")
+    INV[1][5] = { id = 51, count = 1, q = 2 }; WORN = 52; FIRE("BAG_UPDATE_DELAYED"); FLUSH()
+    assert(glowing() == 0, "took a weapon off: not new")
+    INV[1][6] = { id = 10, count = 1, q = 1 }; FIRE("BAG_UPDATE_DELAYED"); FLUSH(); n, at = glowing(); assert(n == 1 and at == btn(1, 6), "new item glows")
+    INV[1][6] = nil; FIRE("BAG_UPDATE_DELAYED"); FLUSH(); assert(glowing() == 0 and next(D.fresh) == nil, "gone again")
+    INV[1][6] = { id = 10, count = 1, q = 1 }; FIRE("BAG_UPDATE_DELAYED"); FLUSH(); assert(glowing() == 1)
+    Bags:Close(); Bags:Open(); assert(glowing() == 0, "closed the bags: seen")
+    Bags.atBank = true; INV[1][7] = { id = 2692, count = 5, q = 1 }; FIRE("BAG_UPDATE_DELAYED"); FLUSH(); Bags.atBank = false
+    FIRE("BAG_UPDATE_DELAYED"); FLUSH(); assert(glowing() == 0, "out of the bank: not new")
+    INV[2] = { size = 8, [1] = { id = 30, count = 2, q = 1 } }; FIRE("BAG_UPDATE_DELAYED"); FLUSH(); assert(glowing() == 0, "a bag filled in late: not new")
+  end)
+  Bags.atBank = false; Bags:Close()
+  INV, GetInventoryItemID = savedInv, savedGID
+  FIRE("BAG_UPDATE_DELAYED"); FLUSH()
+  assert(ok, err)
+end)
+step("error log: kept, counted, shown", function()
+  local kept = {}
+  for i, e in ipairs(R.errors) do kept[i] = e end
+  local before = #R.errors
+  print("  errors kept during the tests: " .. before)
+  for _, e in ipairs(R.errors) do print("    " .. e.where .. " x" .. e.n .. ": " .. e.text) end
+  wipe(R.errors)
+  assert(R.errors == R.db.errors, "the saved list")
+  R:On("TEST_EVENT", function() error("boom") end)
+  FIRE("TEST_EVENT"); FIRE("TEST_EVENT")
+  assert(#R.errors == 1 and R.errors[1].n == 2 and R.errors[1].where == "TEST_EVENT" and R.errors[1].text:find("boom"), "same error counted")
+  R:After(0, function() error("late") end); FLUSH()
+  assert(#R.errors == 2 and R.errors[2].where == "timer" and R.errors[2].text:find("late"), "timers too")
+  for i = 1, 30 do R:Error("many", "n" .. i) end
+  assert(#R.errors == 20 and R.errors[20].text == "n30", "the last 20")
+  SlashCmdList.ROZZAUI("errors")
+  assert(R.errorBox:IsShown() and R.errorBox.box:GetText():find("n30") and R.errorBox.box:GetText():find("n30") < R.errorBox.box:GetText():find("n29"), "newest first")
+  SlashCmdList.ROZZAUI("errors clear"); assert(#R.errors == 0 and not R.errorBox:IsShown())
+  assert(before == 0, before .. " errors were kept while the tests ran (listed above)")
+end)
+step("prices are kept until they change", function()
+  local P, gw, auc = R.Prices, Goldwright, AucAdvanced
+  local keepSource = R.modules.economy.db.priceSource
+  local ok, err = pcall(function()
+    Goldwright = nil
+    local asked, at, price = 0, 1000, 50
+    AucAdvanced = { Const = {}, API = {
+      QueryImage = function(q) if q.itemId == 777 then asked = asked + 1 end return { { [17] = price, [11] = 1, [20] = "X" } } end,
+      GetMarketValue = function() return 53 end,
+      GetScanStats = function() return { ImageUpdated = at } end } }
+    for _ = 1, 50 do assert(P.AHMin(777) == 50) end
+    assert(asked == 1, "asked the addon once, not " .. asked)
+    price = 40; R:Fire("PRICES_CHANGED"); assert(P.AHMin(777) == 40 and asked == 2, "a setting changed")
+    price = 30; at = 2000
+    local g = GetTime; GetTime = function() return g() + 5 end
+    local m = P.AHMin(777); GetTime = g
+    assert(m == 30, "new scan data is noticed")
+  end)
+  Goldwright, AucAdvanced = gw, auc
+  R.modules.economy.db.priceSource = keepSource
+  P.Forget()
+  assert(ok, err)
+end)
+step("sniper looks at each result once a pass", function()
+  local S2 = R.Sniper
+  local judged, savedJudge = 0, S2.Judge
+  local AH
+  for i = 1, 20 do local k, v = debug.getupvalue(S2.OnBrowse, i); if k == "AH" then AH = v end end
+  local savedGet, savedFull, savedSend = AH.GetBrowseResults, AH.HasFullBrowseResults, S2.Send
+  local n, full = 0, false
+  AH.GetBrowseResults = function() local l = {}; for i = 1, n do l[i] = { itemKey = { itemID = 50000 + i }, minPrice = 100, totalQuantity = 1 } end return l end
+  AH.HasFullBrowseResults = function() return full end
+  S2.Send = function() end
+  S2.Judge = function() judged = judged + 1 end
+  local w, o = S2.watching, S2.browseOurs
+  S2.watching, S2.browseOurs = true, true
+  local ok, err = pcall(function()
+    for pass = 1, 2 do
+      S2.inPass = true; full = false; judged = 0
+      for page = 1, 16 do n = page * 500; full = page == 16; S2.OnBrowse() end
+      assert(judged == 8000, "pass " .. pass .. " judged " .. judged)
+      S2.inPass = true
+    end
+    -- the events come twice for a page: the second has nothing new
+    judged, full, n = 0, false, 500; S2.OnBrowse(); S2.OnBrowse(); assert(judged == 500, "same page twice: " .. judged)
+  end)
+  AH.GetBrowseResults, AH.HasFullBrowseResults, S2.Send, S2.Judge = savedGet, savedFull, savedSend, savedJudge
+  S2.watching, S2.browseOurs, S2.inPass = w, o, false
+  assert(ok, err)
+end)
+step("shopping: tooltips use a list made in the background", function()
+  local SH = R.Shopping
+  SH.Build(true)
+  local id = next(SH.byID)
+  R:Fire("RECIPES_UPDATED")
+  local calls, saved = 0, R.Disenchant.Value
+  R.Disenchant.Value = function(...) calls = calls + 1; return saved(...) end
+  local e = SH.For(id or 50)
+  assert(calls == 0, "nothing worked out while the tooltip is drawn")
+  assert(id == nil or (e and e.id == id), "the last answer meanwhile")
+  FLUSH(); for _ = 1, 40 do FLUSH() end
+  R.Disenchant.Value = saved
+  assert(SH.cache and not SH.job and SH.gen == R.Prices.gen, "ready again")
+end)
+step("info strip only touches what changed", function()
+  local st = R.Strip
+  st:Apply()
+  local reads, sets, places = 0, 0, 0
+  local savedDur = GetInventoryItemDurability
+  GetInventoryItemDurability = function(...) reads = reads + 1; return savedDur(...) end
+  local undo = {}
+  for _, c in ipairs(st.cells) do
+    local c0 = c
+    c.text.SetText = function(s, t) sets = sets + 1; s.__text = t or "" end
+    c.SetPoint = function() places = places + 1 end
+    undo[#undo + 1] = function() c0.text.SetText = nil; c0.SetPoint = nil end
+  end
+  st.ticks = 0
+  for _ = 1, 10 do st:Update() end
+  print("  ten quiet seconds: durability reads", reads, "texts set", sets, "moves", places)
+  local quiet = reads == 0 and sets <= 2 and places == 0
+  FIRE("UPDATE_INVENTORY_DURABILITY"); st:Update()
+  local after = reads
+  for _, u in ipairs(undo) do u() end
+  GetInventoryItemDurability = savedDur
+  assert(quiet, "touched something with nothing new")
+  assert(after == 18, "damaged gear is read once: " .. after)
+end)
+step("bags are scanned once for bags and farming", function()
+  local F = R.modules.farm
+  F:Start()
+  local n, saved = 0, R.BagData.Scan
+  R.BagData.Scan = function(...) n = n + 1; return saved(...) end
+  FIRE("BAG_UPDATE_DELAYED")
+  R.BagData.Scan = saved
+  F:Stop()
+  assert(n == 1, "scans: " .. n)
+end)
+step("other people's buffs don't reach us", function()
+  local n, saved = 0, R.modules.procs.ScanAuras
+  R.modules.procs.ScanAuras = function(...) n = n + 1; return saved(...) end
+  FIRE("UNIT_AURA", "nameplate4", {}); local other = n
+  FIRE("UNIT_AURA", "player", {})
+  R.modules.procs.ScanAuras = saved
+  assert(other == 0 and n >= 1, other .. " " .. n)
+end)
+step("procs rest when nothing is up", function()
+  local P2 = R.modules.procs
+  local asks = 0
+  local undo = {}
+  for _, k in ipairs({ "GetSpellInfo", "GetSpellPowerCost" }) do
+    local f = C_Spell[k]
+    if f then C_Spell[k] = function(...) asks = asks + 1; return f(...) end; undo[#undo + 1] = function() C_Spell[k] = f end end
+  end
+  local gt, now = GetTime, 900000
+  GetTime = function() return now end
+  local savedActive, savedTrace = P2.active, P2.trace
+  P2.active, P2.trace, P2.holding, P2.holdingC, P2.holdingM, P2.nextCost = {}, nil, false, false, false, 0
+  local combat = InCombatLockdown
+  local ok, err = pcall(function()
+    local scans, sc = 0, P2.ScanCosts
+    P2.ScanCosts = function(...) scans = scans + 1; return sc(...) end
+    undo[#undo + 1] = function() P2.ScanCosts = sc end
+    local function run(sec) for _ = 1, sec * 60 do now = now + 1 / 60; P2.holder.__scripts.OnUpdate(P2.holder, 1 / 60) end end
+    run(10); local calm = scans
+    InCombatLockdown = function() return true end
+    FIRE("PLAYER_REGEN_DISABLED"); scans = 0
+    run(10); local fight = scans
+    InCombatLockdown = combat
+    print("  looks in 10 s: resting", calm, "in a fight", fight, "| spell calls", asks)
+    assert(calm <= 6 and fight >= 38, "resting " .. calm .. " fight " .. fight)
+    -- a burst of the same event in one frame: once now, once next frame
+    FLUSH(); scans = 0
+    for _ = 1, 20 do FIRE("SPELL_UPDATE_USABLE") end
+    assert(scans == 1, "burst scans " .. scans)
+    FLUSH(); assert(scans == 2, "and the frame after")
+  end)
+  InCombatLockdown = combat
+  GetTime = gt; P2.active, P2.trace, P2.nextCost = savedActive, savedTrace, 0
+  for _, u in ipairs(undo) do u() end
+  assert(ok, err)
 end)
 print("ERRORS:", #ERRORS)
 for _, e in ipairs(ERRORS) do print("  ", e) end

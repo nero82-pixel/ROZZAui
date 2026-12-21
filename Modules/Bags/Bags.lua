@@ -18,6 +18,7 @@ local M = R:NewModule("bags", {
     showBankSlots = true,
     tooltipCounts = true,
     sellJunk = true,
+    glowNew = true,
     columns = 10,
     bankColumns = 12,
     pos = {},
@@ -75,7 +76,7 @@ local function Request(kind, bag, opener)
   end
   if B:IsShown() ~= before then
     handled = true
-    C_Timer.After(0, function() handled = false end)
+    R:After(0, function() handled = false end)
   end
 end
 
@@ -154,7 +155,7 @@ local function SellJunk()
   selling = true
   local i = 0
   local ticker
-  ticker = C_Timer.NewTicker(0.15, function()
+  ticker = R:Every(0.15, function()
     i = i + 1
     local q = queue[i]
     if not q or not (MerchantFrame and MerchantFrame:IsShown()) then
@@ -197,6 +198,9 @@ function M:BuildPage(page)
     function() return M.db.sellJunk end, function(v) M.db.sellJunk = v end)
   opt("Item counts on tooltips", "How many of an item you have in bags, bank and mail, on this character and your alts.",
     function() return M.db.tooltipCounts end, function(v) M.db.tooltipCounts = v end)
+
+  opt("Glow on new items", "What you've picked up since you last had your bags open. Point at it, or close the bags, to clear it.",
+    function() return M.db.glowNew end, function(v) M.db.glowNew = v; B:MarkNew() end)
 
   local row = W.Frame(page, 10, 52, "raised", "lineSoft")
   row:SetPoint("TOPLEFT", PAD, y); row:SetPoint("TOPRIGHT", -PAD, y)
@@ -250,7 +254,7 @@ function M:OnEnable(db)
   local function queue()
     if dirtyQueued then return end
     dirtyQueued = true
-    C_Timer.After(0.05, function()
+    R:After(0.05, function()
       dirtyQueued = false
       if B:IsShown() then B:Refresh() end
       if BK:IsShown() then BK:Refresh() end
@@ -258,6 +262,8 @@ function M:OnEnable(db)
   end
 
   D.SaveBags()
+  D.Settle()
+  R:On("PLAYER_ENTERING_WORLD", D.Settle)
   R.BagMail:Enable()
   R:Listen("MAIL_RECORD_CHANGED", queue)
   R:On("BAG_UPDATE_DELAYED", function()
@@ -274,7 +280,7 @@ function M:OnEnable(db)
   -- bought a bank tab or bag slot: pick it up, and hide Blizzard's bank again
   local function Bought()
     if not B.atBank then return end
-    C_Timer.After(0.3, function()
+    R:After(0.3, function()
       if InCombatLockdown() then B.needButtons = true else BK:EnsureButtons(D.BANK) end
       D.SaveBank()
       if M.db.replaceBank and not BK.concealed then BK:ConcealBlizzard() end
@@ -285,7 +291,7 @@ function M:OnEnable(db)
   R:On("BANKFRAME_OPENED", function()
     B.atBank = true
     BK:Build()
-    C_Timer.After(0.1, function()
+    R:After(0.1, function()
       BK:EnsureButtons(D.BANK)
       D.SaveBank()
       if M.db.replaceBank then
@@ -317,7 +323,7 @@ function M:OnEnable(db)
   end)
 
   for _, ev in ipairs({ "MERCHANT_SHOW", "MAIL_SHOW", "TRADE_SHOW", "AUCTION_HOUSE_SHOW" }) do R:On(ev, AutoOpen) end
-  R:On("MERCHANT_SHOW", function() C_Timer.After(0.3, SellJunk) end)
+  R:On("MERCHANT_SHOW", function() R:After(0.3, SellJunk) end)
   for _, ev in ipairs({ "MERCHANT_CLOSED", "MAIL_CLOSED", "TRADE_CLOSED", "AUCTION_HOUSE_CLOSED" }) do R:On(ev, AutoClose) end
 
   -- buttons for your own bags exist from login (they can't be made in combat)
@@ -328,7 +334,7 @@ function M:OnEnable(db)
   if TooltipDataProcessor and Enum.TooltipDataType then
     TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, function(tt, data)
       local ok, err = pcall(AddCounts, tt, data)
-      if not ok then R:Debug("bag counts", err) end
+      if not ok then R:Error("bag counts", err) end
     end)
   end
   R:Listen("APPEARANCE_CHANGED", function() B:ApplyAppearance(); BK:ApplyAppearance() end)

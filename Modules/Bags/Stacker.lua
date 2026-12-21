@@ -102,7 +102,7 @@ function S:Stop(msg)
   R:Fire("STACKER", false)
 end
 
-runner:SetScript("OnUpdate", function(_, elapsed)
+runner:SetScript("OnUpdate", R:Guard("stacker", function(_, elapsed)
   if InCombatLockdown() then S:Stop("stopped: you entered combat."); return end
   S.wait = S.wait + elapsed
   -- wait for the last move to settle
@@ -128,7 +128,7 @@ runner:SetScript("OnUpdate", function(_, elapsed)
     S.moved = S.moved + 1
     S.pending = { src = src, dst = dst }
   end
-end)
+end))
 
 function S:StackBags() self:Run("Stack bags", function() return PlanStack(D.BAGS) end) end
 function S:StackBank() self:Run("Stack bank", function() return PlanStack(D.BANK) end) end

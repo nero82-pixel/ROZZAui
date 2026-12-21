@@ -44,15 +44,17 @@ function M:OnEnable()
   local GL = R.GoldLedger
   GL:Enable()
 
+  local was = {}
   R.Strip:AddSlot("gold", {
     order = 10,
     text = function()
-      local money = GetMoney()
-      local diff = money - GL.Session().start
+      local money, start, due = GetMoney(), GL.Session().start, GL.Due()
+      if was.text and was.money == money and was.start == start and was.due == due then return was.text end
+      local diff = money - start
       local s = T.Money(money, "goldText")
       if math.abs(diff) >= 1 then s = s .. "   " .. T.Hex("muted", "Session ") .. T.Signed(diff) end
-      local due = GL.Incoming().total
       if due > 0 then s = s .. "   " .. T.Hex("muted", "AH due ") .. T.Hex("gain", "+") .. T.Money(due) end
+      was.text, was.money, was.start, was.due = s, money, start, due
       return s
     end,
     onClick = function()
@@ -132,8 +134,13 @@ function M:OnEnable()
     end,
   })
 
+  -- free slots and wear only change with these
+  local function look(id) return function() R.Strip:Dirty(id) end end
+  for _, ev in ipairs({ "BAG_UPDATE_DELAYED", "BAG_CONTAINER_UPDATE", "PLAYER_ENTERING_WORLD" }) do R:On(ev, look("bags")) end
+  for _, ev in ipairs({ "UPDATE_INVENTORY_DURABILITY", "PLAYER_EQUIPMENT_CHANGED", "PLAYER_ENTERING_WORLD", "PLAYER_DEAD", "MERCHANT_CLOSED" }) do R:On(ev, look("durability")) end
+
   R.Strip:AddSlot("bags", {
-    order = 20,
+    order = 20, every = 15,
     text = function()
       local free = BagSpace()
       local col = free <= 3 and "loss" or (free <= 10 and "warn" or "text")
@@ -151,7 +158,7 @@ function M:OnEnable()
   })
 
   R.Strip:AddSlot("durability", {
-    order = 30,
+    order = 30, every = 15,
     text = function()
       local d = Durability()
       if not d then return T.Hex("muted", "Durability —") end

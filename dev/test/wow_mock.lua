@@ -51,6 +51,7 @@ function Methods.SetFont() return true end
 function Methods.GetParent(s) return s.__parent end
 function Methods.SetParent(s, p) s.__parent = p end
 function Methods.RegisterEvent(s, e) s.__events[e] = true; EVENT_FRAMES[s] = true end
+function Methods.RegisterUnitEvent(s, e, unit) s.__events[e] = unit; EVENT_FRAMES[s] = true end
 function Methods.IsTradeSkillReady() return true end
 function Methods.GetItem() return nil, nil end
 function Methods.GetOwner(s) return s.__owner end
@@ -63,7 +64,8 @@ function Methods.IsValid() return true end
 EVENT_FRAMES = {}
 function FIRE(event, ...)
   for f in pairs(EVENT_FRAMES) do
-    if f.__events[event] and f.__scripts.OnEvent then
+    local want = f.__events[event]
+    if want and (want == true or want == (...)) and f.__scripts.OnEvent then
       local ok, err = pcall(f.__scripts.OnEvent, f, event, ...)
       if not ok then ERRORS[#ERRORS+1] = event .. ": " .. tostring(err) end
     end
@@ -74,6 +76,7 @@ function CreateFrame(kind, name, parent) local o = newObj(kind, name, parent); i
 function CreateFont(name) local o = newObj("Font", name); return o end
 function Mixin(o) return o end
 BackdropTemplateMixin = {}
+function wipe(t) for k in pairs(t) do t[k] = nil end return t end
 UIParent = newObj("Frame"); UIParent.__w = 1920
 function UIParent.GetTop() return 1080 end
 UISpecialFrames = {}
@@ -355,7 +358,15 @@ function UnregisterStateDriver(f, state) f.__driver = nil end
 function SetOverrideBindingClick(owner, prio, key, btn, mb) BINDS[key] = btn end
 local _clear = ClearOverrideBindings
 function ClearOverrideBindings(owner) BINDS = {}; if _clear then _clear(owner) end end
-KNOWN = {}
+-- spells you know; setting one tells the addon, as the game would
+do
+  local have = {}
+  KNOWN = setmetatable({}, { __index = have, __newindex = function(_, k, v)
+    have[k] = v
+    local pr = ROZZAui and ROZZAui.modules and ROZZAui.modules.procs
+    if pr and pr.ForgetKnown then pr.ForgetKnown() end
+  end })
+end
 SPELLS = { ["Arcane Intellect"] = { 1459, 135932 }, ["Frost Armor"] = { 168, 135843 }, ["Ice Armor"] = { 7302, 135843 }, ["Fireball"] = { 133, 135812 } }
 C_Spell = C_Spell or {}
 C_Spell.GetSpellInfo = function(s)

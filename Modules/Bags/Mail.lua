@@ -46,7 +46,6 @@ function Mail:OnSent()
   local rec = D.CharRecord(p.to)
   for _, it in ipairs(p.items) do Add(rec, it.id, it.count, it.link, it.q) end
   rec.mailUpdated = rec.mailUpdated or time()
-  D.counts = nil
   R:Fire("MAIL_RECORD_CHANGED")
 end
 
@@ -65,7 +64,6 @@ function Mail:ScanInbox()
     end
   end
   rec.mailUpdated = time()
-  D.counts = nil
   R:Fire("MAIL_RECORD_CHANGED")
 end
 
@@ -392,7 +390,7 @@ function Mail:HookSuggest()
   box:HookScript("OnTextChanged", function() Mail:Suggest() end)
   box:HookScript("OnEditFocusGained", function() Mail:LearnFriends(); Mail:Suggest() end)
   -- wait a moment so a click on the list lands before it hides
-  box:HookScript("OnEditFocusLost", function() C_Timer.After(0.2, function() Mail:Suggest() end) end)
+  box:HookScript("OnEditFocusLost", function() R:After(0.2, function() Mail:Suggest() end) end)
   if SendMailFrame then SendMailFrame:HookScript("OnHide", function() if Mail.sug then Mail.sug:Hide() end end) end
   -- The game may replace the box's own change script (its name completion), which
   -- drops our hook: also watch the text ourselves while you're typing in it.
@@ -408,7 +406,7 @@ function Mail:HookSuggest()
     if now ~= s.last then
       s.last = now
       local ok, err = pcall(Mail.Suggest, Mail)
-      if not ok then R:Debug("mail suggest", err) end
+      if not ok then R:Error("mail suggest", err) end
     end
   end)
 end
@@ -418,7 +416,7 @@ function Mail:Enable()
   R:On("BN_FRIEND_INFO_CHANGED", learn)
   R:On("BN_FRIEND_ACCOUNT_ONLINE", learn)
   R:On("FRIENDLIST_UPDATE", learn)
-  R:On("PLAYER_ENTERING_WORLD", function() C_Timer.After(5, learn) end)
+  R:On("PLAYER_ENTERING_WORLD", function() R:After(5, learn) end)
   R:On("MAIL_SHOW", function() learn(); Mail:HookSuggest() end)
   R:On("MAIL_CLOSED", function() if Mail.sug then Mail.sug:Hide() end end)
   if type(SendMail) == "function" then
@@ -429,7 +427,7 @@ function Mail:Enable()
   end
   R:On("MAIL_SEND_SUCCESS", function() Mail:OnSent() end)
   R:On("MAIL_FAILED", function() Mail.pending = nil end)
-  R:On("MAIL_SHOW", function() Mail.open = true; C_Timer.After(0.5, function() Mail:ScanInbox() end) end)
+  R:On("MAIL_SHOW", function() Mail.open = true; R:After(0.5, function() Mail:ScanInbox() end) end)
   R:On("MAIL_INBOX_UPDATE", function() Mail:ScanInbox() end)
   R:On("MAIL_CLOSED", function() Mail:ScanInbox(); Mail.open = false end)
 end

@@ -48,7 +48,7 @@ function M:BuildBreath()
   f.big:SetPoint("TOP"); f.big:SetShadowColor(0, 0, 0, 1); f.big:SetShadowOffset(2, -2)
   f.sub = W.Text(f, "", 16, "text", "bold", "CENTER")
   f.sub:SetPoint("TOP", f.big, "BOTTOM", 0, -4); f.sub:SetShadowColor(0, 0, 0, 1); f.sub:SetShadowOffset(1, -1)
-  f:SetScript("OnUpdate", function(s) s:SetAlpha(0.8 + 0.2 * math.sin(GetTime() * 6)) end)
+  f:SetScript("OnUpdate", function(s) s:SetAlpha(0.8 + 0.2 * math.sin(GetTime() * 6)) end) -- only runs while it shows
   f:RegisterForDrag("LeftButton")
   f:SetScript("OnDragStart", function(s) s:StartMoving() end)
   f:SetScript("OnDragStop", function(s)
@@ -136,22 +136,22 @@ function M:TestBreath()
   Sound()
   f:EnableMouse(true)
   R:Print("Water breathing warning test: drag it where you want it. It goes away in 15 seconds.")
-  C_Timer.After(15, function() M.breathTest = false; f:EnableMouse(false); M:BreathTick() end)
+  R:After(15, function() M.breathTest = false; f:EnableMouse(false); M:BreathTick() end)
 end
 
 function M:EnableBreath()
-  R:On("UNIT_AURA", function(unit) if unit == "player" and M.db.breath and not M.breathQuiet then M:BreathLook(); M:BreathTick() end end)
+  R:OnUnit("player", "UNIT_AURA", function() if M.db.breath and not M.breathQuiet then M:BreathLook(); M:BreathTick() end end)
   R:On("MIRROR_TIMER_START", function(timer) M:BreathBar(timer) end)
   R:On("PLAYER_REGEN_ENABLED", function() if M.db.breath and not M.breathQuiet then M:BreathLook(); M:BreathTick() end end)
   -- buffs can read as missing for a moment around a loading screen
   local function settle()
     M.breathQuiet = true
-    C_Timer.After(3, function() M.breathQuiet = false; if M.db.breath then M:BreathLook() end end)
+    R:After(3, function() M.breathQuiet = false; if M.db.breath then M:BreathLook() end end)
   end
   R:On("PLAYER_LEAVING_WORLD", function() M.breathQuiet = true end)
   R:On("PLAYER_ENTERING_WORLD", settle)
   settle()
-  C_Timer.NewTicker(0.5, function()
+  R:Every(0.5, function()
     if M.breathQuiet then return end
     if M.breathEnd or M.breathGoneAt or (M.breath and M.breath:IsShown()) then M:BreathTick() end
   end)

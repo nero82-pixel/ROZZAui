@@ -79,7 +79,7 @@ function S.Pump()
     -- not yet (our own spacing or the game's throttle): look again shortly
     if S.open and not retrying then
       retrying = true
-      C_Timer.After(0.25, function() retrying = false; S.Pump() end)
+      R:After(0.25, function() retrying = false; S.Pump() end)
     end
     return
   end
@@ -92,7 +92,7 @@ function S.Pump()
   if not ok and R.db.debug then R:Print("sniper request failed: " .. tostring(err)) end
   if #S.queue > 0 and not retrying then
     retrying = true
-    C_Timer.After(0.25, function() retrying = false; S.Pump() end)
+    R:After(0.25, function() retrying = false; S.Pump() end)
   end
 end
 
@@ -160,18 +160,19 @@ end
 function S.Tick(id)
   if id ~= S.loop or not (S.open and S.watching) then return end
   if S.YouAreBusy() then
-    C_Timer.After(1, function() S.Tick(id) end)
+    R:After(1, function() S.Tick(id) end)
     return
   end
   if not S.inPass then
     S.inPass = true
     S.passStarted = GetTime()
+    S.checked = 0
     S.Send("browse", function()
       AH.SendBrowseQuery({ searchString = "", sorts = SortsByPrice(), filters = {}, itemClassFilters = {} })
     end)
   end
   -- next pass: interval after this one started (and only once it's done)
-  C_Timer.After(S.Interval(), function()
+  R:After(S.Interval(), function()
     if S.inPass and GetTime() - (S.passStarted or 0) > 30 then S.inPass = false end -- stuck: start again
     S.Tick(id)
   end)
@@ -182,7 +183,11 @@ function S.OnBrowse()
   if not S.inPass or not S.watching then return end
   if S.browseOurs == false then return end -- the results on screen are from your own search
   local list = AH.GetBrowseResults and AH.GetBrowseResults() or {}
-  S.Check(list)
+  -- the list grows a page at a time: only look at what this page added
+  if S.checkedPass ~= S.passes or #list < (S.checked or 0) then S.checkedPass, S.checked = S.passes, 0 end
+  local from = (S.checked or 0) + 1
+  S.checked = #list
+  S.Check(list, from)
   if AH.HasFullBrowseResults and not AH.HasFullBrowseResults() then
     S.Send("more", function() AH.RequestMoreBrowseResults() end)
   else
@@ -329,14 +334,14 @@ function S.RemoveRule(i)
   R:Fire("SNIPER_CHANGED")
 end
 
--- Returns reason, profit (per unit), worth (per unit), rule, limit (per unit) or nil
-function S.Judge(itemID, price)
-  if price > S.Budget() then return nil end -- can't afford even one
+-- Returns reason, profit (per unit), worth (per unit), rule, limit (per unit) or nil.
+-- budget and cut can be handed in, when judging a whole page at once
+function S.Judge(itemID, price, budget, cut)
+  if price > (budget or S.Budget()) then return nil end -- can't afford even one
   local max = S.ListMax(itemID)
   if max and price <= max then return "list", max - price, max end
   local rule, rworth, rlimit = S.RuleFor(itemID, price)
   if rule then return "rule", rworth - price, rworth, rule, rlimit end
-  local cut = P.Cut()
   -- profit must also be at least this share of what you pay (10s on 10g is 1%: not worth it)
   local minPct = (db().snipeMinPct or 0) / 100
   local function worthIt(profit, min) return profit >= min and profit >= price * minPct end
@@ -347,21 +352,23 @@ function S.Judge(itemID, price)
   if db().snipeDE and R.Disenchant then
     local v = DEOf(itemID)
     if v then
-      local net = v * (1 - cut)
+      local net = v * (1 - (cut or P.Cut()))
       if worthIt(net - price, db().snipeDEMin or 100) then return "de", net - price, net end
     end
   end
   return nil
 end
 
-function S.Check(list)
+function S.Check(list, from)
   local now = GetTime()
-  for _, r in ipairs(list) do
+  local budget, cut = S.Budget(), P.Cut()
+  for i = from or 1, #list do
+    local r = list[i]
     local k = r.itemKey
     local price = r.minPrice
     if k and k.itemID and type(price) == "number" and price > 0 and not IsSecret(price)
        and not (k.battlePetSpeciesID and k.battlePetSpeciesID > 0) then
-      local reason, profit, worth, rule, limit = S.Judge(k.itemID, price)
+      local reason, profit, worth, rule, limit = S.Judge(k.itemID, price, budget, cut)
       local key = KeyOf(k)
       local f = S.finds[key]
       if f and (f.state == "quoting" or f.state == "quoted" or f.state == "buying" or f.state == "bought") then
@@ -902,7 +909,7 @@ function S.Init()
   R:On("BAG_UPDATE_DELAYED", function()
     if S.sweepPending then return end
     S.sweepPending = true
-    C_Timer.After(2, function() S.sweepPending = false; S.SweepTags() end)
+    R:After(2, function() S.sweepPending = false; S.SweepTags() end)
   end)
   R:On("PLAYER_LOGOUT", S.SoundBack)
   R:On("AUCTION_HOUSE_SHOW", function()
@@ -941,7 +948,7 @@ function S.Init()
     S.OnError(msg)
   end)
   R:On("AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION", function() end)
-  C_Timer.NewTicker(1, function() if S.open then S.Watchdog() end end)
+  R:Every(1, function() if S.open then S.Watchdog() end end)
   R:On("AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED", function()
     busyUntil = GetTime() + 5 -- the server dropped one: back off
     if R.db.debug then R:Print("sniper: the auction house dropped a request; slowing down.") end

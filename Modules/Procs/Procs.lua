@@ -64,8 +64,18 @@ M.classes = {}
 function M:Class(file, def) def.file = file; self.classes[file] = def; return def end
 function M:MyClass() return self.classes[select(2, UnitClass("player"))] end
 
-M.Known = function(name) return R.modules.buffs.Known(name) end
 local function GetSpellInfo(s) return R.modules.buffs.SpellInfo(s) end
+-- Spells you know, remembered (it's asked many times a second) until your spells
+-- change. "Don't know it" is only kept a few seconds: spell data can load late.
+local known = {}
+M.Known = function(name)
+  local k = known[name]
+  if k and (k.n or GetTime() < k.till) then return k.n, k.icon end
+  local n, icon = R.modules.buffs.Known(name)
+  known[name] = { n = n, icon = icon, till = GetTime() + 5 }
+  return n, icon
+end
+function M.ForgetKnown() known = {} end
 
 ---------------------------------------------------------------------------
 -- Settings that used to live in Combat cues (and before that, Buffs)
@@ -175,6 +185,10 @@ end
 function M:Layout()
   local f = self.frame
   if not f then return end
+  -- nothing up and nothing to take down
+  local any = next(self.active) ~= nil
+  if not any and not self.laidOut then return end
+  self.laidOut = any
   local list = {}
   for key, a in pairs(self.active) do list[#list + 1] = { key = key, a = a } end
   table.sort(list, function(x, y) return x.a.t < y.a.t end)
@@ -183,6 +197,7 @@ function M:Layout()
   if ok then list = placed
   elseif not self.saidError then
     self.saidError = true
+    R:Error("proc brackets", placed)
     R:Print("proc brackets hit an error, showing icons instead: " .. tostring(placed))
   end
   local n = #list
@@ -311,26 +326,33 @@ function M:BuildBrackets()
     h.sides[side] = b
   end
   h.elapsed = 0
+  local function Frame()
+    local now = GetTime()
+    if h.sides.left:IsShown() or h.sides.right:IsShown() or h.sides.top:IsShown() then M:TickBrackets() end
+    M:TickMinis(); M:TickCounter() -- (both do nothing unless something shows)
+    -- free spells: look four times a second (no event says a cost changed). Out of
+    -- combat with nothing up, buffs can be read and their events tell us: every two.
+    if now >= (M.nextCost or 0) then
+      local hidden = M.AurasHidden()
+      local calm = not next(M.active) and not hidden and not InCombatLockdown()
+      M.nextCost = now + (calm and 2 or 0.25)
+      M:ScanCosts(); M:ScanCDM()
+      if hidden then M:ScanCounters() end -- stacks read from costs change without an event
+    end
+    -- a held proc has no event to end it: look again twice a second
+    if (M.holding or M.holdingC or M.holdingM) and now >= (M.nextHold or 0) then
+      M.nextHold = now + 0.5; M:ScanAuras(); M:ScanCounters(); M:ScanMinis()
+    end
+  end
   h:SetScript("OnUpdate", function(s, el)
     s.elapsed = s.elapsed + el
     if s.elapsed < 0.016 then return end
     s.elapsed = 0
     -- an error here would repeat every frame: stop the animation and say why, once
-    local ok, err = pcall(function()
-      M:TickBrackets(); M:TickMinis(); M:TickCounter()
-      -- a held proc has no event to end it: look again twice a second
-      -- free spells: look four times a second (cheap; no event says a cost changed)
-      if GetTime() >= (M.nextCost or 0) then
-        M.nextCost = GetTime() + 0.25
-        M:ScanCosts(); M:ScanCDM()
-        if M.AurasHidden() then M:ScanCounters() end -- stacks read from costs change without an event
-      end
-      if (M.holding or M.holdingC or M.holdingM) and GetTime() >= (M.nextHold or 0) then
-        M.nextHold = GetTime() + 0.5; M:ScanAuras(); M:ScanCounters(); M:ScanMinis()
-      end
-    end)
+    local ok, err = pcall(Frame)
     if not ok then
       s:SetScript("OnUpdate", nil)
+      R:Error("proc brackets", err)
       R:Print("proc brackets stopped after an error (please send this to Myles's helper): " .. tostring(err))
     end
   end)
@@ -401,6 +423,7 @@ function M:ShowOnSide(b, e)
     local x, y = ArtPoint(b, SpineX(spine, bottom), bottom)
     b.name:SetPoint("TOP", b, "TOPLEFT", x, -y - 2)
   end
+  b.label = nil
   b.art, b.style, b.born, b.leaving, b.lastF, b.nextEmber = art, a.art, GetTime(), nil, nil, 0
   b:SetAlpha(1)
   b:Show()
@@ -568,7 +591,7 @@ function M:TickBrackets()
           end
         end
         b.lastF = f
-        b.time:SetText(label)
+        if b.label ~= label then b.label = label; b.time:SetText(label) end
       end
     end
   end
@@ -642,35 +665,38 @@ end
 -- IDs aren't always the usual ones. So whenever it's found by name, its real
 -- ID is remembered (db.learned, kept between sessions) and tried first from
 -- then on. (Missile Barrage only showed out of combat: Myles, 2026-12-15.)
+local NONE = {}
+M.learnRev = 0 -- goes up when an ID is learned (see CDMMatches)
+local function ByID(list)
+  for _, id in ipairs(list) do
+    local ok, a = pcall(C_UnitAuras.GetPlayerAuraBySpellID, id)
+    if ok and a then return a end
+  end
+end
+local function Has(list, x)
+  for _, y in ipairs(list) do if x == y then return true end end
+  return false
+end
 local function SeekAura(p, filters)
   local U = C_UnitAuras
   if not U then return nil end
   local learned = M.db.learned[p.key]
   if U.GetPlayerAuraBySpellID then
-    for _, list in ipairs({ learned or {}, p.ids or {} }) do
-      for _, id in ipairs(list) do
-        local ok, a = pcall(U.GetPlayerAuraBySpellID, id)
-        if ok and a then return a end
-      end
-    end
+    local a = ByID(learned or NONE) or ByID(p.ids or NONE)
+    if a then return a end
   end
-  for _, n in ipairs(p.auras or {}) do
+  for _, n in ipairs(p.auras or NONE) do
     for _, filter in ipairs(filters) do
       if U.GetAuraDataBySpellName then
         local ok, a = pcall(U.GetAuraDataBySpellName, "player", n, filter)
         if ok and a then
           local id = Num(a.spellId)
-          if id then
-            local known = false
-            for _, l in ipairs({ learned or {}, p.ids or {} }) do
-              for _, x in ipairs(l) do if x == id then known = true end end
-            end
-            if not known then
-              M.db.learned[p.key] = learned or {}
-              table.insert(M.db.learned[p.key], 1, id)
-              learned = M.db.learned[p.key]
-              while #learned > 6 do table.remove(learned) end
-            end
+          if id and not Has(learned or NONE, id) and not Has(p.ids or NONE, id) then
+            M.db.learned[p.key] = learned or {}
+            table.insert(M.db.learned[p.key], 1, id)
+            learned = M.db.learned[p.key]
+            while #learned > 6 do table.remove(learned) end
+            M.learnRev = M.learnRev + 1
           end
           return a
         end
@@ -681,7 +707,8 @@ local function SeekAura(p, filters)
 end
 M.SeekAura = SeekAura
 
-local function FindCounter(k) return SeekAura(k, { "HARMFUL", "HELPFUL" }) end
+local EITHER, HELPFUL = { "HARMFUL", "HELPFUL" }, { "HELPFUL" }
+local function FindCounter(k) return SeekAura(k, EITHER) end
 
 -- Stacks read from a spell's mana cost (counter field costStacks = { spell,
 -- ref, step }): Arcane Blast's debuff raises Arcane Blast's own cost by its
@@ -840,10 +867,12 @@ function M:TickCounter()
   if not (c and c:IsShown()) then return end
   local left = c.exp and (c.exp - GetTime())
   if not left or left <= 0 then
+    c.said = nil
     c.time:SetText(""); c.bar:Hide(); c.barBg:Hide()
     return
   end
-  c.time:SetText(left < 3 and string.format("%.1f", left) or tostring(math.floor(left + 0.5)))
+  local say = left < 3 and math.floor(left * 10) / 10 or math.floor(left + 0.5)
+  if c.said ~= say then c.said = say; c.time:SetText(left < 3 and string.format("%.1f", say) or tostring(say)) end
   if c.dur and c.dur > 0 then
     c.bar:SetWidth(math.max(1, c:GetWidth() * math.min(1, left / c.dur)))
     c.bar:Show(); c.barBg:Show()
@@ -934,6 +963,7 @@ function M:ScanMinis()
       m.time:SetPoint("TOPRIGHT", m.name, "BOTTOMRIGHT", 0, -1); m.time:SetJustifyH("RIGHT")
     end
     m.name:SetText(u.k.label)
+    m.said = nil
     m.tex:SetTexture(u.icon)
     m.exp = u.exp
     if u.exp and u.dur and u.dur > 0 then m.cd:SetCooldown(u.exp - u.dur, u.dur); m.cd:Show() else m.cd:Hide() end
@@ -949,7 +979,8 @@ function M:TickMinis()
   for _, m in ipairs(self.minis or {}) do
     if m:IsShown() then
       local left = m.exp and (m.exp - now)
-      m.time:SetText(left and left >= 1 and (math.floor(left + 0.5) .. "s") or "")
+      local say = left and left >= 1 and math.floor(left + 0.5) or 0
+      if m.said ~= say then m.said = say; m.time:SetText(say > 0 and (say .. "s") or "") end
     end
   end
 end
@@ -1003,7 +1034,7 @@ end
 -- The buff for this proc on you, or nil. A buff whose details are hidden
 -- (secret) still counts as there.
 local function FindAura(p)
-  return SeekAura(p, { "HELPFUL" })
+  return SeekAura(p, HELPFUL)
 end
 M.FindAura = FindAura
 
@@ -1038,9 +1069,7 @@ end
 local function Matches(p, a)
   local id = Num(a.spellId)
   if id then
-    for _, l in ipairs({ M.db.learned[p.key] or {}, p.ids or {} }) do
-      for _, x in ipairs(l) do if x == id then return true end end
-    end
+    if Has(M.db.learned[p.key] or NONE, id) or Has(p.ids or NONE, id) then return true end
   end
   local name = a.name
   if type(name) == "string" and not IsSecret(name) then
@@ -1128,7 +1157,9 @@ function M:SpellFree(spell)
   return nil
 end
 
+local asked = {} -- spell -> free, for one scan (several procs watch the same spells)
 function M:ScanCosts()
+  wipe(asked)
   local cls = self:MyClass()
   if not (cls and self.db.on) then return end
   self.costState = self.costState or {}
@@ -1141,7 +1172,9 @@ function M:ScanCosts()
         -- a proc that frees one spell mustn't look like it). Otherwise any.
         local seenFree, seenCost = false, false
         for _, s in ipairs(p.free) do
-          local f = self:SpellFree(s)
+          local f = asked[s]
+          if f == nil then f = self:SpellFree(s); asked[s] = f == nil and "?" or f end
+          if f == "?" then f = nil end
           if f then seenFree = true elseif f == false then seenCost = true end
         end
         if p.freeAll then
@@ -1209,61 +1242,88 @@ local function RowOn(v)
 end
 
 -- Every buff icon the Cooldown Manager has now: { item = frame, ids = { spell IDs } }
--- and how many rows exist / are on
+-- and how many rows exist / are on. The list is reused by the next call, and so
+-- is what was worked out for an icon while it's for the same spell.
+local cdmList = {}
+local cdmKnown = setmetatable({}, { __mode = "k" }) -- icon frame -> its entry
+local function Kids(v) return { v:GetChildren() } end
+local function CDMEntry(it, info)
+  local a, b, c, d = Num(info.spellID), Num(info.overrideSpellID), Num(info.overrideTooltipSpellID), Num(info.linkedSpellID)
+  local linked = info.linkedSpellIDs
+  if type(linked) ~= "table" or IsSecret(linked) then linked = nil end
+  local n = linked and #linked or 0
+  local e = cdmKnown[it]
+  if e and e.info == info and e.a == a and e.b == b and e.c == c and e.d == d and e.linked == linked and e.n == n then return e end
+  local ids = {}
+  for i = 1, 4 do local x = select(i, a, b, c, d); if x then ids[#ids + 1] = x end end
+  for i = 1, n do local x = Num(linked[i]); if x then ids[#ids + 1] = x end end
+  e = { item = it, ids = ids, info = info, a = a, b = b, c = c, d = d, linked = linked, n = n, hit = {} }
+  cdmKnown[it] = e
+  return e
+end
 function M:CDMItems()
-  local out, rows, on = {}, 0, 0
+  local out, n, rows, on = cdmList, 0, 0, 0
   for _, name in ipairs(VIEWERS) do
     local v = _G[name]
     if type(v) == "table" then
       rows = rows + 1
       if RowOn(v) then
         on = on + 1
-        local ok, kids = pcall(function() return { v:GetChildren() } end)
-        for _, it in ipairs(ok and kids or {}) do
+        local ok, kids = pcall(Kids, v)
+        for _, it in ipairs(ok and kids or NONE) do
           local info = type(it) == "table" and rawget(it, "cooldownInfo")
           if type(info) == "table" and not IsSecret(info) then
-            local ids = {}
-            for _, k in ipairs({ "spellID", "overrideSpellID", "overrideTooltipSpellID", "linkedSpellID" }) do
-              local x = Num(info[k]); if x then ids[#ids + 1] = x end
-            end
-            local linked = info.linkedSpellIDs
-            if type(linked) == "table" and not IsSecret(linked) then
-              for _, x in ipairs(linked) do x = Num(x); if x then ids[#ids + 1] = x end end
-            end
-            out[#out + 1] = { item = it, ids = ids }
+            n = n + 1
+            out[n] = CDMEntry(it, info)
           end
         end
       end
     end
   end
+  for i = #out, n + 1, -1 do out[i] = nil end
   return out, rows, on
 end
 
 local cdmNames = {}
 local function CDMName(id)
-  if cdmNames[id] == nil then
+  if not cdmNames[id] then
     local nm = GetSpellInfo(id)
-    cdmNames[id] = (type(nm) == "string" and not IsSecret(nm)) and nm or false
+    if type(nm) == "string" and not IsSecret(nm) then cdmNames[id] = nm end
   end
   return cdmNames[id]
 end
 
 -- Is icon e for p: by spell ID (learned or listed), or by its spell's name
 local function CDMMatches(p, e)
+  local learned = M.db.learned
+  if e.rev ~= M.learnRev or e.learned ~= learned then e.rev, e.learned, e.hit = M.learnRev, learned, {} end
+  if e.hit[p] ~= nil then return e.hit[p] end
+  local hit, sure = false, true
   for _, x in ipairs(e.ids) do
-    for _, l in ipairs({ M.db.learned[p.key] or {}, p.ids or {} }) do
-      for _, y in ipairs(l) do if x == y then return true end end
-    end
+    if Has(learned[p.key] or NONE, x) or Has(p.ids or NONE, x) then hit = true; break end
     local nm = CDMName(x)
-    if nm then for _, n in ipairs(p.auras or {}) do if n == nm then return true end end end
+    if not nm then sure = false -- its name isn't loaded yet: ask again
+    elseif Has(p.auras or NONE, nm) then hit = true; break end
   end
-  return false
+  if hit or sure then e.hit[p] = hit end
+  return hit
 end
 
 -- Does the icon hold a buff right now (never compares the hidden ID itself)
+local function HasAura(it) return type(rawget(it, "auraInstanceID")) ~= "nil" end
 local function CDMHolds(it)
-  local ok, has = pcall(function() return type(rawget(it, "auraInstanceID")) ~= "nil" end)
+  local ok, has = pcall(HasAura, it)
   return ok and has == true
+end
+local function CDMState(items, p)
+  local st
+  for _, e in ipairs(items) do
+    if CDMMatches(p, e) then
+      if CDMHolds(e.item) then return true end
+      st = false
+    end
+  end
+  return st
 end
 
 -- What the Cooldown Manager says of each proc and reminder: true up, false
@@ -1273,21 +1333,13 @@ function M:ScanCDM()
   if not (cls and self.db.on) then return end
   self.cdmState = self.cdmState or {}
   local items, rows, on = self:CDMItems()
-  self.cdmInfo = { rows = rows, on = on, icons = #items }
-  local function State(p)
-    local st
-    for _, e in ipairs(items) do
-      if CDMMatches(p, e) then
-        if CDMHolds(e.item) then return true end
-        st = false
-      end
-    end
-    return st
-  end
+  local ci = self.cdmInfo or {}
+  self.cdmInfo = ci
+  ci.rows, ci.on, ci.icons = rows, on, #items
   local changed, minis = false, false
   for _, p in ipairs(cls.procs or {}) do
     if ProcOn(p) then
-      local st = State(p)
+      local st = CDMState(items, p)
       local key = "p:" .. p.key
       local was = self.active[key] and self.active[key].cdm
       if st and not was then
@@ -1301,7 +1353,7 @@ function M:ScanCDM()
   end
   for _, k in ipairs(cls.minis or {}) do
     local st = nil
-    if ProcOn(k) then st = State(k) end
+    if ProcOn(k) then st = CDMState(items, k) end
     if self.cdmState["m:" .. k.key] ~= st then minis = true end
     self.cdmState["m:" .. k.key] = st
   end
@@ -1312,16 +1364,31 @@ end
 -- Buffs changed (the event still comes in combat, with its details hidden):
 -- read costs and the Cooldown Manager now, and once more next frame in case
 -- the Cooldown Manager updates after us. The four-times-a-second check stays
--- as a backstop.
-function M:Quick()
-  self:ScanCosts(); self:ScanCDM()
-  if self.quickPending or not (C_Timer and C_Timer.After) then return end
+-- as a backstop. The game sends some of these events several times in one frame:
+-- repeats wait for that next-frame look. now = never wait.
+local function Again()
+  M.quickPending = nil
+  M:ScanCosts(); M:ScanCDM()
+  if M.AurasHidden() then M:ScanCounters() end
+end
+function M:Quick(now)
+  local t = GetTime() -- the same all through a frame
+  if now or not self.quickPending or self.quickAt ~= t then
+    self.quickAt = t
+    self:ScanCosts(); self:ScanCDM()
+  end
+  if self.quickPending then return end
   self.quickPending = true
-  C_Timer.After(0, function()
-    M.quickPending = nil
-    local ok, err = pcall(function() M:ScanCosts(); M:ScanCDM(); if M.AurasHidden() then M:ScanCounters() end end)
-    if not ok then R:Debug("procs quick", err) end
-  end)
+  R:After(0, Again)
+end
+
+-- A buff event that only updates buffs you already had (a timer refreshed, a
+-- stack on something else) while nothing of ours is up: nothing to look for
+local function Empty(t) return t == nil or (type(t) == "table" and not IsSecret(t) and next(t) == nil) end
+function M:NothingNew(info)
+  if type(info) ~= "table" or IsSecret(info) or IsSecret(info.isFullUpdate) or info.isFullUpdate then return false end
+  if not (Empty(info.addedAuras) and Empty(info.removedAuraInstanceIDs)) or Empty(info.updatedAuraInstanceIDs) then return false end
+  return not next(self.active) and not next(self.cstate or NONE) and not next(self.mstate or NONE)
 end
 
 -- /rozza proctrace: in combat, say what the game lets us read, when it changes
@@ -1495,7 +1562,7 @@ function M:Test()
   self.frame:EnableMouse(true); self.frame:RegisterForDrag("LeftButton")
   if self.grip and self.db.brackets then self.grip:Show() end
   R:Print("proc alert test: drag the icon, or the 'Drag to move' grip between the brackets. Gone in 15 seconds.")
-  C_Timer.After(15, function()
+  R:After(15, function()
     -- always hand the mouse back, even if tidying up fails
     M.frame:EnableMouse(false)
     if M.grip then M.grip:Hide() end
@@ -1503,7 +1570,7 @@ function M:Test()
     for _, k in ipairs(keys) do M.active[k] = nil end
     M.counterTest = nil; M.miniTest = nil
     local ok, err = pcall(function() M:Layout(); M:ScanCounters(); M:ScanMinis() end)
-    if not ok then R:Print("proc test tidy-up error: " .. tostring(err)) end
+    if not ok then R:Error("proc test", err) end
   end)
 end
 
@@ -1617,7 +1684,7 @@ function M:BuildPage(outer)
   W.Slider(sr, function() return M.db.bracketSize or 460 end, function(v) M.db.bracketSize = v; M:PlaceBrackets(); M:PlaceCounter(); M:TickBrackets() end,
     260, 700, 10, function(v) return v .. " px" end, 140):SetPoint("RIGHT", -12, 0)
   local gr = card("Distance", "How far from the middle of the screen they sit.")
-  W.Slider(gr, function() return M.db.bracketGap or 70 end, function(v) M.db.bracketGap = v; M:PlaceBrackets() end,
+  W.Slider(gr, function() return M.db.bracketGap or 220 end, function(v) M.db.bracketGap = v; M:PlaceBrackets() end,
     20, 400, 5, function(v) return v .. " px" end, 140):SetPoint("RIGHT", -12, 0)
   toggle(card("Stack counters", "Pips over your head for stacking spells (mage: Arcane Blast)."), "counters", function() M:ScanCounters() end)
   local cr = card("Stack counter position", "Test alert lets you drag the pips anywhere. Reset puts them back above you.")
@@ -1669,8 +1736,8 @@ function M:OnEnable()
     M:OnOverlay(true, id)
   end)
   R:On("SPELL_ACTIVATION_OVERLAY_HIDE", function(id) M:OnOverlay(false, id) end)
-  R:On("UNIT_AURA", function(unit, info)
-    if unit ~= "player" then return end
+  R:OnUnit("player", "UNIT_AURA", function(_, info)
+    if not M.trace and M:NothingNew(info) then M:Quick(true); return end
     local removed
     if type(info) == "table" and not IsSecret(info) and type(info.removedAuraInstanceIDs) == "table" and not IsSecret(info.removedAuraInstanceIDs) then
       removed = {}
@@ -1678,22 +1745,24 @@ function M:OnEnable()
     end
     M:Trace(info)
     M:ScanAuras(removed, M:FromAdded(info)); M:ScanCounters(); M:ScanMinis()
-    M:Quick()
+    M:Quick(true)
   end)
+  -- a fight starts: back to looking four times a second at once
+  R:On("PLAYER_REGEN_DISABLED", function() M.nextCost = 0 end)
   -- buffs readable again: put anything held right
   R:On("PLAYER_REGEN_ENABLED", function() M:ScanAuras(); M:ScanCounters(); M:ScanMinis() end)
   -- new ranks or a level change what spells cost: learn the usual cost again
-  R:On("PLAYER_LEVEL_UP", function() M.costBase = {} end)
-  R:On("SPELLS_CHANGED", function() M.costBase = {} end)
-  R:On("UNIT_SPELLCAST_SUCCEEDED", function(unit, _, id)
-    if unit ~= "player" or not id or IsSecret(id) then return end
+  R:On("PLAYER_LEVEL_UP", function() M.costBase = {}; M.ForgetKnown() end)
+  R:On("SPELLS_CHANGED", function() M.costBase = {}; M.ForgetKnown() end)
+  R:OnUnit("player", "UNIT_SPELLCAST_SUCCEEDED", function(_, _, id)
+    if not id or IsSecret(id) then return end
     M:CountCast((GetSpellInfo(id)))
-    M:Quick() -- a proc just used: its spell costs mana again
+    M:Quick(true) -- a proc just used: its spell costs mana again
   end)
   -- costs change with these too (no buff event for some)
   R:On("SPELL_UPDATE_USABLE", function() M:Quick() end)
-  R:On("UNIT_POWER_UPDATE", function(unit) if unit == "player" then M:ScanCosts() end end)
-  R:On("PLAYER_ENTERING_WORLD", function() M:ScanAuras(); M:ScanCounters(); M:ScanMinis() end)
+  R:OnUnit("player", "UNIT_POWER_UPDATE", function() M:ScanCosts() end)
+  R:On("PLAYER_ENTERING_WORLD", function() M.ForgetKnown(); M:ScanAuras(); M:ScanCounters(); M:ScanMinis() end)
   local cls = self:MyClass()
   if cls and cls.Enable then cls.Enable(self) end
   self:ScanAuras()

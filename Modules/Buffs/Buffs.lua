@@ -576,7 +576,7 @@ end
 function M:WatchCast(cur)
   local w = { spell = cur.spell, who = cur.who or "them", unit = cur.unit, cur = cur }
   self.watch = w
-  C_Timer.After(1.5, function()
+  R:After(1.5, function()
     if self.watch ~= w then return end
     self.watch = nil
     if not w.done then
@@ -653,8 +653,8 @@ function M:BuildButton()
       t.n, t.at = t.n + 1, GetTime()
       M.tried[cur.guid] = t
     end
-    C_Timer.After(0.6, function() M:Update() end)
-    C_Timer.After(11, function() M:Update() end) -- food: Well Fed shows after eating
+    R:After(0.6, function() M:Update() end)
+    R:After(11, function() M:Update() end) -- food: Well Fed shows after eating
   end
   b:HookScript("PostClick", after)
   -- hidden in combat by the game itself (secure), shown again after
@@ -867,44 +867,42 @@ function M:OnEnable()
   local function soon()
     if M.pending then return end
     M.pending = true
-    C_Timer.After(0.3, function() M.pending = false; M:Update() end)
+    R:After(0.3, function() M.pending = false; M:Update() end)
   end
-  R:On("UNIT_AURA", function(unit, info)
-    if unit == "player" then if M.LearnFromAura then M:LearnFromAura(info) end soon()
-    elseif type(unit) == "string" and not IsSecret(unit) then
-      if (M.db.group and (unit:find("^party") or unit:find("^raid"))) or (M.db.nearby and unit == "target") then soon() end
-    end
-  end)
+  R:OnUnit("player", "UNIT_AURA", function(_, info) if M.LearnFromAura then M:LearnFromAura(info) end soon() end)
+  R:OnUnit("target", "UNIT_AURA", function() if M.db.nearby then soon() end end)
+  -- (a raid is looked over every second below; no need to hear of each buff)
+  for i = 1, 4 do R:OnUnit("party" .. i, "UNIT_AURA", function() if M.db.group then soon() end end) end
   R:On("GROUP_ROSTER_UPDATE", soon)
   R:On("PLAYER_TARGET_CHANGED", function() M:NewTarget(); if M.db.nearby then soon() end end)
   -- mana crossing the line for nearby buffing
-  R:On("UNIT_POWER_UPDATE", function(unit)
-    if unit ~= "player" or not M.db.nearby then return end
+  R:OnUnit("player", "UNIT_POWER_UPDATE", function()
+    if not M.db.nearby then return end
     local above = ManaOK()
     if above ~= M.wasAbove then M.wasAbove = above; soon() end
   end)
   -- people walk in and out of range: look again every second while it matters
-  C_Timer.NewTicker(1, function()
+  R:Every(1, function()
     if InCombatLockdown() then return end
     if (M.db.group and IsInGroup()) or M.db.nearby or M:Ticking() then M:Update() end
   end)
   -- what became of a click on someone else's buff
   R:On("UI_ERROR_MESSAGE", function(_, msg) if M.watch then M:CastNews("error", msg) end end)
-  R:On("UNIT_SPELLCAST_SENT", function(unit) if unit == "player" and M.watch then M:CastNews("sent") end end)
-  R:On("UNIT_SPELLCAST_START", function(unit) if unit == "player" and M.watch then M:CastNews("sent") end end)
-  R:On("UNIT_SPELLCAST_SUCCEEDED", function(unit, _, id) if unit == "player" and M.watch then M:CastLanded(id); M:CastNews("sent") end end)
-  R:On("UNIT_SPELLCAST_FAILED", function(unit) if unit == "player" and M.watch then M:CastNews("error", "it failed") end end)
+  R:OnUnit("player", "UNIT_SPELLCAST_SENT", function() if M.watch then M:CastNews("sent") end end)
+  R:OnUnit("player", "UNIT_SPELLCAST_START", function() if M.watch then M:CastNews("sent") end end)
+  R:OnUnit("player", "UNIT_SPELLCAST_SUCCEEDED", function(_, _, id) if M.watch then M:CastLanded(id); M:CastNews("sent") end end)
+  R:OnUnit("player", "UNIT_SPELLCAST_FAILED", function() if M.watch then M:CastNews("error", "it failed") end end)
   R:On("BAG_UPDATE_DELAYED", soon)
   R:On("ZONE_CHANGED_NEW_AREA", soon)
   R:On("PLAYER_REGEN_ENABLED", soon)
   R:On("PLAYER_ENTERING_WORLD", soon)
   R:On("SPELLS_CHANGED", soon)
-  R:On("UNIT_INVENTORY_CHANGED", function(unit) if unit == "player" then soon() end end)
+  R:OnUnit("player", "UNIT_INVENTORY_CHANGED", soon)
   R:On("PLAYER_MOUNT_DISPLAY_CHANGED", soon)
   R:On("PLAYER_UPDATE_RESTING", soon)
   R:On("PLAYER_ALIVE", soon); R:On("PLAYER_UNGHOST", soon)
   -- timers run down without an aura event: look again every 20 seconds
-  C_Timer.NewTicker(20, function() if not InCombatLockdown() then M:Update() end end)
+  R:Every(20, function() if not InCombatLockdown() then M:Update() end end)
   soon()
 
   local isLoaded = (C_AddOns and C_AddOns.IsAddOnLoaded) or IsAddOnLoaded

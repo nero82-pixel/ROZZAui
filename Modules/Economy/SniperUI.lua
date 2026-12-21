@@ -533,7 +533,7 @@ function E.Init()
   S.Init()
   R:Listen("SNIPER_CHANGED", function() E.Refresh() end)
   R:On("AUCTION_HOUSE_SHOW", function() E.BuildPanel(); E.Refresh() end)
-  C_Timer.NewTicker(1, function() if E.panel and E.panel:IsVisible() then E.Refresh() end end)
+  R:Every(1, function() if E.panel and E.panel:IsVisible() then E.Refresh() end end)
   -- Shift-click an item into the snipe list box. Forever's client names the
   -- "insert a link" function differently from older ones, so hook whichever
   -- exist, plus the general modified-click handler.

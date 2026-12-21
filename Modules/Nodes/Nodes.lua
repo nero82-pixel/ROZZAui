@@ -92,14 +92,14 @@ function M:BuildLayer()
 
   -- watch for a new map or zoom while the map is open
   local lastMap, lastScale
-  layer:SetScript("OnUpdate", function()
+  layer:SetScript("OnUpdate", R:Guard("map nodes", function()
     if not WorldMapFrame:IsShown() then return end
     local mapID = WorldMapFrame.GetMapID and WorldMapFrame:GetMapID()
     local sc = WorldMapFrame.ScrollContainer
     local scale = sc.GetCanvasScale and sc:GetCanvasScale() or 1
     if mapID ~= lastMap then lastMap = mapID; M:Draw(mapID) end
     if scale ~= lastScale then lastScale = scale; M:ScalePins(scale) end
-  end)
+  end))
 end
 
 function M:Pin(i)
@@ -245,8 +245,7 @@ end
 ---------------------------------------------------------------------------
 function M:OnEnable()
   local pending
-  R:On("UNIT_SPELLCAST_SENT", function(unit, target, castGUID, spellID)
-    if unit ~= "player" then return end
+  R:OnUnit("player", "UNIT_SPELLCAST_SENT", function(_, target, castGUID, spellID)
     local kind = SpellKind(spellID)
     if kind and type(target) == "string" and not IsSecret(target) and target ~= "" then
       pending = { kind = kind, name = target, guid = castGUID }
@@ -254,15 +253,15 @@ function M:OnEnable()
       pending = nil
     end
   end)
-  R:On("UNIT_SPELLCAST_SUCCEEDED", function(unit, castGUID, spellID)
-    if unit ~= "player" or not pending then return end
+  R:OnUnit("player", "UNIT_SPELLCAST_SUCCEEDED", function(_, castGUID, spellID)
+    if not pending then return end
     if pending.guid and castGUID and not IsSecret(castGUID) and castGUID ~= pending.guid then return end
     local p = pending
     pending = nil
     M:Record(p.kind, p.name)
   end)
-  R:On("UNIT_SPELLCAST_FAILED", function(unit) if unit == "player" then pending = nil end end)
-  R:On("UNIT_SPELLCAST_INTERRUPTED", function(unit) if unit == "player" then pending = nil end end)
+  R:OnUnit("player", "UNIT_SPELLCAST_FAILED", function() pending = nil end)
+  R:OnUnit("player", "UNIT_SPELLCAST_INTERRUPTED", function() pending = nil end)
 
   self:BuildLayer()
   if not self.layer then

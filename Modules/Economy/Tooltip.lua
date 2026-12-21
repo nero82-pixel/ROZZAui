@@ -210,7 +210,7 @@ function Tip:Enable()
   if TooltipDataProcessor and Enum.TooltipDataType then
     TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, function(tt, data)
       local ok, err = pcall(Add, tt, data)
-      if not ok then R:Debug("tooltip", err) end
+      if not ok then R:Error("tooltip", err) end
     end)
   end
 end

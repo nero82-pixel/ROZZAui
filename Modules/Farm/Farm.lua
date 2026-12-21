@@ -111,8 +111,8 @@ end
 -- without the professions window open.
 local BREAK_DOWN = { [13262] = true, [51005] = true, [31252] = true } -- Disenchant, Milling, Prospecting
 local brokeAt = 0
-local function OnPlayerSpell(unit, _, spellID)
-  if unit ~= "player" or not spellID or R.IsSecret(spellID) then return end
+local function OnPlayerSpell(_, _, spellID)
+  if not M:Running() or not spellID or R.IsSecret(spellID) then return end
   local craft = false
   if C_TradeSkillUI and C_TradeSkillUI.GetRecipeInfo then
     local ok, info = pcall(C_TradeSkillUI.GetRecipeInfo, spellID)
@@ -124,9 +124,11 @@ local function OnPlayerSpell(unit, _, spellID)
   end
 end
 
-function M:OnBags()
-  local now = self:Counts()
-  if self:Running() and self.last and not Blocked() then
+-- counts: what's in the bags, when the Bags module has just counted it
+function M:OnBags(counts)
+  if not self:Running() then return end -- starting or resuming counts afresh
+  local now = counts or self:Counts()
+  if self.last and not Blocked() then
     local s = S()
     local gained = false
     for id, n in pairs(now) do
@@ -181,6 +183,22 @@ function M:Totals(rows)
   end
   if rows[1] then t.topName = rows[1].name end
   return t
+end
+
+-- Rows and totals as they stand. The tracker, the strip and the page all ask
+-- every second: worked out when something was gained or prices changed, and
+-- every few seconds for prices still loading.
+local kept
+local function Drop() kept = nil end
+R:Listen("FARM_CHANGED", Drop)
+R:Listen("PRICES_CHANGED", Drop)
+R:Listen("RECIPES_UPDATED", Drop)
+function M:Now()
+  if not kept or GetTime() - kept.at > 5 then
+    local rows = self:Rows()
+    kept = { at = GetTime(), rows = rows, totals = self:Totals(rows) }
+  end
+  return kept.totals, kept.rows
 end
 
 ---------------------------------------------------------------------------
@@ -239,7 +257,7 @@ function M:UpdateTracker()
   local s = S()
   if not s or not s.running or not self.db.showTracker then f:Hide(); return end
   local sec = Elapsed()
-  local t = self:Totals()
+  local t = self:Now()
   local function fmt(total)
     local ph = PerHour(total, sec)
     return T.Money(total) .. (ph and T.Hex("muted", "  " .. T.Money(ph) .. "/h") or "")
@@ -391,8 +409,7 @@ function M:BuildSession(tab)
       start:SetLabel("Start session")
       stop:Hide()
     end
-    local rows = M:Rows()
-    local t = M:Totals(rows)
+    local t, rows = M:Now()
     local function set(c, total)
       local ph = PerHour(total, sec)
       c.value:SetText(T.Money(total))
@@ -455,7 +472,7 @@ function M:BuildPage(page)
     if t and t.Fill then t:Fill() end
   end
   R:Listen("FARM_CHANGED", function() if page:IsVisible() then page.OnShow() end end)
-  C_Timer.NewTicker(1, function() if page:IsVisible() and M:Running() and bar.selected == 1 then tabs[1]:Fill() end end)
+  R:Every(1, function() if page:IsVisible() and M:Running() and bar.selected == 1 then tabs[1]:Fill() end end)
 end
 
 ---------------------------------------------------------------------------
@@ -468,7 +485,8 @@ function M:OnEnable()
   local s = S()
   if s and s.running and not s.paused then s.resumedAt = time() end
 
-  R:On("BAG_UPDATE_DELAYED", function() M:OnBags() end)
+  if R:IsEnabled("bags") then R:Listen("BAGS_SCANNED", function(counts) M:OnBags(counts) end)
+  else R:On("BAG_UPDATE_DELAYED", function() M:OnBags() end) end
   R:On("PLAYER_MONEY", function() M:OnMoney() end)
   for _, p in ipairs({ { "MERCHANT_SHOW", "MERCHANT_CLOSED", "merchant" }, { "BANKFRAME_OPENED", "BANKFRAME_CLOSED", "bank" },
     { "MAIL_SHOW", "MAIL_CLOSED", "mail" }, { "TRADE_SHOW", "TRADE_CLOSED", "trade" },
@@ -478,14 +496,16 @@ function M:OnEnable()
     R:On(p[2], function() Block(p[3], false) end)
   end
   R:On("PLAYER_EQUIPMENT_CHANGED", function() Block("gear", false) end)
-  R:On("UNIT_SPELLCAST_SUCCEEDED", OnPlayerSpell)
+  -- bags fill in over the first seconds after a loading screen: that's not loot
+  R:On("PLAYER_ENTERING_WORLD", function() blockUntil = math.max(blockUntil, GetTime() + 3.5) end)
+  R:OnUnit("player", "UNIT_SPELLCAST_SUCCEEDED", OnPlayerSpell)
   -- disenchant results come through the loot window: block as it closes too
   R:On("LOOT_CLOSED", function() if GetTime() - brokeAt < 10 then Block("loot", false) end end)
   R:Listen("RECIPES_UPDATED", function() V:Invalidate() end)
 
   self:BuildTracker()
   R:Listen("FARM_CHANGED", function() M:UpdateTracker() end)
-  C_Timer.NewTicker(1, function() if S() and S().running then M:UpdateTracker() end end)
+  R:Every(1, function() if S() and S().running then M:UpdateTracker() end end)
   self:UpdateTracker()
   R:Listen("APPEARANCE_CHANGED", function() if M.tracker then M.tracker:SetScale(R.db.ui.scale) end end)
 
@@ -495,7 +515,7 @@ function M:OnEnable()
       local st = S()
       if not st or not st.running then return T.Hex("muted", "Farm") end
       local sec = Elapsed()
-      local ph = PerHour(M:Totals().best, sec)
+      local ph = PerHour(M:Now().best, sec)
       return T.Hex(st.paused and "warn" or "gain", "Farm ") .. Clock(sec) .. (ph and ("  " .. T.Money(ph) .. T.Hex("muted", "/h")) or "")
     end,
     onClick = function()
@@ -504,7 +524,7 @@ function M:OnEnable()
     tooltip = function(lines)
       local st = S()
       if not st or not st.running then table.insert(lines, "Click to start a farm session") return "Farming" end
-      local t = M:Totals()
+      local t = M:Now()
       table.insert(lines, { "Vendor", T.Money(t.vendor) })
       table.insert(lines, { "Best guaranteed", T.Money(t.safe) })
       table.insert(lines, { "Best with AH", T.Money(t.best) })

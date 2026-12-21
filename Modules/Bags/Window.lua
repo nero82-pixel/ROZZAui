@@ -22,7 +22,29 @@ Win.__index = Win
 ---------------------------------------------------------------------------
 -- Item buttons
 ---------------------------------------------------------------------------
+-- The game's template has two "new item" lights on it: a shop highlight that
+-- is lit until its own bag code turns it off (which never runs for our
+-- buttons: every item glowed after each login), and the glow used here.
+local function SetGlow(b, on)
+  local g = b.NewItemTexture
+  if type(g) ~= "table" or b.rglow == on then return end
+  b.rglow = on
+  local ag = b.newitemglowAnim
+  if on then
+    g:SetAlpha(1); g:Show()
+    if type(ag) == "table" then ag:Play() end
+  else
+    if type(ag) == "table" then ag:Stop() end
+    g:Hide()
+  end
+end
+
 local function SkinButton(b)
+  if type(b.BattlepayItemTexture) == "table" then b.BattlepayItemTexture:Hide() end
+  SetGlow(b, false)
+  b:HookScript("OnEnter", function(s)
+    if s.rid then D.Seen(s.rid); R.Bags:MarkNew() end
+  end)
   local nt = b.GetNormalTexture and b:GetNormalTexture()
   if nt then nt:SetAlpha(0) end
   b.rbg = b:CreateTexture(nil, "BACKGROUND", nil, -7)
@@ -38,6 +60,7 @@ local function FillSecure(b, e)
   if SetItemButtonQuality then SetItemButtonQuality(b, e.q, e.link) end
   SetItemButtonDesaturated(b, e.locked)
   b.rfree:SetText("")
+  b.rid = e.id
   if type(b.Cooldown) == "table" and CooldownFrame_Set then
     local start, dur, enable = C_Container.GetContainerItemCooldown(e.bag, e.slot)
     CooldownFrame_Set(b.Cooldown, start or 0, dur or 0, enable)
@@ -50,6 +73,23 @@ local function Blank(b, text)
   if SetItemButtonQuality then SetItemButtonQuality(b, nil, nil) end
   if type(b.Cooldown) == "table" then b.Cooldown:Hide() end
   b.rfree:SetText(text or "")
+  b.rid = nil
+  SetGlow(b, false)
+end
+
+-- Light up what's new: one stack of each new item, the smallest (they're
+-- sorted largest first, and new ones top up the smallest)
+function Win:MarkNew()
+  local last = {}
+  local on = self.kind == "bags" and db().glowNew
+  for _, cell in ipairs(self.cells or {}) do
+    local id = cell.btn.rid
+    if id and on and D.fresh[id] then last[id] = cell.btn end
+  end
+  for _, cell in ipairs(self.cells or {}) do
+    local b = cell.btn
+    if b.rid then SetGlow(b, last[b.rid] == b) end
+  end
 end
 
 function Win:EnsureButtons(bags)
@@ -276,7 +316,8 @@ function Win:Build()
   else f:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", -70, 110) end
   f:Hide()
   table.insert(UISpecialFrames, self.globalName)
-  if isBank then f:SetScript("OnHide", function() self:OnBankHidden() end) end
+  if isBank then f:SetScript("OnHide", function() self:OnBankHidden() end)
+  else f:SetScript("OnHide", D.SeenAll) end
 
   -- title bar (drag to move)
   local bar = CreateFrame("Frame", nil, f)
@@ -629,6 +670,7 @@ function Win:Refresh()
   end
   self.slots:SetText(slotTxt)
   if self.blizBtn then self.blizBtn:SetShown(live) end
+  self:MarkNew()
   self:ApplySearch()
 end
 
@@ -647,6 +689,7 @@ function Win:UpdateInPlace()
       end
     end
   end
+  self:MarkNew()
   self.money:SetText(T.Money(GetMoney()))
 end
 

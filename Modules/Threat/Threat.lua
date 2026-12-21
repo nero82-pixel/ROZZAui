@@ -216,7 +216,7 @@ end
 
 function M:Start()
   if self.ticker then return end
-  self.ticker = C_Timer.NewTicker(0.25, function() M:Update() end)
+  self.ticker = R:Every(0.25, function() M:Update() end)
   self:Update()
 end
 
@@ -243,7 +243,7 @@ function M:Test()
     { name = "Wolf", isPet = true, protected = true },
   }, "Test target")
   self.frame:Show()
-  C_Timer.After(20, function() if M.testing then M.testing = false; if not InCombatLockdown() then M.frame:Hide() end end end)
+  R:After(20, function() if M.testing then M.testing = false; if not InCombatLockdown() then M.frame:Hide() end end end)
 end
 
 ---------------------------------------------------------------------------
@@ -400,7 +400,7 @@ function M:TestDps()
   f.empty:Hide()
   f:SetHeight(20 + #demo * (DPS_ROW + 1) + 2)
   f:Show()
-  C_Timer.After(20, function() M.dpsTesting = false; M:UpdateDps() end)
+  R:After(20, function() M.dpsTesting = false; M:UpdateDps() end)
 end
 
 ---------------------------------------------------------------------------
@@ -451,18 +451,26 @@ function M:OnEnable()
   R:On("PLAYER_REGEN_DISABLED", function() M:Start() end)
   R:On("PLAYER_REGEN_ENABLED", function() M:Stop() end)
   R:On("PLAYER_TARGET_CHANGED", function() if M.ticker then M:Update() end end)
-  R:On("UNIT_THREAT_LIST_UPDATE", function() if M.ticker then M:Update() end end)
+  -- (no threat events: they come dozens a second in a big pull, and it's
+  -- already read four times a second)
   R:Listen("APPEARANCE_CHANGED", function()
     if M.frame then M.frame:SetScale(R.db.ui.scale) end
     if M.dpsFrame then M.dpsFrame:SetScale(R.db.ui.scale) end
   end)
 
   self:BuildDps()
+  -- one redraw for however many of these come at once; in combat the half-second
+  -- timer below does it
+  local queued = false
   for _, ev in ipairs({ "DAMAGE_METER_CURRENT_SESSION_UPDATED", "DAMAGE_METER_COMBAT_SESSION_UPDATED", "DAMAGE_METER_RESET" }) do
-    R:On(ev, function() M:UpdateDps() end)
+    R:On(ev, function()
+      if queued or InCombatLockdown() then return end
+      queued = true
+      R:After(0.1, function() queued = false; M:UpdateDps() end)
+    end)
   end
   R:On("GROUP_ROSTER_UPDATE", function() M:UpdateDps() end)
-  C_Timer.NewTicker(0.5, function() if InCombatLockdown() then M:UpdateDps() end end)
+  R:Every(0.5, function() if InCombatLockdown() then M:UpdateDps() end end)
   self:UpdateDps()
 
   local isLoaded = (C_AddOns and C_AddOns.IsAddOnLoaded) or IsAddOnLoaded

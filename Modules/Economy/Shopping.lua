@@ -33,19 +33,6 @@ function Shop.IsRaw(id)
   return false
 end
 
--- outputID -> { rec, char, prof } for everything your characters can make
-local function Producers()
-  local out = {}
-  for char, profs in pairs(Rec.All()) do
-    for prof, list in pairs(profs) do
-      for _, rec in pairs(list) do
-        if rec.o and not out[rec.o] then out[rec.o] = { rec = rec, char = char, prof = prof } end
-      end
-    end
-  end
-  return out
-end
-
 -- What a craft costs, for one shopping-list row (one cloth or leather, the
 -- "target"). Every other mat is bought or made, whichever is cheaper; an
 -- in-between mat is always made when that's how the target goes into the
@@ -100,42 +87,48 @@ local function Raws(rec, producers)
   return out
 end
 
--- Build the list. Cached for 30 seconds.
+-- Work the whole list out. rest() is called after each recipe worth anything.
 -- Each entry: { id, max, via = { char, prof, name, out }, qty, deOut, others = { {id, qty, each} },
 --               steps, unverified, ah, room }
-function Shop.Build(force)
-  if not force and Shop.cache and GetTime() - Shop.cacheAt < 30 then return Shop.cache end
+local function Work(rest)
+  P.Kept()
+  local gen = P.gen -- as prices were at the start: if they change on the way it's made again
   local best = {}
   if R.Disenchant and P.HasAH() and db().disenchant ~= false then
-    local producers = Producers()
+    local producers = Rec.Producers()
     local cut, margin = P.Cut(), (db().shopMargin or 10) / 100
+    -- a plain list first: recipes can be learned between two slices
+    local todo = {}
     for char, profs in pairs(Rec.All()) do
       for prof, list in pairs(profs) do
-        for _, rec in pairs(list) do
-          local de, info
-          if rec.o then de, info = R.Disenchant.Value(rec.o) end
-          if de and info then
-            local made = ((rec.a or 1) + (rec.b or rec.a or 1)) / 2
-            local deOut = de * made * (1 - cut) * (1 - margin)
-            for _, id in ipairs(Raws(rec, producers)) do
-              local acc = NewAcc()
-              for _, m in ipairs(rec.m or {}) do Merge(acc, Cost(m[1], m[2], id, producers, 0)) end
-              if acc.ok and acc.x > 0 then
-                local max = (deOut - acc.cost) / acc.x
-                if max > 0 and (not best[id] or max > best[id].max) then
-                  local others = {}
-                  for _, o in pairs(acc.buys) do table.insert(others, o) end
-                  table.sort(others, function(a, b) return a.each * a.qty > b.each * b.qty end)
-                  best[id] = {
-                    id = id, max = max, qty = acc.x, deOut = deOut, de = de, made = made,
-                    others = others, steps = acc.steps, unverified = info.unverified,
-                    via = { char = char, prof = prof, name = rec.n or P.Name(rec.o), out = rec.o },
-                  }
-                end
-              end
+        for _, rec in pairs(list) do todo[#todo + 1] = { rec, char, prof } end
+      end
+    end
+    for _, t in ipairs(todo) do
+      local rec, char, prof = t[1], t[2], t[3]
+      local de, info
+      if rec.o then de, info = R.Disenchant.Value(rec.o) end
+      if de and info then
+        local made = ((rec.a or 1) + (rec.b or rec.a or 1)) / 2
+        local deOut = de * made * (1 - cut) * (1 - margin)
+        for _, id in ipairs(Raws(rec, producers)) do
+          local acc = NewAcc()
+          for _, m in ipairs(rec.m or {}) do Merge(acc, Cost(m[1], m[2], id, producers, 0)) end
+          if acc.ok and acc.x > 0 then
+            local max = (deOut - acc.cost) / acc.x
+            if max > 0 and (not best[id] or max > best[id].max) then
+              local others = {}
+              for _, o in pairs(acc.buys) do table.insert(others, o) end
+              table.sort(others, function(a, b) return a.each * a.qty > b.each * b.qty end)
+              best[id] = {
+                id = id, max = max, qty = acc.x, deOut = deOut, de = de, made = made,
+                others = others, steps = acc.steps, unverified = info.unverified,
+                via = { char = char, prof = prof, name = rec.n or P.Name(rec.o), out = rec.o },
+              }
             end
           end
         end
+        if rest then rest() end
       end
     end
   end
@@ -151,14 +144,44 @@ function Shop.Build(force)
     if ga then return a.room / a.max > b.room / b.max end
     return a.max > b.max
   end)
-  Shop.cache, Shop.cacheAt, Shop.byID = list, GetTime(), best
+  Shop.cache, Shop.cacheAt, Shop.byID, Shop.gen = list, GetTime(), best, gen
   return list
 end
 
+-- The list, up to date (for the Shopping page)
+function Shop.Build(force)
+  if not force and Shop.cache and Shop.gen == P.gen and GetTime() - Shop.cacheAt < 30 then return Shop.cache end
+  if force then Rec.producers = nil; P.Forget() end -- read everything again
+  Shop.job = nil
+  return Work()
+end
+
+-- The same a few milliseconds a frame, so pointing at a cloth never stutters
+local SLICE_MS = 2
+local function Slice()
+  local job = Shop.job
+  if not job then return end
+  local t0 = debugprofilestop and debugprofilestop() or 0
+  repeat
+    local ok, err = coroutine.resume(job)
+    if not ok then Shop.job = nil; error(err, 0) end
+  until coroutine.status(job) == "dead" or not debugprofilestop or debugprofilestop() - t0 > SLICE_MS
+  if coroutine.status(job) == "dead" then Shop.job = nil else R:After(0, Slice) end
+end
+function Shop.Later()
+  if Shop.job then return end
+  Shop.job = coroutine.create(function() Work(coroutine.yield) end)
+  R:After(0, Slice)
+end
+
+-- For tooltips: what the last list says about this item. If prices or recipes
+-- changed since (or it's five minutes old) a new one is made behind the scenes.
 function Shop.For(id)
-  Shop.Build()
+  if not Shop.cache or Shop.gen ~= P.gen or GetTime() - Shop.cacheAt > 300 then Shop.Later() end
   return Shop.byID and Shop.byID[id]
 end
 
-R:Listen("PRICES_CHANGED", function() Shop.cache = nil end)
-R:Listen("RECIPES_UPDATED", function() Shop.cache = nil end)
+-- start again if it's being made from what just changed
+local function Stale() Shop.cache, Shop.job = nil, nil end
+R:Listen("PRICES_CHANGED", Stale)
+R:Listen("RECIPES_UPDATED", Stale)

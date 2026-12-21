@@ -186,10 +186,10 @@ end
 -- ROZZAfind was just pressed (any bar, click or key): move on to the next name.
 function M:Used()
   -- whatever it targeted, you've found: no chime for it later
-  C_Timer.After(0.2, function() if Flag(UnitExists("target")) then M:Remember(UnitGUID("target")) end end)
+  R:After(0.2, function() if Flag(UnitExists("target")) then M:Remember(UnitGUID("target")) end end)
   if R.db.debug then
     local body = self.body or ""
-    C_Timer.After(0.2, function()
+    R:After(0.2, function()
       local t = UnitExists("target") and UnitName("target") or nil
       R:Print("finder used: " .. (body:gsub("\n", " | ")) .. " -> target: "
         .. (t == nil and "none" or (IsSecret(t) and "HIDDEN name" or tostring(t))))
@@ -299,7 +299,7 @@ function M:OnEnable()
   local function soon()
     if M.pending then return end
     M.pending = true
-    C_Timer.After(0.3, function() M.pending = false; M:CheckPlates() end)
+    R:After(0.3, function() M.pending = false; M:CheckPlates() end)
   end
   R:On("NAME_PLATE_UNIT_ADDED", soon)
   R:On("NAME_PLATE_UNIT_REMOVED", soon)

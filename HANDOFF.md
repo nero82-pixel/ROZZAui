@@ -2,7 +2,7 @@
 
 ROZZAui is Myles's all-in-one, modular addon for **World of Warcraft: Forever** (WoW's Forever realms, run on the modern "Mainline" client: interface 16001/16000). It replaces most of his other addons with one simple, good-looking, non-intrusive UI that grows a module at a time. This file is everything a new session needs to carry on.
 
-Version at handoff: **1.6.1** (1.5.0 pushed to GitHub 2026-12-13 on Myles's say-so; 1.11.0 local only; 1.10.2 pushed) (`## Version:` in `ROZZAui.toc`).
+Version at handoff: **1.6.1** (1.5.0 pushed to GitHub 2026-12-13 on Myles's say-so; latest version is in the toc; 1.10.2 is the last one pushed) (`## Version:` in `ROZZAui.toc`).
 
 ---
 
@@ -402,3 +402,9 @@ Still open, check in game:
 12-15, 18: fixed in 0.11.6 (above). 16: fixed in 0.10.22.
 17. Event handler errors only show with `/rozza debug` on: have Myles turn it on while testing Buffs and the finder.
 28. **Closed 2026-12-12: Myles confirmed "Waiting on" is correct (cut taken off). No change.** **AH "Waiting on" is 5% below the AH window's Incoming Amounts** (1g 85s 92c vs 1g 95s 71c = exactly 95%). `Ledger.lua:111` takes the 5% cut off "Incoming Amount", assuming it's gross. **Waiting on Myles:** when the Greater Mystic Essence sale mail arrives, does the invoice say 22s 92c (cut already taken: remove the extra cut in `ReadOwned` and fix the "after the 5% cut" note) or about 21s 77c (ROZZAui is right: just make the wording clearer)?
+
+**1.12.0** (FULL RESTART: new file in the toc): first part of the audit Myles approved (items 1, 2, 3, 5, 6, 7, 8, 9, 10; minimap pins are NOT wanted).
+- **Bag glow**: every item glowed after login because the game's own item button shows `BattlepayItemTexture` until Blizzard's bag code hides it. Hidden for good; "new" is now our own count (`D.NoteNew` in `Bags/Data.lua`), cleared by pointing at the item or closing the bags. Setting: "Glow on new items".
+- **Error log**: `R:Error/Try/Guard/After/Every` (Core/Init.lua), last 20 saved, one chat notice a session, `/rozza errors [clear]` (Core/Errors.lua). Use `R:After`/`R:Every`, not `C_Timer`, in new code.
+- **Less work**: sniper judges each browse result once per pass (8,000 for 8,000 items; was 68,000). Prices are kept until the source, scan data or a setting changes (`Kept`/`P.Forget` in Prices.lua; `P.gen` tells lists built from them). Tooltips use a shopping list made 2 ms a frame in the background (`Shop.For`); the Shopping page still builds in one go. Info strip slots can say `every = n` and be woken with `R.Strip:Dirty(id)`; only changed cells are redrawn. Farming uses the Bags scan (`BAGS_SCANNED`) and only while a session runs. `R:OnUnit(unit, event, fn)` for unit events: use it instead of `R:On("UNIT_...")`. Threat reads on its timer only.
+- **Procs rest**: out of combat with nothing up they look every 2 s instead of 4 times a second (events still act at once; full speed from the first second of a fight). `M.Known` is cached until SPELLS_CHANGED. Several events in one frame: one look now, one next frame. Test setup, 10 idle seconds on a mage: 39 spell calls (was 532).

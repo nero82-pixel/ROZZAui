@@ -72,7 +72,7 @@ end
 ---------------------------------------------------------------------------
 function M:Watch()
   if self.ticker then return end
-  self.ticker = C_Timer.NewTicker(0.5, function() M:Tick() end)
+  self.ticker = R:Every(0.5, function() M:Tick() end)
 end
 
 function M:Stop()

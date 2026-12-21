@@ -426,7 +426,7 @@ local function BuildDeals(tab)
         if not ((C_Item and C_Item.GetItemInfo) or GetItemInfo)(d.id) then missing = true end
       end
       if self:IsVisible() then list:Refresh() end
-      if missing and tries > 0 then C_Timer.After(0.5, function() names(tries - 1) end) end
+      if missing and tries > 0 then R:After(0.5, function() names(tries - 1) end) end
     end
     names(10)
     empty:SetShown(not items or #items == 0)

@@ -49,7 +49,7 @@ function Dock:Build()
       self.bg:SetColorTexture(T.c.goldBg[1], T.c.goldBg[2], T.c.goldBg[3], 1)
       self.icon:SetVertexColor(T.c.goldSoft[1], T.c.goldSoft[2], T.c.goldSoft[3])
       local lines = { m.dockHint or "Click to open" }
-      if m.DockTooltip then pcall(m.DockTooltip, m, lines) end
+      if m.DockTooltip then R:Try(m.name .. " tooltip", m.DockTooltip, m, lines) end
       W.Tip(self, m.name, lines, "ANCHOR_LEFT")
       Dock:Wake()
     end)

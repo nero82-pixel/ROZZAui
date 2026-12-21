@@ -167,7 +167,6 @@ end
 function D.Forget(name)
   local chars = store()
   chars[name] = nil
-  D.counts = nil
 end
 
 -- A name as typed (mail recipient): full name, or a first name that only one of your characters has
@@ -220,9 +219,60 @@ function D.SaveBags()
   rec.class = select(2, UnitClass("player"))
   rec.money = GetMoney()
   rec.updated = time()
-  D.counts = nil
+  D.NoteNew(rec.bagCounts, total)
+  R:Fire("BAGS_SCANNED", rec.bagCounts)
   return items, free, total
 end
+
+---------------------------------------------------------------------------
+-- What's new since you last looked. The game's own "new" mark is only ever
+-- cleared by its own bag windows, so ours keeps count itself: an item you have
+-- more of than at the last scan (bags and worn gear together, so swapping gear
+-- isn't new) is new until you point at it or close the bags. Nothing counts as
+-- new in the first seconds after a loading screen, when bags may still be
+-- filling in, or while you take things out of the bank.
+---------------------------------------------------------------------------
+D.fresh = {}
+local had, hadSlots
+local settled = false
+
+local function Worn(counts, inv)
+  local id = GetInventoryItemID and GetInventoryItemID("player", inv)
+  if type(id) ~= "number" or R.IsSecret(id) then return end
+  local n = GetInventoryItemCount and GetInventoryItemCount("player", inv)
+  counts[id] = (counts[id] or 0) + math.max(1, (type(n) == "number" and not R.IsSecret(n)) and n or 1)
+end
+
+function D.NoteNew(bagCounts, slots)
+  if not settled then return end
+  local now = {}
+  for id, n in pairs(bagCounts) do now[id] = n end
+  for inv = 1, 19 do Worn(now, inv) end
+  if C_Container.ContainerIDToInventoryID then
+    for _, bag in ipairs(D.BAGS) do
+      if bag ~= D.BACKPACK then
+        local ok, inv = pcall(C_Container.ContainerIDToInventoryID, bag)
+        if ok and inv then Worn(now, inv) end
+      end
+    end
+  end
+  -- a bag came or went: start again from here (it may have come with things in it)
+  if had and hadSlots == slots and not (R.Bags and R.Bags.atBank) then
+    for id, n in pairs(bagCounts) do
+      if (now[id] or 0) > (had[id] or 0) then D.fresh[id] = true end
+    end
+  end
+  for id in pairs(D.fresh) do if not bagCounts[id] then D.fresh[id] = nil end end
+  had, hadSlots = now, slots
+end
+
+-- Loading screen: wait for the bags to settle before calling anything new
+function D.Settle()
+  settled = false
+  R:After(3, function() settled = true; D.SaveBags() end)
+end
+function D.Seen(id) D.fresh[id] = nil end
+function D.SeenAll() wipe(D.fresh) end
 
 function D.SaveBank()
   local rec = D.CharRecord()
@@ -231,7 +281,6 @@ function D.SaveBank()
   rec.bank, rec.bankCounts = Compact(items)
   rec.bankFree, rec.bankTotal = #free, total
   rec.bankUpdated = time()
-  D.counts = nil
   return items, free, total
 end
 

@@ -26,11 +26,11 @@ end)
 R:On("PLAYER_LOGIN", function()
   -- sound settings the sniper changed while watching, left changed by a crash:
   -- put back at every login, whether or not Economy is on
-  if R.Sniper and R.Sniper.SoundBack then pcall(R.Sniper.SoundBack) end
+  if R.Sniper and R.Sniper.SoundBack then R:Try("sound back", R.Sniper.SoundBack) end
   for _, m in ipairs(R.moduleList) do
     if R:IsEnabled(m.id) and m.OnEnable then
       local ok, err = pcall(m.OnEnable, m, m.db)
-      if not ok then R:Print("module " .. m.name .. " failed to start: " .. tostring(err)) end
+      if not ok then R:Print("module " .. m.name .. " failed to start: " .. tostring(err)); R:Error(m.name .. " start", err) end
     end
   end
   R.Dock:Build()
@@ -52,7 +52,8 @@ end)
 SLASH_ROZZAUI1 = "/rozza"
 SLASH_ROZZAUI2 = "/rui"
 SlashCmdList.ROZZAUI = function(msg)
-  msg = (msg or ""):lower():match("^%s*(%S*)") or ""
+  local arg
+  msg, arg = (msg or ""):lower():match("^%s*(%S*)%s*(%S*)")
   if msg == "" then
     R.Hub:Toggle()
   elseif msg == "settings" or msg == "config" then
@@ -60,6 +61,8 @@ SlashCmdList.ROZZAUI = function(msg)
   elseif msg == "debug" then
     R.db.debug = not R.db.debug
     R:Print("debug " .. (R.db.debug and "on" or "off"))
+  elseif msg == "errors" then
+    if arg == "clear" then R:ClearErrors(); R:Print("error list cleared.") else R:ShowErrors() end
   elseif msg == "proccheck" and R.modules.procs and R.modules.procs.Why then
     R.modules.procs:Why()
   elseif msg == "proctrace" and R.modules.procs then
@@ -83,6 +86,7 @@ SlashCmdList.ROZZAUI = function(msg)
       R.Hub:Open(msg)
     end
   else
-    R:Print("/rozza  open  |  /rozza settings  |  /rozza economy  |  /rozza reset (positions)  |  /rozza debug")
+    R:Print("/rozza  open  |  /rozza settings  |  /rozza economy (or any page)  |  /rozza reset (positions)  |  /rozza errors")
+    R:Print("to look into a problem: /rozza buffcheck  |  proccheck  |  proctrace  |  mailcheck  |  debug")
   end
 end

@@ -168,7 +168,7 @@ function M:OnEnable()
   local function wand() M:ApplyWand() end
   R:On("PLAYER_ENTERING_WORLD", wand)
   R:On("SPELLS_CHANGED", wand)
-  R:On("UNIT_INVENTORY_CHANGED", function(unit) if unit == "player" then wand() end end)
+  R:OnUnit("player", "UNIT_INVENTORY_CHANGED", wand)
   R:On("PLAYER_REGEN_ENABLED", function() if M.wandPending then wand() end end)
   wand()
 
