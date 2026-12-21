@@ -135,7 +135,7 @@ local function SetOn(p, v)
   local off = M:Off()
   if v == (not p.startOff) then off[p.key] = nil else off[p.key] = not v end
 end
-M.ProcOn = ProcOn
+M.ProcOn, M.SetProcOn = ProcOn, SetOn
 local function Num(v) return type(v) == "number" and not IsSecret(v) and v or nil end
 
 ---------------------------------------------------------------------------
@@ -1024,7 +1024,7 @@ M.FindAura = FindAura
 local function ProcIcon(p, a)
   local icon = a and Num(a.icon)
   if not icon and a and type(a.icon) == "string" and not IsSecret(a.icon) then icon = a.icon end
-  if icon then return icon end
+  if icon or p.icon then return icon or p.icon end
   for _, id in ipairs(p.ids or {}) do local _, i = GetSpellInfo(id); if i and not IsSecret(i) then return i end end
   for _, s in ipairs(p.glow or {}) do local _, i = GetSpellInfo(s); if i and not IsSecret(i) then return i end end
   return 134400
@@ -1622,6 +1622,7 @@ function M:BuildPage(outer)
   local card, toggle, caps = L.card, L.toggle, L.caps
   L.head("Procs", "When one of your spells procs, glowing brackets light up either side of you (or a big icon) until you use it or it runs out.")
   local function refresh() M:ScanAuras() end
+  local ownY -- where "Your own procs" starts
 
   caps("Alerts")
   toggle(card("Proc alerts", "Brackets or big icons for your procs."), "on", function() if not M.db.on then M.active = {}; M:Layout() else refresh() end end)
@@ -1629,6 +1630,10 @@ function M:BuildPage(outer)
   toggle(card("Other spell glows", "Also show any spell the game lights up that isn't listed below."), "glows")
   local tr = card("Position", "Shows a test alert for 15 seconds so you can drag it.")
   W.Button(tr, "Test alert", "primary", function() M:Test() end):SetPoint("RIGHT", -12, 0)
+  if M.BuildOwnOptions then
+    W.Button(card("Add your own", "Any short buff can be an alert, with the art and side you like. At the bottom of this page."), "Show me", "secondary",
+      function() scroll:ScrollTo(ownY or 0) end):SetPoint("RIGHT", -12, 0)
+  end
   -- in combat the game hides your buffs; its Cooldown Manager still sees them
   local cdmOn = M.SettingOn("cooldownViewerEnabled")
   local cr = card("Procs in combat", cdmOn == false
@@ -1660,7 +1665,7 @@ function M:BuildPage(outer)
     if cls.procs and #cls.procs > 0 then
       caps(cls.name .. " procs (this character)")
       for _, p in ipairs(cls.procs) do
-        L.switch(p.label, p.desc or "", function() return ProcOn(p) end, function(v) SetOn(p, v); refresh() end)
+        if not p.mine then L.switch(p.label, p.desc or "", function() return ProcOn(p) end, function(v) SetOn(p, v); refresh() end) end
       end
       for _, k in ipairs(cls.counters or {}) do
         L.switch(k.label .. " stacks", k.desc or "", function() return ProcOn(k) end, function(v) SetOn(k, v); M:ScanCounters() end)
@@ -1676,6 +1681,11 @@ function M:BuildPage(outer)
   end
 
   scroll:SetContentHeight(-L.y + 40)
+  if cls and M.BuildOwnOptions then
+    ownY = -L.y
+    local own = M:BuildOwnOptions(page, L, function(h) scroll:SetContentHeight(-L.y + h + 40) end)
+    outer.OnShow = function() M:NoticeAll(); own:Fill() end
+  end
 end
 
 ---------------------------------------------------------------------------
@@ -1728,6 +1738,7 @@ function M:OnEnable()
   R:On("PLAYER_ENTERING_WORLD", function() M.ForgetKnown(); M:ScanAuras(); M:ScanCounters(); M:ScanMinis() end)
   local cls = self:MyClass()
   if cls and cls.Enable then cls.Enable(self) end
+  if cls and self.EnableOwn then self:EnableOwn() end
   self:ScanAuras()
 
   R:Overlaps({ "MageProcs" }, "ROZZAui Procs covers it; disable it if you see doubles.")

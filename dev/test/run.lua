@@ -3045,5 +3045,78 @@ do
     assert(not FL.db.pos[1] and not HU.hub.point and not R.modules.bags.db.bankPos.point and HU.dockY == -196)
   end)
 end
+do
+  local PO = R.modules.procs
+  local cls = PO:MyClass()
+  local n0 = #cls.procs
+  local st = PO.OwnStore()
+  st.mine, st.recent = {}, {}
+  step("own procs: short buffs you get are remembered, others aren't", function()
+    FIRE("UNIT_AURA", "player", { addedAuras = {
+      { name = "Berserker's Boon", spellId = 991001, duration = 12, icon = 77, sourceUnit = "player", auraInstanceID = 9001 },
+      { name = "Arcane Intellect", spellId = 991002, duration = 1800, sourceUnit = "player" },
+      { name = "Renew", spellId = 991003, duration = 15, sourceUnit = "party1" },
+      { name = "Drink", spellId = 991004, duration = 30, sourceUnit = "player" },
+      { name = "Endless", spellId = 991005, duration = 0, sourceUnit = "player" },
+      { name = "Sapped", spellId = 991006, duration = 20, isHarmful = true } } })
+    assert(#st.recent == 1 and st.recent[1].name == "Berserker's Boon" and st.recent[1].dur == 12)
+    for i = 1, 20 do FIRE("UNIT_AURA", "player", { addedAuras = { { name = "Buff " .. i, spellId = 992000 + i, duration = 5 } } }) end
+    assert(#st.recent == 12 and st.recent[1].name == "Buff 20", "keeps the last 12")
+  end)
+  step("own procs: hidden buffs in a fight are left alone", function()
+    local s = issecretvalue
+    local hid = setmetatable({}, { __eq = function() error("compared a secret") end, __lt = function() error("compared a secret") end })
+    issecretvalue = function(v) return v == nil and false or rawequal(v, hid) end
+    local ok, err = pcall(PO.NoticeAdded, PO, { addedAuras = { { name = hid, spellId = hid, duration = hid, sourceUnit = hid } } })
+    PO:NoticeAdded({ addedAuras = hid }); PO:NoticeAdded(hid)
+    issecretvalue = s
+    assert(ok, err); assert(#st.recent == 12)
+  end)
+  step("own procs: added from the list, shows on its bracket", function()
+    st.recent = { { name = "Berserker's Boon", id = 991001, icon = 77, dur = 12, at = time() } }
+    local p = assert(PO:AddOwn("Berserker's Boon", 991001, 77, 12))
+    assert(#cls.procs == n0 + 1 and #st.mine == 1 and p.art == "arcane" and p.side == "left")
+    local again, why = PO:AddOwn("Berserker's Boon", 991001); assert(not again and why:find("already"))
+    local built, why2 = PO:AddOwn("Clearcasting", 1); assert(not built and why2:find("Clearcasting"))
+    local by = C_UnitAuras.GetPlayerAuraBySpellID
+    C_UnitAuras.GetPlayerAuraBySpellID = function(id) if id == 991001 then return { name = p.label, spellId = id, duration = 12, expirationTime = GetTime() + 12, icon = 77, auraInstanceID = 9001 } end end
+    PO:ScanAuras()
+    local a = PO.active["p:" .. p.key]
+    C_UnitAuras.GetPlayerAuraBySpellID = by
+    assert(a and a.art == "arcane" and a.icon == 77 and a.dur == 12)
+    PO:ScanAuras(); assert(not PO.active["p:" .. p.key], "and goes when it goes")
+  end)
+  step("own procs: by name or ID typed in", function()
+    assert(not PO:AddTyped("  ")); assert(not PO:AddTyped("99999999"), "unknown ID")
+    local p = assert(PO:AddTyped(" Shiny Trinket ")); assert(p.label == "Shiny Trinket" and p.side == "right", "the other side")
+    PO:RemoveOwn(p); assert(#st.mine == 1 and #cls.procs == n0 + 1)
+  end)
+  step("own procs: the page's rows", function()
+    local outer = CreateFrame("Frame"); outer.__w = 690
+    PO:BuildPage(outer); outer.OnShow()
+    local h = PO.ownHost
+    assert(h.mine[1]:IsShown() and h.none:IsShown(), "it's on the list, so not offered again")
+    local r = h.mine[1]
+    r.art.__scripts.OnClick(r.art, "LeftButton"); assert(st.mine[1].art == "clearcast" and r.art.label:GetText() == "Clearcasting")
+    assert(PO.active["test:" .. st.mine[1].key].art == "clearcast", "shown for a moment")
+    r.art.__scripts.OnClick(r.art, "RightButton"); r.art.__scripts.OnClick(r.art, "RightButton")
+    assert(st.mine[1].art == false and not r.side:IsShown(), "an icon has no side")
+    assert(PO.active["test:" .. st.mine[1].key].art == nil)
+    r.art.__scripts.OnClick(r.art, "LeftButton"); r.side.__scripts.OnClick(r.side, "LeftButton"); assert(st.mine[1].side == "right")
+    r.on.__scripts.OnClick(r.on); assert(PO:Off()[st.mine[1].key] == true, "off"); r.on.__scripts.OnClick(r.on)
+    FLUSH()
+    r.x.__scripts.OnClick(r.x)
+    assert(#st.mine == 0 and #cls.procs == n0 and not r:IsShown() and h.recent[1]:IsShown(), "back among the recent ones")
+    h.recent[1].add.__scripts.OnClick(h.recent[1].add); assert(#st.mine == 1)
+    FLUSH(); assert(not next(PO.active) or not PO.active["test:" .. st.mine[1].key])
+  end)
+  step("own procs: still there after a reload", function()
+    local keep = st.mine[1]
+    for i = #cls.procs, 1, -1 do if cls.procs[i].mine then table.remove(cls.procs, i) end end
+    assert(#cls.procs == n0); PO:EnableOwn(); assert(cls.procs[#cls.procs] == keep)
+    PO:RemoveOwn(keep); assert(#cls.procs == n0)
+    st.recent = {}
+  end)
+end
 print("ERRORS:", #ERRORS)
 for _, e in ipairs(ERRORS) do print("  ", e) end

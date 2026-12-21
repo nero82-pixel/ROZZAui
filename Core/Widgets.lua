@@ -404,8 +404,24 @@ function W.Scroll(parent)
   end)
   sf:SetScript("OnSizeChanged", function(self, w) child:SetWidth(w or self:GetWidth()); update() end)
   function sf:SetContentHeight(h) child:SetHeight(h); update() end
+  function sf:ScrollTo(y) -- y: how far down the page
+    self:SetVerticalScroll(math.max(0, math.min(y, (child:GetHeight() or 0) - (self:GetHeight() or 0))))
+    update()
+  end
   sf.child = child
   return sf, child
+end
+
+-- One-line text box with a hint while it's empty. Esc or Enter leaves it.
+function W.Edit(parent, width, hint)
+  local b = CreateFrame("EditBox", nil, parent, "BackdropTemplate")
+  W.Skin(b, "field", "lineSoft"); b:SetSize(width, 26); b:SetAutoFocus(false)
+  b:SetFontObject(T.Font("regular", 12)); b:SetTextInsets(8, 8, 0, 0)
+  b.hint = W.Text(b, hint, 12, "dim"); b.hint:SetPoint("LEFT", 8, 0)
+  b:SetScript("OnTextChanged", function(s) s.hint:SetShown(s:GetText() == "") end)
+  b:SetScript("OnEscapePressed", function(s) s:ClearFocus() end)
+  b:SetScript("OnEnterPressed", function(s) s:ClearFocus() end)
+  return b
 end
 
 -- A scrolling settings page inside a hub page: returns the scroll frame and the

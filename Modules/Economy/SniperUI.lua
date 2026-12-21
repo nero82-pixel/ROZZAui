@@ -324,14 +324,8 @@ function E.BuildTab(host)
   L.y = L.y - 32
   local radd = L.card()
   local function box(parent, w, hint, numeric)
-    local b = CreateFrame("EditBox", nil, parent, "BackdropTemplate")
-    W.Skin(b, "field", "lineSoft"); b:SetSize(w, 26); b:SetAutoFocus(false)
-    b:SetFontObject(T.Font("regular", 12)); b:SetTextInsets(8, 8, 0, 0)
+    local b = W.Edit(parent, w, hint)
     if numeric then b:SetNumeric(true); b:SetMaxLetters(2) end
-    b.hint = W.Text(b, hint, 12, "dim"); b.hint:SetPoint("LEFT", 8, 0)
-    b:SetScript("OnTextChanged", function(s) s.hint:SetShown(s:GetText() == "") end)
-    b:SetScript("OnEscapePressed", function(s) s:ClearFocus() end)
-    b:SetScript("OnEnterPressed", function(s) s:ClearFocus() end)
     return b
   end
   local new = { q = 2, kind = "gear", pct = 0 }
@@ -400,15 +394,7 @@ function E.BuildTab(host)
   -- snipe list
   L.caps("Snipe list")
   local add = L.card()
-  local function field(w, hint)
-    local b = CreateFrame("EditBox", nil, add, "BackdropTemplate")
-    W.Skin(b, "field", "lineSoft"); b:SetSize(w, 26); b:SetAutoFocus(false)
-    b:SetFontObject(T.Font("regular", 12)); b:SetTextInsets(8, 8, 0, 0)
-    b.hint = W.Text(b, hint, 12, "dim"); b.hint:SetPoint("LEFT", 8, 0)
-    b:SetScript("OnTextChanged", function(s) s.hint:SetShown(s:GetText() == "") end)
-    b:SetScript("OnEscapePressed", function(s) s:ClearFocus() end)
-    return b
-  end
+  local function field(w, hint) return W.Edit(add, w, hint) end
   local item = field(200, "Shift-click or drag an item here")
   item:SetPoint("LEFT", 10, 0)
   local price = field(130, "Max each: 1g 50s")
