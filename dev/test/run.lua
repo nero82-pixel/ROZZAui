@@ -74,6 +74,37 @@ step("alerts never take the mouse, except in their test", function()
   if M.buffs.btn and not M.buffs.btn.cur then assert(M.buffs.btn.__mouse == false, "no buff due: no clicks") end
   M.procs:Test(); assert(M.procs.frame.__mouse == true, "test: drag it"); FLUSH(); assert(M.procs.frame.__mouse == false, "given back")
 end)
+step("scroll bar: drag the grip, click the groove, wheel leaves sliders alone", function()
+  local W, x, y = R.W, CURX, CURY
+  local host = CreateFrame("Frame", nil, UIParent); host:SetSize(200, 100)
+  local function to(bar, down) CURY = bar:GetTop() - down end -- the mouse, that far down the bar
+  local function tick(bar) bar.__scripts.OnUpdate(bar, 0.02) end
+  -- a page: 100 high, 500 of content
+  local sf = W.Scroll(host); sf:SetSize(200, 100); sf:SetContentHeight(500)
+  local at = 0; sf.SetVerticalScroll = function(_, v) at = v end; sf.GetVerticalScroll = function() return at end
+  local bar = sf.bar; assert(bar:IsShown() and bar.th == 24, "bar shown, grip " .. bar.th)
+  MOUSEDOWN = true; to(bar, 10); bar.__scripts.OnMouseDown(bar, "LeftButton"); assert(at == 0, "taking the grip doesn't jump")
+  to(bar, 48); tick(bar); assert(math.abs(at - 200) < 0.01, "half way: " .. at)
+  to(bar, 900); tick(bar); assert(at == 400, "stops at the end")
+  MOUSEDOWN = false; tick(bar); assert(not bar.grab and not bar.__scripts.OnUpdate, "let go")
+  to(bar, 0); bar.__scripts.OnMouseDown(bar, "RightButton"); assert(at == 400, "left button only")
+  MOUSEDOWN = true; to(bar, 50); bar.__scripts.OnMouseDown(bar, "LeftButton"); assert(math.abs(at - 200) < 0.01, "groove: goes there, " .. at)
+  bar.__scripts.OnMouseUp(bar); MOUSEDOWN = false
+  sf:SetContentHeight(80); assert(not bar:IsShown(), "all fits: no bar")
+  -- a list: 5 rows of 20 show, 25 in all
+  local got
+  local l = W.List(host, 20, function() end, function(_, item, i) got = got or i end); l:SetSize(200, 100)
+  local items = {}; for i = 1, 25 do items[i] = i end
+  l:SetItems(items); assert(l.bar:IsShown() and l.offset == 0)
+  MOUSEDOWN = true; to(l.bar, 5); l.bar.__scripts.OnMouseDown(l.bar, "LeftButton")
+  to(l.bar, 5 + 76 / 2); got = nil; tick(l.bar); assert(l.offset == 10 and got == 11, "row 11 on top: " .. l.offset)
+  to(l.bar, 500); tick(l.bar); assert(l.offset == 20, "last rows"); MOUSEDOWN = false; tick(l.bar)
+  l.__scripts.OnMouseWheel(l, 1); assert(l.offset == 17 and math.abs(l.bar.at - 17 / 20) < 0.001, "the wheel moves the grip")
+  local v = 5
+  local s = W.Slider(host, function() return v end, function(n) v = n end, 0, 10, 1, tostring)
+  assert(not s.slider.__scripts.OnMouseWheel, "a slider has no wheel")
+  CURX, CURY = x, y
+end)
 step("fonts: ours, or the game's when the file won't load", function()
   assert(R.T.Font("regular", 71):GetFont():find("Cabin%-Regular"), "our font stays")
   BADFONT = R.T.fonts.title

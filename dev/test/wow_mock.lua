@@ -346,6 +346,7 @@ function UnitInParty() return false end
 function UnitInRaid() return false end
 CURX, CURY = 500, 500
 function GetCursorPosition() return CURX, CURY end
+function IsMouseButtonDown() return MOUSEDOWN or false end
 OVERRIDES = {}
 function SetOverrideBinding(_, _, key, cmd) OVERRIDES[key] = cmd end
 function ClearOverrideBindings() OVERRIDES = {} end

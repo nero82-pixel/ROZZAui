@@ -88,7 +88,7 @@ The mock is not the game. Anything secure (clicks, macros, buying, marking) has 
 
 For Myles and Claude to go through together, the next time the game is running. Procs come first: since 1.12.0 they rest when nothing is happening, and the risk is one showing late or not at all. Tick off here with the date.
 
-1. [ ] Restart the game fully (not `/reload`), log in: no error message in chat, `/rozza errors` is empty.
+1. [x] Restart the game fully (not `/reload`), log in: no error message in chat, `/rozza errors` is empty. (Myles, 1.16.2, on the priest Darklotus, 2026-12-22; right-click camera and the proc Test there too)
 2. [ ] Procs, out of combat: stand still 10 seconds, then get a proc. It shows at once.
 3. [ ] Procs, in combat: start a fight after standing still 10 seconds. The first proc shows as fast as before. If one is missed, `/rozza proccheck` while it should be up, and send what it says.
 4. [ ] Procs end on time: the art goes when the proc is used, and when it runs out. Missile Barrage's timer counts down.
@@ -452,3 +452,8 @@ Still open, check in game:
 **1.16.2** (/reload): Myles: right-click to turn the camera failed about 40% of the time, wand setting off too.
 - Cause (since 1.13.0): `Move.Attach` turned the mouse on after the alert frames had turned it off, so the invisible proc row (220 x 64, just above the middle of the screen, always shown) swallowed every click there. Alerts are now `quiet = true` in `R:Movable` (procs, pips, skull, breath): no mouse, except while their test runs.
 - Bag glow lasts until you point at the item (Myles's choice): not cleared by closing the bags, kept in the character's record (`rec.fresh`). Turning the setting off and on clears them all.
+
+**1.16.3** (/reload): Myles: the scroll bar couldn't be dragged, and wheeling down a page changed any slider that passed under the mouse.
+- `W.ScrollBar(host, over, onDrag)` replaces `W.Thumb`: drag the grip or click the groove. Used by `W.Scroll`, `W.List`, the sniper panel and the mail name list.
+- Sliders no longer take the mouse wheel (drag them, or click along them).
+- 1.16.2's right-click fix, `/rozza errors` and the proc Test are confirmed in game.

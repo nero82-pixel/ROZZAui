@@ -312,10 +312,12 @@ function Mail:BuildSuggest()
     f.rows[i] = r
   end
   f.more = W.Text(f, "", 10, "muted"); f.more:SetPoint("BOTTOMLEFT", 15, 10)
-  -- scroll with the mouse wheel; a thin bar on the right shows where you are
-  f.track = W.Fill(f, "raised2", nil, "ARTWORK"); f.track:SetWidth(3)
-  f.track:SetPoint("TOPRIGHT", -10, -30)
-  f.thumb = W.Fill(f, "gold", nil, "OVERLAY"); f.thumb:SetWidth(3)
+  -- scroll with the mouse wheel or the bar on the right
+  f.bar = W.ScrollBar(f, -4, function(at)
+    local top = math.max(0, #(Mail.list or {}) - MAX_ROWS)
+    Mail:Scroll(math.floor(at * top + 0.5) - (Mail.offset or 0))
+  end)
+  f.bar:ClearAllPoints(); f.bar:SetPoint("TOPRIGHT", -4, -30)
   f:EnableMouseWheel(true)
   f:SetScript("OnMouseWheel", function(_, delta) Mail:Scroll(-delta) end)
   f:Hide()
@@ -374,15 +376,9 @@ function Mail:Draw()
   local scrolls = #list > MAX_ROWS
   f.more:SetText(scrolls and ((off + 1) .. "\226\128\147" .. (off + shown) .. " of " .. #list .. " \194\183 scroll or type") or "")
   f:SetHeight(42 + shown * 20 + (scrolls and 16 or 0))
-  f.track:SetShown(scrolls); f.thumb:SetShown(scrolls)
-  if scrolls then
-    local h = shown * 20
-    f.track:SetHeight(h)
-    local th = math.max(12, h * MAX_ROWS / #list)
-    f.thumb:SetHeight(th)
-    f.thumb:ClearAllPoints()
-    f.thumb:SetPoint("TOPRIGHT", -10, -30 - (h - th) * off / top)
-  end
+  local h = shown * 20
+  f.bar:SetHeight(h)
+  f.bar:Update(h, h * #list / MAX_ROWS, f.bar.grab and f.bar.at or top > 0 and off / top or 0)
   f:Show()
 end
 

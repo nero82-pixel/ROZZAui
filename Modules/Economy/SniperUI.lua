@@ -99,7 +99,7 @@ function E.BuildPanel()
   f.toggle = W.Button(f, "Start watching", "primary", function() S.SetWatching(not S.watching) end, 130)
   f.toggle:SetHeight(28); f.toggle:SetPoint("RIGHT", f, "TOPRIGHT", -PAD - 6, -48)
 
-  -- the list: scrolls with the mouse wheel; a thin bar shows where you are
+  -- the list: scrolls with the mouse wheel or its bar
   f.list = CreateFrame("Frame", nil, f)
   f.list:SetPoint("TOPLEFT", PAD, -TOP); f.list:SetPoint("BOTTOMRIGHT", -PAD, END)
   f.list:EnableMouseWheel(true)
@@ -108,7 +108,11 @@ function E.BuildPanel()
     E.Refresh()
   end)
   f.list:SetScript("OnSizeChanged", function() E.Refresh() end)
-  f.thumb = W.Thumb(f.list)
+  f.bar = W.ScrollBar(f.list, 8, function(at)
+    local off = math.floor(at * (f.maxOff or 0) + 0.5)
+    if off ~= f.offset then f.offset = off; E.Refresh() end
+  end)
+  f.bar:Inset(0, 26)
   f.rows, f.offset = {}, 0
   f.empty = W.Text(f, "", 12, "muted", "regular", "CENTER"); f.empty:SetPoint("TOP", 0, -130); f.empty:SetWidth(WIDTH - 100); f.empty:SetWordWrap(true)
   E.panel = f
@@ -227,6 +231,7 @@ function E.Refresh()
   end
   local n = Fits(f)
   local maxOff = math.max(0, #entries - n)
+  f.maxOff = maxOff
   if (f.offset or 0) > maxOff then f.offset = maxOff end
   for i = 1, math.max(n, #f.rows) do
     local r = f.rows[i] or (i <= n and MakeRow(f, i))
@@ -253,15 +258,8 @@ function E.Refresh()
     end
   end
   -- scrollbar
-  if #entries > n then
-    local h = f.list:GetHeight() or (n * ROW_H)
-    local th = math.max(20, h * n / #entries)
-    f.thumb:SetHeight(th); f.thumb:ClearAllPoints()
-    f.thumb:SetPoint("TOPRIGHT", 0, -((h - th) * (f.offset / maxOff)))
-    f.thumb:Show()
-  else
-    f.thumb:Hide()
-  end
+  local h = f.list:GetHeight() or (n * ROW_H)
+  f.bar:Update(h, h * #entries / n, f.bar.grab and f.bar.at or maxOff > 0 and f.offset / maxOff or 0)
   local list = entries
   if #list == 0 then
     f.empty:SetText(S.watching and "Nothing yet. Finds show up here with a Buy button." or

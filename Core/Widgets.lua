@@ -227,12 +227,80 @@ function W.Tabs(parent, labels, onSelect)
 end
 
 ---------------------------------------------------------------------------
--- The bronze bar that shows how far down a list you are
-function W.Thumb(parent)
-  local t = parent:CreateTexture(nil, "OVERLAY")
-  t:SetWidth(5)
-  t:SetColorTexture(0.60, 0.42, 0.20, 1)
-  return t
+-- Scroll bar: a groove with a bronze grip, down the host's right edge. Drag the
+-- grip, or click the groove to go there. It takes clicks a little wider than it
+-- looks (over: how far past the host's edge).
+--   bar = W.ScrollBar(host, over, function(at) ... end)  -- at: 0 top, 1 bottom
+--   bar:Update(view, total, at)                          -- hides when all fits
+---------------------------------------------------------------------------
+function W.ScrollBar(host, over, onDrag)
+  local b = CreateFrame("Frame", nil, host)
+  b:SetWidth(14)
+  b:SetPoint("TOPRIGHT", over, 0); b:SetPoint("BOTTOMRIGHT", over, 0)
+  b:SetFrameLevel(host:GetFrameLevel() + 20)
+  b:EnableMouse(true)
+  b.groove = b:CreateTexture(nil, "BACKGROUND")
+  b.groove:SetWidth(5); b.groove:SetPoint("TOP"); b.groove:SetPoint("BOTTOM")
+  T.SetColor(b.groove, "field")
+  b.thumb = b:CreateTexture(nil, "OVERLAY")
+  b.thumb:SetWidth(7)
+  local function tint(on)
+    if on then b.thumb:SetColorTexture(0.89, 0.71, 0.36, 1) else b.thumb:SetColorTexture(0.60, 0.42, 0.20, 1) end
+  end
+  tint(false)
+  b.h, b.th, b.at, b.cut = 0, 0, 0, 0
+  -- shorter than the host, to stay clear of a window's corners
+  function b:Inset(top, bottom)
+    self.cut = top + bottom
+    self:ClearAllPoints()
+    self:SetPoint("TOPRIGHT", over, -top); self:SetPoint("BOTTOMRIGHT", over, bottom)
+  end
+
+  function b:Update(view, total, at)
+    if not (view > 0 and total > view) then self:Stop(); self:Hide(); return end
+    local h = math.max(30, view - self.cut)
+    self.h, self.at = h, at
+    self.th = math.max(24, h * view / total)
+    self.thumb:SetHeight(self.th)
+    self.thumb:ClearAllPoints()
+    self.thumb:SetPoint("TOP", 0, -(h - self.th) * at)
+    self:Show()
+  end
+
+  -- how far down the bar the mouse is
+  local function mouse()
+    local _, y = GetCursorPosition()
+    return (b:GetTop() or 0) - y / b:GetEffectiveScale()
+  end
+  local function follow()
+    local room = b.h - b.th
+    if room <= 0 then return end
+    local at = math.max(0, math.min(1, (mouse() - b.grab) / room))
+    if at ~= b.at then b.at = at; onDrag(at) end
+  end
+  function b:Stop()
+    if not self.grab then return end
+    self.grab = nil
+    self:SetScript("OnUpdate", nil)
+    tint(self:IsMouseOver())
+  end
+  b:SetScript("OnMouseDown", function(self, button)
+    if button ~= "LeftButton" then return end
+    local top, m = (self.h - self.th) * self.at, mouse()
+    -- on the grip: hold it where you took it; on the groove: bring its middle here
+    self.grab = (m >= top and m <= top + self.th) and m - top or self.th / 2
+    tint(true)
+    follow()
+    self:SetScript("OnUpdate", function(s)
+      if IsMouseButtonDown("LeftButton") then follow() else s:Stop() end
+    end)
+  end)
+  b:SetScript("OnMouseUp", function(self) self:Stop() end)
+  b:SetScript("OnHide", function(self) self:Stop() end)
+  b:SetScript("OnEnter", function() tint(true) end)
+  b:SetScript("OnLeave", function(self) if not self.grab then tint(false) end end)
+  b:Hide()
+  return b
 end
 
 -- Virtual list: fixed row height, mouse-wheel scrolling, no templates.
@@ -244,7 +312,11 @@ function W.List(parent, rowHeight, buildRow, fillRow)
   list.rows, list.items, list.offset = {}, {}, 0
   list:EnableMouseWheel(true)
 
-  local thumb = W.Thumb(list)
+  local bar = W.ScrollBar(list, 8, function(at)
+    local off = math.floor(at * (list.maxOff or 0) + 0.5)
+    if off ~= list.offset then list.offset = off; list:Refresh() end
+  end)
+  list.bar = bar
 
   local function visibleCount()
     return math.max(1, math.floor((list:GetHeight() or rowHeight) / rowHeight))
@@ -253,6 +325,7 @@ function W.List(parent, rowHeight, buildRow, fillRow)
   function list:Refresh()
     local n = visibleCount()
     local maxOff = math.max(0, #self.items - n)
+    self.maxOff = maxOff
     if self.offset > maxOff then self.offset = maxOff end
     for i = 1, n do
       local row = self.rows[i]
@@ -279,17 +352,9 @@ function W.List(parent, rowHeight, buildRow, fillRow)
       end
     end
     for i = n + 1, #self.rows do self.rows[i]:Hide() end
-    -- scrollbar thumb
-    if #self.items > n then
-      local h = self:GetHeight()
-      local th = math.max(20, h * n / #self.items)
-      thumb:SetHeight(th)
-      thumb:ClearAllPoints()
-      thumb:SetPoint("TOPRIGHT", 0, -((h - th) * (self.offset / maxOff)))
-      thumb:Show()
-    else
-      thumb:Hide()
-    end
+    -- (while it's dragged, the grip stays under the mouse, between rows too)
+    local h = self:GetHeight() or 0
+    bar:Update(h, h * #self.items / n, bar.grab and bar.at or maxOff > 0 and self.offset / maxOff or 0)
   end
 
   function list:SetItems(items)
@@ -337,7 +402,7 @@ function W.Slider(parent, get, set, min, max, step, fmt, width)
   s:SetMinMaxValues(min, max)
   s:SetValueStep(step)
   if s.SetObeyStepOnDrag then s:SetObeyStepOnDrag(true) end
-  s:EnableMouseWheel(true)
+  -- no mouse wheel: rolling down a page would change whatever slider passes under it
   local track = s:CreateTexture(nil, "BACKGROUND")
   T.SetColor(track, "line")
   track:SetHeight(6); track:SetPoint("LEFT"); track:SetPoint("RIGHT")
@@ -362,11 +427,6 @@ function W.Slider(parent, get, set, min, max, step, fmt, width)
     show(v)
     if user ~= false and v ~= get() then set(v) end
   end)
-  s:SetScript("OnMouseWheel", function(self, d)
-    local v = math.max(min, math.min(max, get() + d * step))
-    if v ~= get() then set(v) end
-    self:SetValue(v)
-  end)
   function f.Refresh() s:SetValue(get()); show(get()) end
   f.Refresh()
   f.slider = s
@@ -381,23 +441,20 @@ function W.Scroll(parent)
   child:SetSize(10, 10)
   sf:SetScrollChild(child)
   sf:EnableMouseWheel(true)
-  local thumb = W.Thumb(sf)
+  local bar
   local function update()
     local view = sf:GetHeight() or 0
     local total = child:GetHeight() or 0
     local max = math.max(0, total - view)
     local cur = math.min(sf:GetVerticalScroll() or 0, max)
     sf:SetVerticalScroll(cur)
-    if max > 0 and view > 0 then
-      local th = math.max(24, view * view / total)
-      thumb:SetHeight(th)
-      thumb:ClearAllPoints()
-      thumb:SetPoint("TOPRIGHT", sf, "TOPRIGHT", -2, -((view - th) * cur / max))
-      thumb:Show()
-    else
-      thumb:Hide()
-    end
+    bar:Update(view, total, max > 0 and cur / max or 0)
   end
+  bar = W.ScrollBar(sf, 0, function(at)
+    sf:SetVerticalScroll(at * math.max(0, (child:GetHeight() or 0) - (sf:GetHeight() or 0)))
+    update()
+  end)
+  sf.bar = bar
   sf:SetScript("OnMouseWheel", function(self, delta)
     local max = math.max(0, (child:GetHeight() or 0) - (self:GetHeight() or 0))
     self:SetVerticalScroll(math.max(0, math.min(max, (self:GetVerticalScroll() or 0) - delta * 40)))
@@ -430,6 +487,7 @@ end
 function W.Page(outer)
   local scroll, page = W.Scroll(outer)
   scroll:SetAllPoints()
+  scroll.bar:Inset(14, 34)
   local w = outer:GetWidth() or 0
   page:SetWidth(w > 0 and w or R.Hub.PAGE_W)
   return scroll, page
