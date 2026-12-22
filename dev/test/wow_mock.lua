@@ -48,6 +48,7 @@ function Methods.GetScale() return 1 end
 function Methods.GetEffectiveScale() return 1 end
 function Methods.IsMouseOver() return false end
 function Methods.SetFont(s, path, size) if path ~= BADFONT then s.__font, s.__size = path, size end end -- no answer, like the game's font objects
+function Methods.EnableMouse(s, on) s.__mouse = on and true or false end
 function Methods.GetFont(s) return s.__font, s.__size, "" end
 function Methods.GetParent(s) return s.__parent end
 function Methods.SetParent(s, p) s.__parent = p end

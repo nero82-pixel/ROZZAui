@@ -36,7 +36,7 @@ end
 ---------------------------------------------------------------------------
 -- The warning itself
 ---------------------------------------------------------------------------
-R:Movable("breath", { label = "Water breathing warning", module = "buffs", at = { "CENTER", 0, 260 },
+R:Movable("breath", { quiet = true, label = "Water breathing warning", module = "buffs", at = { "CENTER", 0, 260 },
   db = function() return M.db, "breathPos" end, on = function() return M.db.breath end, build = function() M:BuildBreath() end })
 
 function M:BuildBreath()
@@ -44,7 +44,6 @@ function M:BuildBreath()
   local f = CreateFrame("Frame", "ROZZAuiBreath", UIParent)
   f:SetSize(520, 70)
   f:SetFrameStrata("HIGH")
-  f:EnableMouse(false)
   R.Move.Attach("breath", f)
   f.big = W.Text(f, "", 38, "loss", "title", "CENTER")
   f.big:SetPoint("TOP"); f.big:SetShadowColor(0, 0, 0, 1); f.big:SetShadowOffset(2, -2)

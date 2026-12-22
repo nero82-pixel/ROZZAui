@@ -94,7 +94,7 @@ For Myles and Claude to go through together, the next time the game is running. 
 4. [ ] Procs end on time: the art goes when the proc is used, and when it runs out. Missile Barrage's timer counts down.
 5. [ ] Change talents or learn a spell: the Procs page and alerts still match.
 6. [ ] Your own procs: get a short buff, open Procs, "Show me". It's in the recent list; Add it, change art and side, then get it again both out of combat and in combat. (In combat it may not show if the game hides it: note which buffs do.)
-7. [ ] Bags: log in, open the bags: nothing glows. Loot something: only that glows, until you point at it or close the bags.
+7. [ ] Bags: log in, open the bags: nothing glows but what was still new last time. Loot something: that glows until you point at it, also after closing the bags or logging out.
 8. [ ] `/rozza move`: every piece has a box, drags, and stays put after `/reload`. Right-click puts one back.
 9. [ ] Sniper: add an item at 80% of its disenchant value. The max looks right, finds are under it, and nothing is bought without a click.
 10. [ ] Farming session, info strip and tooltips still update as they should.
@@ -448,3 +448,7 @@ Still open, check in game:
 - Craft panel: the skill-up colour the recipe is for you now is lit (`CP:SetUps`; the game's own `relativeDifficulty`, 0 orange to 3 grey, learned recipes only), redrawn on SKILL_LINES_CHANGED.
 - **Our fonts had never shown in game**, Inter included: a font object's `SetFont` returns nothing (only a FontString's returns true/false), so `T.Font` always went on to the game's font. It now asks `GetFont()`. The mock's SetFont gives no answer either now.
 - Bag glow asked about ("only the single latest item glows"): tested with several new items, all glow. Closing the bags, also when a vendor or mailbox closes them, marks everything seen, so usually only the last thing is left.
+
+**1.16.2** (/reload): Myles: right-click to turn the camera failed about 40% of the time, wand setting off too.
+- Cause (since 1.13.0): `Move.Attach` turned the mouse on after the alert frames had turned it off, so the invisible proc row (220 x 64, just above the middle of the screen, always shown) swallowed every click there. Alerts are now `quiet = true` in `R:Movable` (procs, pips, skull, breath): no mouse, except while their test runs.
+- Bag glow lasts until you point at the item (Myles's choice): not cleared by closing the bags, kept in the character's record (`rec.fresh`). Turning the setting off and on clears them all.

@@ -13,7 +13,8 @@
 -- and when it makes the frame: R.Move.Attach("threat", frame [, handles])
 -- Also: shift (only moves with Shift held), window (dragged by its title bar, no
 -- box in move mode), fix (always saved from this point), free (may hang off the
--- screen), size (w, h of its box, when the frame is no guide), extent (function: w, h of
+-- screen), quiet (an alert: takes no clicks, except while its test turns the mouse
+-- on), size (w, h of its box, when the frame is no guide), extent (function: w, h of
 -- a faint outline), after (called once placed), and get/set/clear in place of db.
 local _, R = ...
 local T, W = R.T, R.W
@@ -91,7 +92,6 @@ function Move.Attach(id, f, ...)
   f:SetMovable(true)
   if not d.free then f:SetClampedToScreen(true) end
   for _, handle in ipairs(select("#", ...) > 0 and { ... } or { f }) do
-    handle:EnableMouse(true)
     handle:RegisterForDrag("LeftButton")
     handle:SetScript("OnDragStart", function()
       if (d.shift and not IsShiftKeyDown()) or Locked(f) then return end
@@ -105,6 +105,9 @@ function Move.Attach(id, f, ...)
       if Locked(f) then return end
       Keep(d)
     end)
+    -- last, so nothing above turns it back on: an alert that takes the mouse is
+    -- an invisible box that swallows clicks and camera turning
+    handle:EnableMouse(not d.quiet)
   end
   Move.Place(id)
 end

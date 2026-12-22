@@ -658,6 +658,7 @@ function M:BuildButton()
   RegisterStateDriver(b, "visibility", "[combat] hide; show")
   self.btn = b
   R.Move.Attach("buffs", b)
+  b:SetAlpha(0); b:EnableMouse(false) -- until something is due
 
   -- The mouse wheel has no "release", so a wheel binding only ever sends a
   -- key-down click, which the reminder button (acting on release) ignores.

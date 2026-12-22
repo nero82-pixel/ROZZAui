@@ -61,6 +61,19 @@ step("craft panel: skill-up numbers", function()
   R.SkillUps[1] = 170210; DIFF = nil; cp:Refresh(); assert(lit() == "")
   R.SkillUps[1] = nil; cp:Show(SELECTED or 1, ProfessionsFrame)
 end)
+step("alerts never take the mouse, except in their test", function()
+  local M = R.modules
+  M.procs:Build(); M.procs:BuildBrackets(); M.procs:BuildCounter(); M.buffs:BuildBreath()
+  local seen = 0
+  for _, id in ipairs({ "procs", "pips", "skull", "breath" }) do
+    local d = R.Move.byId[id]; assert(d and d.quiet, id .. " is quiet")
+    if d.frame then seen = seen + 1; assert(d.frame.__mouse == false, id .. " takes clicks") end
+  end
+  assert(seen >= 3, "frames made: " .. seen)
+  assert(R.Move.byId.threat.frame == nil or R.Move.byId.threat.frame.__mouse, "the threat meter still drags")
+  if M.buffs.btn and not M.buffs.btn.cur then assert(M.buffs.btn.__mouse == false, "no buff due: no clicks") end
+  M.procs:Test(); assert(M.procs.frame.__mouse == true, "test: drag it"); FLUSH(); assert(M.procs.frame.__mouse == false, "given back")
+end)
 step("fonts: ours, or the game's when the file won't load", function()
   assert(R.T.Font("regular", 71):GetFont():find("Cabin%-Regular"), "our font stays")
   BADFONT = R.T.fonts.title
@@ -2768,7 +2781,10 @@ step("bags: only what you just picked up glows", function()
     INV[1][6] = { id = 10, count = 1, q = 1 }; FIRE("BAG_UPDATE_DELAYED"); FLUSH(); n, at = glowing(); assert(n == 1 and at == btn(1, 6), "new item glows")
     INV[1][6] = nil; FIRE("BAG_UPDATE_DELAYED"); FLUSH(); assert(glowing() == 0 and next(D.fresh) == nil, "gone again")
     INV[1][6] = { id = 10, count = 1, q = 1 }; FIRE("BAG_UPDATE_DELAYED"); FLUSH(); assert(glowing() == 1)
-    Bags:Close(); Bags:Open(); assert(glowing() == 0, "closed the bags: seen")
+    Bags:Close(); Bags:Open(); assert(glowing() == 1, "closed the bags: still new")
+    D.fresh = {}; D.LoadFresh(); Bags:Refresh(); assert(glowing() == 1, "logged out and in: still new")
+    FIRE("PLAYER_ENTERING_WORLD", true, false); FLUSH(); Bags:Refresh(); assert(glowing() == 1, "and after the loading screen, nothing else")
+    btn(1, 6).__scripts.OnEnter(btn(1, 6)); assert(glowing() == 0, "pointed at it: seen")
     Bags:Close()
     INV[1][8] = { id = 20, count = 1, q = 1 }; FIRE("BAG_UPDATE_DELAYED"); FLUSH()
     INV[1][9] = { id = 31, count = 1, q = 1 }; FIRE("BAG_UPDATE_DELAYED"); FLUSH()
@@ -2776,7 +2792,8 @@ step("bags: only what you just picked up glows", function()
     Bags:Open(); FLUSH(); assert(glowing() == 3, "three looted with the bags closed: all three glow, got " .. glowing())
     INV[1][11] = { id = 10, count = 1, q = 1 }; FIRE("BAG_UPDATE_DELAYED"); FLUSH(); assert(glowing() == 4, "a fourth with them open")
     INV[1][8], INV[1][9], INV[1][10], INV[1][11] = nil, nil, nil, nil; FIRE("BAG_UPDATE_DELAYED"); FLUSH()
-    Bags:Close(); Bags:Open()
+    for _, at in ipairs({ btn(1, 6), btn(0, 3) }) do at.__scripts.OnEnter(at) end
+    assert(glowing() == 0, "pointed at both")
     Bags.atBank = true; INV[1][7] = { id = 2692, count = 5, q = 1 }; FIRE("BAG_UPDATE_DELAYED"); FLUSH(); Bags.atBank = false
     FIRE("BAG_UPDATE_DELAYED"); FLUSH(); assert(glowing() == 0, "out of the bank: not new")
     INV[2] = { size = 8, [1] = { id = 30, count = 2, q = 1 } }; FIRE("BAG_UPDATE_DELAYED"); FLUSH(); assert(glowing() == 0, "a bag filled in late: not new")

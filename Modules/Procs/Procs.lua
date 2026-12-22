@@ -141,14 +141,13 @@ local function Num(v) return type(v) == "number" and not IsSecret(v) and v or ni
 ---------------------------------------------------------------------------
 -- The alert row
 ---------------------------------------------------------------------------
-R:Movable("procs", { label = "Proc icons", module = "procs", at = { "CENTER", 0, 120 },
+R:Movable("procs", { label = "Proc icons", module = "procs", quiet = true, at = { "CENTER", 0, 120 },
   db = function() return M.db, "pos" end, on = function() return M.db.on end })
 
 function M:Build()
   if self.frame then return end
   local f = CreateFrame("Frame", "ROZZAuiProcs", UIParent)
   f:SetSize(220, 64)
-  f:EnableMouse(false)
   R.Move.Attach("procs", f)
   f.icons = {}
   self.frame = f
@@ -595,7 +594,7 @@ end
 -- (Arcane Blast). Lit pips = stacks; all lit pulses.
 ---------------------------------------------------------------------------
 local PIP = 22
-R:Movable("pips", { label = "Stack pips", module = "procs",
+R:Movable("pips", { quiet = true, label = "Stack pips", module = "procs",
   -- just under the tops of the art, and moving with it, until you drag them away
   at = function(c) c:SetPoint("CENTER", M.holder, "CENTER", 0, (M.db.bracketSize or 460) * 0.31 - 10) end,
   db = function() return M.db, "counterPos" end,
@@ -612,7 +611,6 @@ function M:BuildCounter()
   c.fade = c:CreateAnimationGroup()
   local fa = c.fade:CreateAnimation("Alpha"); fa:SetFromAlpha(0); fa:SetToAlpha(1); fa:SetDuration(0.15)
   -- movable on its own: while testing it takes the mouse and says so
-  c:EnableMouse(false)
   -- how long until the stacks wear off: seconds beside the pips, a thin bar under them
   c.time = W.Text(c, "", 13, "goldText", "bold", "LEFT")
   c.time:SetPoint("LEFT", c, "RIGHT", 8, 0); c.time:SetShadowOffset(1, -1)

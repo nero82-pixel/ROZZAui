@@ -313,8 +313,7 @@ function Win:Build()
   f:SetScale(R.db.ui.scale)
   f:Hide()
   table.insert(UISpecialFrames, self.globalName)
-  if isBank then f:SetScript("OnHide", function() self:OnBankHidden() end)
-  else f:SetScript("OnHide", D.SeenAll) end
+  if isBank then f:SetScript("OnHide", function() self:OnBankHidden() end) end
 
   -- title bar (drag to move)
   local bar = CreateFrame("Frame", nil, f)

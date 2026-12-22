@@ -187,8 +187,8 @@ function M:BuildPage(page)
   opt("Item counts on tooltips", "How many of an item you have in bags, bank and mail, on this character and your alts.",
     function() return M.db.tooltipCounts end, function(v) M.db.tooltipCounts = v end)
 
-  opt("Glow on new items", "What you've picked up since you last had your bags open. Point at it, or close the bags, to clear it.",
-    function() return M.db.glowNew end, function(v) M.db.glowNew = v; B:MarkNew() end)
+  opt("Glow on new items", "What you've picked up glows until you point at it. Turn this off and on to clear them all.",
+    function() return M.db.glowNew end, function(v) M.db.glowNew = v; D.SeenAll(); B:MarkNew() end)
 
   local row = L.card("Columns", "Bags and bank width.")
   local s2 = W.Stepper(row, function() return M.db.bankColumns end, function(v) M.db.bankColumns = v; B:Refresh() end, 1, 6, 20, function(v) return "Bank " .. v end)
@@ -246,6 +246,7 @@ function M:OnEnable(db)
     end)
   end
 
+  D.LoadFresh()
   D.SaveBags()
   D.Settle()
   R:On("PLAYER_ENTERING_WORLD", D.Settle)

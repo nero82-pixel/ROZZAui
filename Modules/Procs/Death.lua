@@ -80,7 +80,7 @@ local SKULL = "Interface\\AddOns\\ROZZAui\\Media\\Procs\\swd_skull"
 local EYES = "Interface\\AddOns\\ROZZAui\\Media\\Procs\\swd_eyes"
 local FADE = 0.6 -- starts showing this far above the line (0.6 = at 160% of it)
 
-R:Movable("skull", { label = "Shadow Word: Death", module = "procs", at = { "CENTER", 0, 200 },
+R:Movable("skull", { quiet = true, label = "Shadow Word: Death", module = "procs", at = { "CENTER", 0, 200 },
   db = function() return M.db, "swdPos" end, build = function() M:BuildDeath() end,
   on = function() return M.db.swd and select(2, UnitClass("player")) == "PRIEST" end })
 
@@ -88,7 +88,6 @@ function M:BuildDeath()
   if self.swd then return self.swd end
   local f = CreateFrame("Frame", "ROZZAuiDeath", UIParent)
   f:SetFrameStrata("LOW")
-  f:EnableMouse(false)
   R.Move.Attach("skull", f)
   f.inner = CreateFrame("Frame", nil, f)
   f.inner:SetAllPoints()

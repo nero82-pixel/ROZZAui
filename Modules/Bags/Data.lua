@@ -228,7 +228,7 @@ end
 -- What's new since you last looked. The game's own "new" mark is only ever
 -- cleared by its own bag windows, so ours keeps count itself: an item you have
 -- more of than at the last scan (bags and worn gear together, so swapping gear
--- isn't new) is new until you point at it or close the bags. Nothing counts as
+-- isn't new) is new until you point at it, saved with the character. Nothing counts as
 -- new in the first seconds after a loading screen, when bags may still be
 -- filling in, or while you take things out of the bank.
 ---------------------------------------------------------------------------
@@ -270,6 +270,12 @@ end
 function D.Settle()
   settled = false
   R:After(3, function() settled = true; D.SaveBags() end)
+end
+-- The marks from last time (the same table is kept in the character's record)
+function D.LoadFresh()
+  local rec = D.CharRecord()
+  rec.fresh = type(rec.fresh) == "table" and rec.fresh or {}
+  D.fresh = rec.fresh
 end
 function D.Seen(id) D.fresh[id] = nil end
 function D.SeenAll() wipe(D.fresh) end
