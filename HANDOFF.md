@@ -94,7 +94,7 @@ For Myles and Claude to go through together, the next time the game is running. 
 4. [ ] Procs end on time: the art goes when the proc is used, and when it runs out. Missile Barrage's timer counts down.
 5. [ ] Change talents or learn a spell: the Procs page and alerts still match.
 6. [ ] Your own procs: get a short buff, open Procs, "Show me". It's in the recent list; Add it, change art and side, then get it again both out of combat and in combat. (In combat it may not show if the game hides it: note which buffs do.)
-7. [ ] Bags: log in, open the bags: nothing glows but what was still new last time. Loot something: that glows until you point at it, also after closing the bags or logging out.
+7. [ ] (glow after closing the bags: confirmed 1.16.3; logging out and in not reported) Bags: log in, open the bags: nothing glows but what was still new last time. Loot something: that glows until you point at it, also after closing the bags or logging out.
 8. [ ] `/rozza move`: every piece has a box, drags, and stays put after `/reload`. Right-click puts one back.
 9. [ ] Sniper: add an item at 80% of its disenchant value. The max looks right, finds are under it, and nothing is bought without a click.
 10. [ ] Farming session, info strip and tooltips still update as they should.
@@ -456,4 +456,5 @@ Still open, check in game:
 **1.16.3** (/reload): Myles: the scroll bar couldn't be dragged, and wheeling down a page changed any slider that passed under the mouse.
 - `W.ScrollBar(host, over, onDrag)` replaces `W.Thumb`: drag the grip or click the groove. Used by `W.Scroll`, `W.List`, the sniper panel and the mail name list.
 - Sliders no longer take the mouse wheel (drag them, or click along them).
-- 1.16.2's right-click fix, `/rozza errors` and the proc Test are confirmed in game.
+- 1.16.2's right-click fix, `/rozza errors` and the proc Test are confirmed in game. So are 1.16.3's scrolling, the Shadow Word: Death skull and the bag glow (Darklotus, priest).
+- Not testable on Darklotus: Surge of Light and Clearcasting (doesn't have them). Procs in and out of combat (items 2 to 4) need another character.
