@@ -145,6 +145,8 @@ function E.FillRow(r, find)
     if why ~= "want" then first[1] = tagText .. T.Hex("muted", ": ") .. T.Hex(tag[1], S.WHY_LABEL[why]) .. "  " .. priceText end
     local under = (find.worth or 0) - eachNow
     table.insert(extras, under > 0 and (T.Money(under) .. T.Hex("muted", " under your max")) or T.Hex("muted", "at your max"))
+    local pct = S.DEPct(find.itemID)
+    if pct then table.insert(extras, T.Hex("muted", "max is " .. pct .. "% of DE")) end
   end
   if find.reason == "rule" and find.rule then
     local r = find.rule
@@ -397,7 +399,11 @@ function E.BuildTab(host)
   local function field(w, hint) return W.Edit(add, w, hint) end
   local item = field(200, "Shift-click or drag an item here")
   item:SetPoint("LEFT", 10, 0)
-  local price = field(130, "Max each: 1g 50s")
+  local price = field(130, "Max: 1g 50s or 80%")
+  price:SetScript("OnEnter", function(s) W.Tip(s, "The most you'd pay for one", {
+    "A price, like 1g 50s.",
+    "Or a share, like 80%: that much of what it disenchants for, after the auction house cut. It moves with the mat prices." }) end)
+  price:SetScript("OnLeave", function() GameTooltip:Hide() end)
   price:SetPoint("LEFT", item, "RIGHT", 6, 0)
   local qty = field(56, "Qty")
   qty:SetPoint("LEFT", price, "RIGHT", 6, 0)
@@ -435,9 +441,14 @@ function E.BuildTab(host)
   item:HookScript("OnTextChanged", function(s, user) if user then s.link = nil end end)
   local addBtn = W.Button(add, "Add", "primary", function()
     local id = tonumber((item.link or item:GetText()):match("item:(%d+)") or item:GetText():match("^%s*(%d+)%s*$"))
-    local max = S.ParseMoney(price:GetText())
-    if not id or not max then R:Print("sniper: pick an item (Shift-click it) and a price, like 1g 50s.") return end
-    S.AddToList(id, max, tonumber(qty:GetText()), E.addWhy)
+    local pct = tonumber(price:GetText():match("^%s*(%d+)%s*%%%s*$"))
+    local max = pct and 0 or S.ParseMoney(price:GetText())
+    if not id or not max then R:Print("sniper: pick an item (Shift-click it) and a price, like 1g 50s, or 80% of what it disenchants for.") return end
+    if pct and (pct < 1 or pct > 100) then R:Print("sniper: the share should be from 1% to 100%.") return end
+    S.AddToList(id, max, tonumber(qty:GetText()), E.addWhy, pct)
+    if pct and S.ListMax(id) == 0 then
+      R:Print("sniper: no disenchant value for " .. P.Name(id) .. " right now, so it won't be found until there is one.")
+    end
     item:SetText(""); item.link = nil; price:SetText(""); qty:SetText("")
     tab.list:SetItems(E.ListItems())
   end, 70)
@@ -448,7 +459,17 @@ function E.BuildTab(host)
     r.icon = r:CreateTexture(nil, "ARTWORK"); r.icon:SetSize(22, 22); r.icon:SetPoint("LEFT", 8, 0)
     r.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
     r.name = W.Text(r, "", 12, "text"); r.name:SetPoint("LEFT", r.icon, "RIGHT", 8, 0); r.name:SetPoint("RIGHT", -340, 0)
-    r.max = W.Text(r, "", 12, "text", "bold", "RIGHT"); r.max:SetWidth(110); r.max:SetPoint("RIGHT", -110, 0)
+    -- your max. For Disenchant items, click to have it follow the mats
+    r.max = W.Button(r, "", "ghost", function(_, button)
+      if r.item then S.SetDEPct(r.item.id, E.NextPct(r.item.id, button == "RightButton" and -1 or 1)); list:SetItems(E.ListItems()) end
+    end, 116)
+    r.max:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    r.max:SetHeight(24); r.max:SetPoint("RIGHT", -106, 0)
+    r.max.label:ClearAllPoints(); r.max.label:SetPoint("RIGHT", -4, 0)
+    r.max:HookScript("OnEnter", function(s) W.Tip(s, "The most you'd pay for one", {
+      "A price, or a share of what it disenchants for (after the auction house cut), which moves with the mat prices.",
+      "Click for the next, right-click for the one before." }) end)
+    r.max:HookScript("OnLeave", function() GameTooltip:Hide() end)
     r.qty = W.Text(r, "", 11, "muted", "regular", "RIGHT"); r.qty:SetWidth(60); r.qty:SetPoint("RIGHT", -40, 0)
     r.why = W.Button(r, "", "ghost", function()
       if r.item then S.SetWhy(r.item.id, E.nextWhy(S.Why(r.item.id))); list:SetItems(E.ListItems()) end
@@ -461,7 +482,9 @@ function E.BuildTab(host)
   end, function(r, it)
     r.icon:SetTexture(P.Icon(it.id))
     r.name:SetText(P.Name(it.id))
-    r.max:SetText(T.Hex("muted", "up to ") .. T.Money(it.max))
+    local none = it.max <= 0
+    r.max:SetLabel(T.Hex("muted", it.pct and (it.pct .. "%: ") or "up to ") .. (none and T.Hex("warn", "no price") or T.Money(it.max)))
+    r.max:EnableMouse(S.Why(it.id) == "de")
     r.qty:SetText(it.qty and ("max " .. it.qty) or "")
     local why = S.Why(it.id)
     r.why:SetLabel(why == "want" and T.Hex("dim", S.WHY_LABEL[why]) or T.Hex(why == "de" and "de" or (why == "vendor" and "vendor" or "gain"), S.WHY_LABEL[why]))
@@ -487,10 +510,25 @@ function E.RuleItems()
   return out
 end
 
+-- Your fixed price (if you gave one), then shares of the disenchant value
+local SHARES = { 50, 60, 70, 75, 80, 85, 90, 95, 100 }
+function E.NextPct(id, step)
+  local list = {}
+  if (db().snipeList[id] or 0) > 0 then list[1] = false end
+  for _, v in ipairs(SHARES) do list[#list + 1] = v end
+  local cur, at = S.DEPct(id) or false, nil
+  for i, v in ipairs(list) do if v == cur then at = i end end
+  if not at then -- one you typed, like 82: on to the nearest that way
+    for i, v in ipairs(list) do if v and v > cur then at = step > 0 and i - 1 or i; break end end
+    at = at or #list
+  end
+  return list[(at - 1 + step) % #list + 1] or nil
+end
+
 function E.ListItems()
   local out = {}
-  for id, max in pairs(db().snipeList or {}) do
-    table.insert(out, { id = id, max = max, qty = db().snipeListQty and db().snipeListQty[id] })
+  for id in pairs(db().snipeList or {}) do
+    table.insert(out, { id = id, max = S.ListMax(id), pct = S.DEPct(id), qty = db().snipeListQty and db().snipeListQty[id] })
   end
   table.sort(out, function(a, b) return P.Name(a.id) < P.Name(b.id) end)
   return out

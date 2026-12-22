@@ -3118,5 +3118,82 @@ do
     st.recent = {}
   end)
 end
+step("snipe list: max follows the disenchant value", function()
+  local S2, E, U = R.Sniper, R.modules.economy.db, R.SniperUI
+  E.priceSource = "goldwright"
+  GWDATA[10940] = { mv = 100, min = 90, units = 900 }; GWDATA[10938] = { mv = 400, min = 300, units = 30 }
+  R.Prices.Forget()
+  S2.AddToList(60, 0, nil, "want", 80)
+  assert(S2.Why(60) == "de" and S2.DEPct(60) == 80)
+  local net = R.Disenchant.Value(60) * (1 - R.Prices.Cut())
+  local max = S2.ListMax(60); assert(max == math.floor(net * 0.8) and max > 0, "max " .. max)
+  assert(S2.Judge(60, max, 1e9) == "list" and select(3, S2.Judge(60, max, 1e9)) == max)
+  assert(S2.Judge(60, max + 1, 1e9) ~= "list", "a copper over")
+  -- mats halve: so does your max, and a find waiting to be bought is held to it
+  local LimitOf
+  for i = 1, 20 do local n, v = debug.getupvalue(S2.OnQuote, i); if n == "Limit" then LimitOf = v end end
+  local f = { key = "60", itemID = 60, itemKey = { itemID = 60 }, reason = "list", worth = max, price = max, state = "ready" }
+  assert(LimitOf(f) == max)
+  GWDATA[10940].mv, GWDATA[10938].mv = 50, 200; R.Prices.Forget()
+  local low = S2.ListMax(60); assert(low < max and low == math.floor(R.Disenchant.Value(60) * (1 - R.Prices.Cut()) * 0.8), low .. " of " .. max)
+  assert(LimitOf(f) == low, "the buy step uses today's max")
+  -- a find already listed keeps up as the max rises again
+  GWDATA[10940].mv, GWDATA[10938].mv = 100, 400; R.Prices.Forget()
+  f.price, f.worth, f.profit = 5, low, low - 5
+  S2.finds["60"] = f; table.insert(S2.order, 1, "60")
+  S2.Check({ { itemKey = { itemID = 60 }, minPrice = 5, totalQuantity = 1 } })
+  assert(f.worth == max and f.profit == max - 5); S2.Drop("60")
+  -- no price for the mats: never found, never bought
+  local value = R.Disenchant.Value
+  R.Disenchant.Value = function() return nil, { complete = false } end
+  R.Prices.Forget()
+  assert(S2.ListMax(60) == 0 and S2.Judge(60, 1, 1e9) ~= "list" and LimitOf(f) == 0, "no price")
+  R.Disenchant.Value = value; R.Prices.Forget()
+  assert(S2.ListMax(60) == max)
+  -- cycling: no fixed price of its own, so shares only; then with one
+  assert(U.NextPct(60, 1) == 85 and U.NextPct(60, -1) == 75)
+  S2.SetDEPct(60, 100); assert(U.NextPct(60, 1) == 50); S2.SetDEPct(60, 82); assert(U.NextPct(60, 1) == 85 and U.NextPct(60, -1) == 80)
+  -- off to another reason: keeps the price it had; and back
+  S2.SetDEPct(60, 80); S2.SetWhy(60, "vendor"); assert(S2.DEPct(60) == nil and S2.ListMax(60) == max, "kept " .. S2.ListMax(60))
+  S2.SetWhy(60, "de"); assert(S2.DEPct(60) == 80)
+  S2.SetDEPct(60, 100); assert(U.NextPct(60, 1) == nil, "your fixed price"); S2.SetDEPct(60, nil); assert(S2.ListMax(60) == max and U.NextPct(60, 1) == 50)
+  S2.RemoveFromList(60); assert(S2.ListMax(60) == nil and E.snipeDEPct[60] == nil)
+  -- a plain price still works as ever
+  S2.AddToList(60, 30, nil, "de"); assert(S2.ListMax(60) == 30); S2.RemoveFromList(60)
+end)
+step("snipe tab: a share typed in, and the row's button", function()
+  local S2 = R.Sniper
+  R.Hub.pages.economy = nil; R.Hub:Open("economy"); R.Hub.pages.economy.bar:Select(4)
+  local host = R.Hub.pages.economy.tabs[4]
+  S2.AddToList(60, 0, nil, "de", 80); host:Fill()
+  local list
+  for k = 1, 10 do local n, v = debug.getupvalue(host.Fill, k); if n == "list" then list = v end end
+  for i, it in ipairs(list.items) do if it.id == 60 then list.offset = i - 1 end end
+  list:Refresh()
+  local row
+  for _, r in ipairs(list.rows) do local it = rawget(r, "item"); if type(it) == "table" and it.id == 60 then row = r end end
+  local text = plain(row.max.label:GetText()); print("   max:", text); assert(text:find("^80%%: "))
+  row.max.__scripts.OnClick(row.max, "LeftButton"); assert(S2.DEPct(60) == 85)
+  row.max.__scripts.OnClick(row.max, "RightButton"); assert(S2.DEPct(60) == 80)
+  S2.RemoveFromList(60)
+end)
+step("snipe list: gear over today's max isn't bought", function()
+  local S2 = R.Sniper
+  local AHx -- the auction house table the sniper picked up (the mock swaps the global)
+  for i = 1, 20 do local n, v = debug.getupvalue(S2.Buy, i); if n == "AH" then AHx = v end end
+  local bids, bid, isC = 0, AHx.PlaceBid, S2.IsCommodity
+  AHx.PlaceBid = function() bids = bids + 1 end
+  S2.IsCommodity = function() return false end
+  local function find(price)
+    local f = { key = "60", itemID = 60, itemKey = { itemID = 60 }, reason = "list", worth = 200, price = price, buyout = price, auctionID = 5, qty = 1, state = "ready" }
+    S2.finds["60"] = f; table.insert(S2.order, 1, "60")
+    return f
+  end
+  S2.AddToList(60, 100, nil, "de")
+  S2.Buy(find(150)); assert(bids == 0 and not S2.finds["60"], "bought over the max")
+  S2.Buy(find(100)); assert(bids == 1, "at the max is fine")
+  S2.pending = nil; S2.Drop("60"); S2.RemoveFromList(60)
+  AHx.PlaceBid, S2.IsCommodity = bid, isC
+end)
 print("ERRORS:", #ERRORS)
 for _, e in ipairs(ERRORS) do print("  ", e) end

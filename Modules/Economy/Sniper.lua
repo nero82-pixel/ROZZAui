@@ -7,7 +7,7 @@
 -- listing shows up as soon as it lowers that item's lowest price.
 --
 -- A find is:
---   list     an item on your snipe list at or under your price
+--   list     an item on your snipe list at or under your price (or your share of its disenchant value)
 --   vendor   a vendor pays more than the buyout (after your minimum profit)
 --   de       gear whose disenchant value, after the AH cut, beats the buyout
 -- Finds pop up beside the auction house with a Buy button. Buyouts only:
@@ -206,11 +206,6 @@ end
 -- and the cheapest of them is the one offered
 local function KeyOf(k) return tostring(k.itemID) end
 
-function S.ListMax(itemID)
-  local l = db().snipeList
-  return l and l[itemID]
-end
-
 -- Vendor and disenchant values, cached (the whole auction house is checked
 -- every few seconds, so these are worked out once per item, then reused)
 local sellCache, deCache = {}, {}
@@ -226,13 +221,34 @@ local function SellOf(id)
 end
 local function DEOf(id)
   local c = deCache[id]
-  if c and GetTime() - c.t < 120 then return c.v end
+  if c and c.gen == P.gen and GetTime() - c.t < 120 then return c.v end
   local _, _, _, _, _, classID = GetItemInfoInstant(id)
   local v = false
-  if classID == 2 or classID == 4 then v = R.Disenchant.Value(id) or false end -- weapons, armor
-  deCache[id] = { v = v, t = GetTime() }
+  if classID == 2 or classID == 4 then -- weapons, armor
+    local value, info = R.Disenchant.Value(id)
+    if not value and info and info.pending then return false end -- not loaded yet: try again next pass
+    v = value or false
+  end
+  deCache[id] = { v = v, t = GetTime(), gen = P.gen }
   return v
 end
+
+-- Your most for an item on the snipe list (nil: not on it). A Disenchant item
+-- can follow the mats instead of a fixed price: a share of what it disenchants
+-- for after the AH cut. With no price for its mats that's 0, so it's never found.
+function S.DEPct(itemID)
+  local p = db().snipeDEPct
+  return p and p[itemID] and R.Disenchant and S.Why(itemID) == "de" and p[itemID] or nil
+end
+function S.ListMax(itemID)
+  local l = db().snipeList
+  local max = l and l[itemID]
+  local pct = max and S.DEPct(itemID)
+  if not pct then return max end
+  local v = DEOf(itemID)
+  return v and math.floor(v * (1 - P.Cut()) * pct / 100) or 0
+end
+
 
 -- The most one buy may cost: your cap (if set), and never more than you carry.
 function S.Budget()
@@ -392,6 +408,8 @@ function S.Check(list, from)
             S.Chime()
           end
           S.Lookup(f)
+        elseif reason == "list" and f.reason == "list" then
+          f.worth, f.profit = worth, profit -- your max moved with the mats
         end
       elseif f and f.state ~= "bought" and f.seenPass ~= S.passes then
         S.Drop(key) -- gone or no longer cheap
@@ -463,7 +481,7 @@ end
 -- (minimum profit and minimum return %), so the buy step never pays more
 -- than the find was worth.
 local function Limit(f)
-  if f.reason == "list" then return f.worth end
+  if f.reason == "list" then return math.min(f.worth, S.ListMax(f.itemID) or f.worth) end -- (it may have moved since)
   if f.reason == "rule" then return f.limit or f.price end
   local min = f.reason == "vendor" and (db().snipeVendorMin or 10) or (db().snipeDEMin or 100)
   local pct = (db().snipeMinPct or 0) / 100
@@ -541,6 +559,11 @@ function S.Buy(f)
     f.state, f.since = "quoting", GetTime()
     AH.StartCommoditiesPurchase(f.itemID, f.qty)
   else
+    if f.reason == "list" and f.buyout > Limit(f) then -- your max dropped since the lookup
+      R:Print("sniper: " .. P.Name(f.itemID) .. " is over your max now. Skipped.")
+      S.Drop(f.key)
+      return
+    end
     S.pending = f
     f.state, f.since = "buying", GetTime()
     AH.PlaceBid(f.auctionID, f.buyout)
@@ -766,6 +789,8 @@ end
 function S.SetWhy(itemID, why)
   local d = db()
   d.snipeWhy = d.snipeWhy or {}
+  -- no longer following the mats, and never had a price of its own: keep what it was just now
+  if why ~= "de" and d.snipeList and d.snipeList[itemID] == 0 then d.snipeList[itemID] = S.ListMax(itemID) end
   d.snipeWhy[itemID] = (why ~= "want") and why or nil
   if why == "de" then
     if not (d.snipeAdded and d.snipeAdded[itemID]) then SnapshotMats(itemID) end
@@ -775,10 +800,22 @@ function S.SetWhy(itemID, why)
   R:Fire("SNIPER_CHANGED")
 end
 
-function S.AddToList(itemID, maxEach, qty, why)
+-- Follow the mats: your max is pct % of what it disenchants for. nil: your fixed price
+function S.SetDEPct(itemID, pct)
+  local d = db()
+  d.snipeDEPct = d.snipeDEPct or {}
+  d.snipeDEPct[itemID] = pct
+  if pct then S.SetWhy(itemID, "de") else R:Fire("SNIPER_CHANGED") end
+end
+
+-- pct: follow the mats instead of a price (maxEach can then be 0)
+function S.AddToList(itemID, maxEach, qty, why, pct)
   local d = db()
   d.snipeList = d.snipeList or {}
   d.snipeListQty = d.snipeListQty or {}
+  d.snipeDEPct = d.snipeDEPct or {}
+  d.snipeDEPct[itemID] = pct
+  if pct then why = "de" end
   d.snipeList[itemID] = maxEach
   d.snipeListQty[itemID] = qty
   if d.snipeAdded then d.snipeAdded[itemID] = nil end -- fresh start for the mat prices
@@ -790,6 +827,7 @@ function S.RemoveFromList(itemID)
   if d.snipeList then d.snipeList[itemID] = nil end
   if d.snipeListQty then d.snipeListQty[itemID] = nil end
   if d.snipeWhy then d.snipeWhy[itemID] = nil end
+  if d.snipeDEPct then d.snipeDEPct[itemID] = nil end
   if d.snipeAdded then d.snipeAdded[itemID] = nil end
   R:Fire("SNIPER_CHANGED")
 end

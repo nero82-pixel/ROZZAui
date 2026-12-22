@@ -8,7 +8,7 @@ Version at handoff: **1.6.1** (1.5.0 pushed to GitHub 2026-12-13 on Myles's say-
 
 ## 1. Read this first: where the latest code is
 
-GitHub `main` has **1.0.0** (pushed 12 Dec 2026; the push rebuilds the "latest" release zip). The repo moved to `https://github.com/nero82-pixel/ROZZAui` (the old lower-case URL still redirects).
+GitHub `main` has **1.10.2**; anything newer is only on Myles's PC until they say push (a push rebuilds the "latest" release zip). The repo moved to `https://github.com/nero82-pixel/ROZZAui` (the old lower-case URL still redirects).
 
 Next session (local, on his PC "Gaming"): pull `main`, read this file, then copy straight into the install folder:
 
@@ -18,7 +18,7 @@ C:\Program Files (x86)\World of Warcraft\_forever_\Interface\AddOns\ROZZAui\
 
 Earlier sessions ran in the cloud and couldn't reach his PC, so installs went via GitHub. A local session can copy changed files straight in (keep the folder layout from `ROZZAui.toc`).
 
-**Next up:** 1.0 is out; every 1.0 item in `TODO-v1.md` was confirmed in game. Next is 2.0: Fishing, Graphics, buff-based proc alerts (Holy Fire → free Holy Nova), minimap pins for nodes, sniper max that follows DE value. Fresh-character test still to do. Fix bugs Myles reports in the meantime.
+**Next up:** the 1.12.0 to 1.15.0 work (from the audit Myles approved 2026-12-22) needs checking in game: run the **In-game test checklist** (section 4) with Myles. Then 2.0: Fishing and Graphics. Minimap pins are NOT wanted. Fresh-character test still to do.
 
 Work from the repo. Buffs and the Target finder were confirmed in game 2026-12-12 (target buffing too).
 
@@ -80,6 +80,22 @@ It loads every file in `ROZZAui.toc` on top of `dev/test/wow_mock.lua`, then run
 
 The mock is not the game. Anything secure (clicks, macros, buying, marking) has to be confirmed by Myles in game.
 
+### In-game test checklist
+
+For Myles and Claude to go through together, the next time the game is running. Procs come first: since 1.12.0 they rest when nothing is happening, and the risk is one showing late or not at all. Tick off here with the date.
+
+1. [ ] Restart the game fully (not `/reload`), log in: no error message in chat, `/rozza errors` is empty.
+2. [ ] Procs, out of combat: stand still 10 seconds, then get a proc. It shows at once.
+3. [ ] Procs, in combat: start a fight after standing still 10 seconds. The first proc shows as fast as before. If one is missed, `/rozza proccheck` while it should be up, and send what it says.
+4. [ ] Procs end on time: the art goes when the proc is used, and when it runs out. Missile Barrage's timer counts down.
+5. [ ] Change talents or learn a spell: the Procs page and alerts still match.
+6. [ ] Your own procs: get a short buff, open Procs, "Show me". It's in the recent list; Add it, change art and side, then get it again both out of combat and in combat. (In combat it may not show if the game hides it: note which buffs do.)
+7. [ ] Bags: log in, open the bags: nothing glows. Loot something: only that glows, until you point at it or close the bags.
+8. [ ] `/rozza move`: every piece has a box, drags, and stays put after `/reload`. Right-click puts one back.
+9. [ ] Sniper: add an item at 80% of its disenchant value. The max looks right, finds are under it, and nothing is bought without a click.
+10. [ ] Farming session, info strip and tooltips still update as they should.
+11. [ ] Older, never confirmed: health and mana globes, the water breathing warning, the Battle Shout reminder.
+
 ## 5. Forever quirks learned the hard way
 
 - **Secret values.** Many numbers and strings (auras in combat, threat, some unit info) are "secret": you can display them but not compare or calculate. Use `R.IsSecret`. `C_Secrets.ShouldAurasBeSecret()` says whether auras are hidden right now; buffs can't be read in combat. `COMBAT_LOG_EVENT_UNFILTERED` is forbidden.
@@ -133,7 +149,7 @@ The mock is not the game. Anything secure (clicks, macros, buying, marking) has 
 3. Buffs: confirm the reminder button casts on click (it uses `LeftButtonUp` + `useOnKeyDown=false`; addon secure buttons have been unreliable on Forever, see the finder).
 4. "Class extras" roadmap card is gone (0.11.0): group buffing and poisons are in Buffs, procs/SW:D/wand in Combat cues. Left from it: buff-based procs (e.g. Clearcasting, which has no spell glow). Myles (2026-12-12): the Holy Fire proc that makes the next Holy Nova free doesn't show; proc alerts as a whole moved to TODO-v1 section 3 (decide for 1.0 or later). 1.0 released 2026-12-12; Fishing, Graphics and proc alerts moved to 2.0.
 5. Done 2026-12-12: DPS meter shows real numbers (confirmed in game).
-6. Ideas offered but not asked for: minimap pins for map nodes.
+6. Minimap pins for map nodes: Myles doesn't want them (2026-12-22). Don't offer them again.
 
 ### Code review to-do (from the 0.10.12 review)
 
@@ -414,3 +430,5 @@ Still open, check in game:
 - **Shared code**: every draggable frame is declared with `R:Movable(id, {...})` and hooked up with `R.Move.Attach(id, frame [, handle])` (see the top of Move.lua). Don't write drag scripts by hand. Spots are saved as `{ point, point, x, y }` from the nearest edge or corner; the old `{ point =, relPoint =, x =, y = }` form is still read. Settings pages use `W.Page` + `W.Cards` (Widgets.lua). "X is still enabled" messages: `R:Overlaps({ names }, advice)`; `R.AddOnOn(name)`.
 
 **1.14.0** (FULL RESTART: `Modules/Procs/Own.lua` is new in the toc): audit item 3, **your own procs**. Last section of the Procs page: add a buff by name or spell ID, or from "Recent short buffs" (yours, a minute or less, last 12; read from UNIT_AURA when readable, and all your buffs when a fight ends). Pick art (or icon only) and side; each change shows for 5 seconds. Per character, in `R.char.procs.mine` / `.recent`; each is an ordinary proc table added to the class's list, so it follows the same rules in combat (seen by spell ID, or by the Cooldown Manager if that tracks it). `W.Edit` is the shared text box, `scroll:ScrollTo(y)` is new.
+
+**1.15.0** (full restart if coming from before 1.14.0): audit item 5, **sniper max that follows disenchant value**. Type a share like `80%` in the snipe list's price box, or click the max on a Disenchant row to step through 50 to 100% (and your fixed price, if it has one). Max = share of the disenchant value after the AH cut (`S.ListMax`, share in `snipeDEPct`), worked out again when prices change; `Limit()` uses the lower of the find's max and today's, so a find is never bought above what the mats now support. No mat price: max 0, never found ("no price" on the row). Changing the reason keeps the last worked-out max as a fixed price. Still never buys without a click. Also: an item whose details weren't loaded yet is no longer remembered for 2 minutes as "can't be disenchanted". Docs refreshed; minimap pins removed everywhere.
