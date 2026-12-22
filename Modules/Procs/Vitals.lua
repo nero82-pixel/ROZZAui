@@ -19,7 +19,7 @@ local M = R.modules.procs
 local MEDIA = "Interface\\AddOns\\ROZZAui\\Media\\Vitals\\"
 local MANA = (Enum and Enum.PowerType and Enum.PowerType.Mana) or 0
 local TAP_MANA, TAP_HEALTH = 35, 70 -- Life Tap: mana under this %, health over this %
-local SIZE, GAP, DROP = 56, 10, 3   -- globe width; space to the strip; how far above its top edge
+local SIZE, GAP = 56, -7 -- globe width; space to the strip (less than none: they cover its ends)
 -- the drawing's units: rim 218 wide, ball 208, on 256 square textures; waves 16 tall, 6 of it below the level
 local RIM, BALL, SQUARE, WAVE, SINK = 218, 208, 256, 16, 6
 
@@ -154,11 +154,11 @@ function M:PlaceVitals()
   v.strip, v.scale = R.Strip.frame, ui.scale
   v:SetScale(ui.scale or 1)
   if v.strip then
-    v.hp:SetPoint("TOPRIGHT", v.strip, "TOPLEFT", -GAP, DROP)
-    v.mp:SetPoint("TOPLEFT", v.strip, "TOPRIGHT", GAP, DROP)
+    v.hp:SetPoint("RIGHT", v.strip, "LEFT", -GAP, 0)
+    v.mp:SetPoint("LEFT", v.strip, "RIGHT", GAP, 0)
   else
-    v.hp:SetPoint("TOPRIGHT", UIParent, "TOP", -GAP, -10)
-    v.mp:SetPoint("TOPLEFT", UIParent, "TOP", GAP, -10)
+    v.hp:SetPoint("TOPRIGHT", UIParent, "TOP", -10, -10)
+    v.mp:SetPoint("TOPLEFT", UIParent, "TOP", 10, -10)
   end
 end
 
@@ -263,6 +263,7 @@ function M:BuildVitals()
   if self.vit then return self.vit end
   local v = CreateFrame("Frame", "ROZZAuiVitals", UIParent)
   v:SetFrameStrata("MEDIUM"); v:EnableMouse(false)
+  v:SetFrameLevel(30) -- over the strip
   v:SetAllPoints(UIParent)
   v.hp = Globe(v, "health")
   v.mp = Globe(v, "mana")

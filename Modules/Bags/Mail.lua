@@ -287,17 +287,20 @@ function Mail:Matches(typed)
   return out, total
 end
 
+-- a green dot (the fonts have none)
+local ONLINE = "|T" .. T.Icon("dot") .. ":8:8:0:0:16:16:0:16:0:16:143:214:114|t "
+
 function Mail:BuildSuggest()
   if self.sug then return self.sug end
-  local f = W.Frame(UIParent, 230, 30, "bg", "line")
+  local f = W.Frame(UIParent, 250, 30, "bg", "line")
   f:SetFrameStrata("DIALOG")
   f:SetPoint("TOPLEFT", MailFrame or SendMailNameEditBox, "TOPRIGHT", 4, -24)
-  f.head = W.Text(f, "Send to", 11, "muted", "bold"); f.head:SetPoint("TOPLEFT", 10, -8)
+  f.head = W.Text(f, "Send to", 11, "muted", "bold"); f.head:SetPoint("TOPLEFT", 15, -12)
   f.rows = {}
   for i = 1, MAX_ROWS do
     local r = CreateFrame("Button", nil, f)
     r:SetHeight(20)
-    r:SetPoint("TOPLEFT", 4, -24 - (i - 1) * 20); r:SetPoint("RIGHT", -10, 0)
+    r:SetPoint("TOPLEFT", 9, -30 - (i - 1) * 20); r:SetPoint("RIGHT", -17, 0)
     r.hl = W.Fill(r, "raised2", nil, "BACKGROUND"); r.hl:SetAllPoints(); r.hl:Hide()
     r.name = W.Text(r, "", 12, "text"); r.name:SetPoint("LEFT", 6, 0); r.name:SetPoint("RIGHT", -90, 0)
     r.name:SetWordWrap(false)
@@ -308,10 +311,10 @@ function Mail:BuildSuggest()
     r:SetScript("OnClick", function(s) Mail:Pick(s.person) end)
     f.rows[i] = r
   end
-  f.more = W.Text(f, "", 10, "muted"); f.more:SetPoint("BOTTOMLEFT", 10, 6)
+  f.more = W.Text(f, "", 10, "muted"); f.more:SetPoint("BOTTOMLEFT", 15, 10)
   -- scroll with the mouse wheel; a thin bar on the right shows where you are
   f.track = W.Fill(f, "raised2", nil, "ARTWORK"); f.track:SetWidth(3)
-  f.track:SetPoint("TOPRIGHT", -4, -24)
+  f.track:SetPoint("TOPRIGHT", -10, -30)
   f.thumb = W.Fill(f, "gold", nil, "OVERLAY"); f.thumb:SetWidth(3)
   f:EnableMouseWheel(true)
   f:SetScript("OnMouseWheel", function(_, delta) Mail:Scroll(-delta) end)
@@ -361,7 +364,7 @@ function Mail:Draw()
     local p = list[off + i]
     r.person = p
     if p then
-      r.name:SetText((p.online and T.Hex("gain", "\226\151\143 ") or "") .. p.name)
+      r.name:SetText((p.online and ONLINE or "") .. p.name)
       r.note:SetText(p.note or "")
       r:Show()
     else
@@ -370,7 +373,7 @@ function Mail:Draw()
   end
   local scrolls = #list > MAX_ROWS
   f.more:SetText(scrolls and ((off + 1) .. "\226\128\147" .. (off + shown) .. " of " .. #list .. " \194\183 scroll or type") or "")
-  f:SetHeight(30 + shown * 20 + (scrolls and 16 or 0))
+  f:SetHeight(42 + shown * 20 + (scrolls and 16 or 0))
   f.track:SetShown(scrolls); f.thumb:SetShown(scrolls)
   if scrolls then
     local h = shown * 20
@@ -378,7 +381,7 @@ function Mail:Draw()
     local th = math.max(12, h * MAX_ROWS / #list)
     f.thumb:SetHeight(th)
     f.thumb:ClearAllPoints()
-    f.thumb:SetPoint("TOPRIGHT", -4, -24 - (h - th) * off / top)
+    f.thumb:SetPoint("TOPRIGHT", -10, -30 - (h - th) * off / top)
   end
   f:Show()
 end

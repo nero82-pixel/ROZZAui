@@ -1,4 +1,4 @@
--- ROZZAui info strip: a slim pill at the top of the screen.
+-- ROZZAui info strip: a slim leather plate at the top of the screen.
 -- Modules add slots with R.Strip:AddSlot(id, { order, text = fn, onClick = fn, tooltip = fn(lines) })
 -- text is asked for every second; every = n asks every n seconds instead, and
 -- R.Strip:Dirty(id) at the next second (for something an event tells you about).
@@ -25,13 +25,15 @@ R:Movable("strip", { label = "Info strip", shift = true, fix = "TOP",
   set = function(x, y) R.db.ui.stripX, R.db.ui.stripY = x, y end,
   clear = function() R.db.ui.stripX, R.db.ui.stripY = R.defaults.ui.stripX, R.defaults.ui.stripY end })
 
+local HEIGHT, ENDS = 34, 10 -- ENDS: clear of the corners (and the warlock's globes, which sit over them)
+
 function Strip:Build()
   if self.frame then return end
-  local f = CreateFrame("Frame", "ROZZAuiStrip", UIParent, "BackdropTemplate")
+  local f = CreateFrame("Frame", "ROZZAuiStrip", UIParent)
   self.frame = f
-  f:SetHeight(26)
+  f:SetHeight(HEIGHT)
   f:SetFrameStrata("MEDIUM")
-  W.Skin(f, "bg", "line", 0.82)
+  W.Skin(f, "plate", "line", 0.94)
   f:SetScale(R.db.ui.scale)
   f:EnableMouse(true)
   R.Move.Attach("strip", f)
@@ -46,16 +48,16 @@ function Strip:Layout()
   local f = self.frame
   for _, c in ipairs(self.cells) do c:Hide() end
   for _, s in ipairs(self.seps) do s:Hide() end
-  local x = 4
+  local x = ENDS
   for i, slot in ipairs(self.slots) do
     local cell = self.cells[i]
     if not cell then
       cell = CreateFrame("Button", nil, f)
-      cell:SetHeight(26)
-      cell.text = W.Text(cell, "", 11, "soft")
+      cell:SetHeight(HEIGHT - 6)
+      cell.text = W.Text(cell, "", 12, "soft")
       cell.text:SetPoint("LEFT", 10, 0)
       local hl = cell:CreateTexture(nil, "HIGHLIGHT")
-      hl:SetAllPoints(); hl:SetColorTexture(1, 1, 1, 0.04)
+      hl:SetAllPoints(); hl:SetColorTexture(1, 0.85, 0.55, 0.07)
       cell:RegisterForDrag("LeftButton")
       cell:SetScript("OnDragStart", function() f:GetScript("OnDragStart")(f) end)
       cell:SetScript("OnDragStop", function() f:GetScript("OnDragStop")(f) end)
@@ -76,7 +78,7 @@ function Strip:Layout()
       local sep = self.seps[i]
       if not sep then
         sep = f:CreateTexture(nil, "ARTWORK")
-        sep:SetSize(1, 12)
+        sep:SetSize(1, 16)
         T.SetColor(sep, "line")
         self.seps[i] = sep
       end
@@ -118,7 +120,7 @@ function Strip:Update(all)
     end
   end
   if not moved then return end
-  local x = 4
+  local x = ENDS
   for i in ipairs(self.slots) do
     local cell = self.cells[i]
     if cell then
@@ -133,7 +135,7 @@ function Strip:Update(all)
       x = x + w
     end
   end
-  self.frame:SetWidth(math.max(40, x + 4))
+  self.frame:SetWidth(math.max(60, x + ENDS))
 end
 
 function Strip:Apply()

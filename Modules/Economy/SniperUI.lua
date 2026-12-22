@@ -12,13 +12,13 @@ local TAG = { list = { "gold", "Snipe list" }, vendor = { "vendor", "Vendor" }, 
 ---------------------------------------------------------------------------
 -- Panel beside the auction house
 ---------------------------------------------------------------------------
-local ROW_H, WIDTH, TOP = 58, 560, 64
+local ROW_H, WIDTH, TOP, END, PAD = 60, 592, 76, 28, 24
 
 -- One row: either a find (icon, name, details, profit, Buy) or a section header.
 local function MakeRow(f, i)
-  local r = W.Frame(f.list, WIDTH - 30, ROW_H - 4, "raised", "lineSoft")
+  local r = W.Frame(f.list, WIDTH - PAD * 2 - 9, ROW_H - 5, "raised", "lineSoft")
   r:EnableMouse(true)
-  r.icon = r:CreateTexture(nil, "ARTWORK"); r.icon:SetSize(32, 32); r.icon:SetPoint("LEFT", 7, 0)
+  r.icon = r:CreateTexture(nil, "ARTWORK"); r.icon:SetSize(34, 34); r.icon:SetPoint("LEFT", 11, 0)
   r.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
   r.buy = W.Button(r, "Buy", "primary", function() if r.find then E.OnBuy(r.find) end end, 84)
   r.buy:SetHeight(28); r.buy:SetPoint("RIGHT", -8, 0)
@@ -27,13 +27,14 @@ local function MakeRow(f, i)
   r.profit:SetPoint("RIGHT", r.buy, "LEFT", -8, 7)
   r.profitNote = W.Text(r, "", 10, "muted", "regular", "RIGHT"); r.profitNote:SetWidth(100)
   r.profitNote:SetPoint("TOPRIGHT", r.profit, "BOTTOMRIGHT", 0, -2)
-  r.name = W.Text(r, "", 12, "text", "bold"); r.name:SetPoint("TOPLEFT", 46, -7)
+  r.name = W.Text(r, "", 12, "text", "bold"); r.name:SetPoint("TOPLEFT", 54, -5)
   r.name:SetPoint("RIGHT", r.profit, "LEFT", -8, 0); r.name:SetWordWrap(false)
-  r.info = W.Text(r, "", 11, "muted"); r.info:SetPoint("TOPLEFT", r.name, "BOTTOMLEFT", 0, -3)
+  r.info = W.Text(r, "", 11, "muted"); r.info:SetPoint("TOPLEFT", r.name, "BOTTOMLEFT", 0, -1)
   r.info:SetPoint("RIGHT", r.profit, "LEFT", -8, 0); r.info:SetWordWrap(true)
   r.info:SetJustifyV("TOP")
   if r.info.SetMaxLines then r.info:SetMaxLines(2) end
-  r.head = W.Text(r, "", 11, "muted", "bold"); r.head:SetPoint("BOTTOMLEFT", 4, 6)
+  r.head = W.Text(r, "", 17, "goldSoft", "title"); r.head:SetPoint("BOTTOMLEFT", 2, 6)
+  r.headN = W.Text(r, "", 12, "dim"); r.headN:SetPoint("BOTTOMLEFT", r.head, "BOTTOMRIGHT", 8, 1)
   r:SetScript("OnEnter", function(self)
     if not self.find then return end
     GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
@@ -41,14 +42,14 @@ local function MakeRow(f, i)
     local o = self.find.outlook
     if o and o.mats then
       GameTooltip:AddLine(" ")
-      GameTooltip:AddDoubleLine("|cffB794FFDisenchant now|r" .. (o.unverified and " |cffFFB066(unverified)|r" or ""),
+      GameTooltip:AddDoubleLine(T.Hex("de", "Disenchant now") .. (o.unverified and T.Hex("warn", " (unverified)") or ""),
         "~" .. T.Money(math.floor(o.worth)) .. T.Hex("muted", " after cut"))
       for _, m in ipairs(o.mats) do
         local qty = m.min == m.max and tostring(m.min) or (m.min .. "\226\128\147" .. m.max)
         local right = m.price and T.Money(math.floor(m.price + 0.5)) or T.Hex("dim", "no price")
         if m.price and m.base and math.abs(m.price - m.base) >= 1 then
           local down = m.price < m.base
-          right = right .. T.Hex(down and "loss" or "gain", down and " \226\134\147" or " \226\134\145")
+          right = right .. T.Hex(down and "loss" or "gain", down and " down" or " up")
             .. T.Hex("dim", (m.avg7 and "  7-day " or "  was ")) .. T.Money(math.floor(m.base + 0.5))
         end
         GameTooltip:AddDoubleLine(P.Name(m.id) .. T.Hex("muted", "  " .. qty .. " \195\151 " .. m.chance .. "%"), right, 0.85, 0.85, 0.85, 1, 1, 1)
@@ -79,36 +80,37 @@ end
 -- How many rows fit the panel's height
 local function Fits(f)
   local h = f.list:GetHeight()
-  if not h or h <= 0 then h = 600 - TOP - 12 end
+  if not h or h <= 0 then h = 600 - TOP - END end
   return math.max(3, math.floor(h / ROW_H))
 end
 
 function E.BuildPanel()
   if E.panel or not AuctionHouseFrame then return end
-  local f = W.Frame(AuctionHouseFrame, WIDTH, 600, "bg", "line")
+  local f = CreateFrame("Frame", nil, AuctionHouseFrame)
+  f:SetSize(WIDTH, 600); f:EnableMouse(true)
   -- as tall as the auction house, so it never runs off the screen
-  f:SetPoint("TOPLEFT", AuctionHouseFrame, "TOPRIGHT", 6, 0)
-  f:SetPoint("BOTTOMLEFT", AuctionHouseFrame, "BOTTOMRIGHT", 6, 0)
+  f:SetPoint("TOPLEFT", AuctionHouseFrame, "TOPRIGHT", 15, 0)
+  f:SetPoint("BOTTOMLEFT", AuctionHouseFrame, "BOTTOMRIGHT", 15, 0)
   f:SetFrameStrata("HIGH")
+  W.Window(f, { title = "Sniper", crest = false })
 
-  local title = W.Text(f, "Sniper", 15, "gold", "bold"); title:SetPoint("TOPLEFT", 14, -12)
-  f.state = W.Text(f, "", 12, "muted"); f.state:SetPoint("TOPLEFT", 14, -34); f.state:SetPoint("RIGHT", -150, 0)
+  local eye = W.Emblem(f, { id = "finder" }, 30); eye:SetPoint("LEFT", f, "TOPLEFT", PAD + 6, -48)
+  f.state = W.Text(f, "", 14, "muted"); f.state:SetPoint("LEFT", eye, "RIGHT", 10, 0); f.state:SetPoint("RIGHT", f, "TOPRIGHT", -170, -48)
   f.toggle = W.Button(f, "Start watching", "primary", function() S.SetWatching(not S.watching) end, 130)
-  f.toggle:SetHeight(28); f.toggle:SetPoint("TOPRIGHT", -12, -12)
+  f.toggle:SetHeight(28); f.toggle:SetPoint("RIGHT", f, "TOPRIGHT", -PAD - 6, -48)
 
   -- the list: scrolls with the mouse wheel; a thin bar shows where you are
   f.list = CreateFrame("Frame", nil, f)
-  f.list:SetPoint("TOPLEFT", 12, -TOP); f.list:SetPoint("BOTTOMRIGHT", -12, 10)
+  f.list:SetPoint("TOPLEFT", PAD, -TOP); f.list:SetPoint("BOTTOMRIGHT", -PAD, END)
   f.list:EnableMouseWheel(true)
   f.list:SetScript("OnMouseWheel", function(_, d)
     f.offset = math.max(0, (f.offset or 0) - d * 2)
     E.Refresh()
   end)
   f.list:SetScript("OnSizeChanged", function() E.Refresh() end)
-  f.thumb = f.list:CreateTexture(nil, "OVERLAY"); f.thumb:SetWidth(3)
-  T.SetColor(f.thumb, "line")
+  f.thumb = W.Thumb(f.list)
   f.rows, f.offset = {}, 0
-  f.empty = W.Text(f, "", 12, "muted", "regular", "CENTER"); f.empty:SetPoint("TOP", 0, -110); f.empty:SetWidth(WIDTH - 60); f.empty:SetWordWrap(true)
+  f.empty = W.Text(f, "", 12, "muted", "regular", "CENTER"); f.empty:SetPoint("TOP", 0, -130); f.empty:SetWidth(WIDTH - 100); f.empty:SetWordWrap(true)
   E.panel = f
   f:SetShown(db().snipePanel ~= false)
 end
@@ -164,13 +166,12 @@ function E.FillRow(r, find)
   end
   r.info:SetText(table.concat(first, sep) .. (#extras > 0 and ("\n" .. table.concat(extras, sep)) or ""))
   -- warning tint: the disenchant mats are falling
-  local edge = (o and o.falling) and T.c.warn or T.c.lineSoft
-  r:SetBackdropBorderColor(edge[1], edge[2], edge[3], 1)
+  W.Tint(r, o and o.falling and "warn" or nil)
   if o then
     local per = o.worth - eachNow
     r.profit:SetText(per >= 0.5 and ("+" .. T.Money(math.floor(per))) or (T.Hex("loss", "\226\136\146") .. T.Money(-per, "loss")))
     local what = o.what == "DE" and "DE" or o.what
-    if o.falling then r.profitNote:SetText(T.Hex("warn", "mats falling \226\134\147" .. math.floor(o.drop * 100 + 0.5) .. "%"))
+    if o.falling then r.profitNote:SetText(T.Hex("warn", "mats falling " .. math.floor(o.drop * 100 + 0.5) .. "%"))
     else r.profitNote:SetText(what .. " profit each") end
   elseif find.reason == "rule" then
     -- how far under the market value, or under the rule's max
@@ -217,11 +218,11 @@ function E.Refresh()
   end
   local entries = {}
   if #mine > 0 then
-    entries[#entries + 1] = { head = "YOUR SNIPE LIST AND RULES  " .. T.Hex("dim", "(" .. #mine .. ")") }
+    entries[#entries + 1] = { head = "Your snipe list and rules", n = #mine }
     for _, x in ipairs(mine) do entries[#entries + 1] = x end
   end
   if #other > 0 then
-    entries[#entries + 1] = { head = "VENDOR AND DISENCHANT PROFIT  " .. T.Hex("dim", "(" .. #other .. ")") }
+    entries[#entries + 1] = { head = "Vendor and disenchant profit", n = #other }
     for _, x in ipairs(other) do entries[#entries + 1] = x end
   end
   local n = Fits(f)
@@ -232,17 +233,16 @@ function E.Refresh()
     if r then
       local e = i <= n and entries[i + f.offset] or nil
       r:ClearAllPoints()
-      r:SetPoint("TOPLEFT", 0, -(i - 1) * ROW_H); r:SetPoint("TOPRIGHT", -8, -(i - 1) * ROW_H)
+      r:SetPoint("TOPLEFT", 0, -(i - 1) * ROW_H); r:SetPoint("TOPRIGHT", -9, -(i - 1) * ROW_H)
       if e and e.head then
         r.find = nil
-        r:SetBackdropColor(0, 0, 0, 0); r:SetBackdropBorderColor(0, 0, 0, 0)
-        r.head:SetText(e.head); r.head:Show()
+        W.Alpha(r, 0)
+        r.head:SetText(e.head); r.head:Show(); r.headN:SetText(e.n); r.headN:Show()
         r.icon:Hide(); r.buy:Hide(); r.profit:Hide(); r.profitNote:Hide(); r.name:Hide(); r.info:Hide()
         r:Show()
       elseif e then
-        local bg = T.c.raised
-        r:SetBackdropColor(bg[1], bg[2], bg[3], 1)
-        r.head:Hide()
+        W.Alpha(r, 1)
+        r.head:Hide(); r.headN:Hide()
         r.icon:Show(); r.buy:Show(); r.profit:Show(); r.profitNote:Show(); r.name:Show(); r.info:Show()
         E.FillRow(r, e)
         r:Show()

@@ -55,23 +55,24 @@ end
 ---------------------------------------------------------------------------
 -- The bar
 ---------------------------------------------------------------------------
-R:Movable("finder", { label = "Target finder", module = "finder", at = { "TOP", 0, -120 },
+R:Movable("finder", { label = "Target finder", module = "finder", at = { "TOP", 0, -164 },
   db = function() return M.db, "pos" end, on = function() return M.db.shown end })
 
 function M:Build()
   if self.bar then return end
-  local f = W.Frame(UIParent, 330, 66, "bg", "line")
+  local f = W.Frame(UIParent, 380, 70, "bg", "line")
   f:SetFrameStrata("MEDIUM")
   f:EnableMouse(true)
   R.Move.Attach("finder", f)
 
   local close = W.IconButton(f, "close", 22, function() M:SetShown(false) end, "Hide (the dock button brings it back)")
-  close:SetPoint("TOPRIGHT", -4, -4)
+  close:SetPoint("TOPRIGHT", -9, -13)
+  W.Emblem(f, self, 28):SetPoint("LEFT", 13, 0)
 
   local box = CreateFrame("EditBox", nil, f, "BackdropTemplate")
   W.Skin(box, "field", "lineSoft")
   box:SetHeight(26)
-  box:SetPoint("TOPLEFT", 8, -8); box:SetPoint("TOPRIGHT", -112, -8)
+  box:SetPoint("TOPLEFT", 50, -11); box:SetPoint("TOPRIGHT", -112, -11)
   box:SetAutoFocus(false)
   box:SetFontObject(T.Font("regular", 12))
   box:SetTextInsets(26, 8, 0, 0)
@@ -92,11 +93,8 @@ function M:Build()
   self.box = box
 
   -- Find: hands you the ROZZAfind macro to put on an action bar
-  local find = CreateFrame("Button", nil, f, "BackdropTemplate")
-  find:SetSize(76, 26)
+  local find = W.Button(f, "Find", "primary", nil, 70)
   find:SetPoint("LEFT", box, "RIGHT", 6, 0)
-  W.Skin(find, "raised", "gold")
-  local ft = W.Text(find, "Find", 12, "gold", "bold", "CENTER"); ft:SetPoint("CENTER")
   find:SetScript("OnClick", function() M:HandOver() end)
   find:SetScript("OnEnter", function(s)
     local names = M:Names()
@@ -112,7 +110,7 @@ function M:Build()
   find:SetScript("OnLeave", function() GameTooltip:Hide() end)
   self.find = find
 
-  f.status = W.Text(f, "", 11, "muted"); f.status:SetPoint("TOPLEFT", 10, -42); f.status:SetPoint("RIGHT", -10, 0)
+  f.status = W.Text(f, "", 11, "muted"); f.status:SetPoint("TOPLEFT", 51, -43); f.status:SetPoint("RIGHT", -14, 0)
   self.bar = f
   f:SetShown(self.db.shown)
 end

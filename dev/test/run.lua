@@ -116,8 +116,8 @@ local function needW(win)
 end
 for _, res in ipairs({ {1920,1080}, {1366,768}, {1024,768}, {800,600} }) do
   UIParent.__w, UIParent.__h = res[1], res[2]
-  local fs = R:FitScale(860, 660)
-  local fits = 860 * fs <= res[1] and 660 * fs <= res[2]
+  local fs = R:FitScale(912, 700)
+  local fits = 912 * fs <= res[1] and 700 * fs <= res[2]
   print(string.format("  %dx%d hub scale %.2f fits=%s", res[1], res[2], fs, tostring(fits)))
   if not fits then table.insert(ERRORS, "hub does not fit " .. res[1] .. "x" .. res[2]) end
 end
@@ -128,7 +128,7 @@ for _, cols in ipairs({ 4, 6, 8, 10 }) do
       R.modules.bags.db.columns = cols
       R.Bags:Close(); R.Bags:Open(); R.Bags.who.text:SetText(nm); R.Bags:Refresh()
       local f = R.Bags.frame
-      local need = 40 + R.Bags.who:GetWidth() + 10 + R.Bags.bagsChip:GetWidth() + R.Bags.bankChip:GetWidth() + R.Bags.mailChip:GetWidth() + 8 + 6+26+2+26+2+26+14
+      local need = 26 + R.Bags.who:GetWidth() + 10 + R.Bags.bagsChip:GetWidth() + R.Bags.bankChip:GetWidth() + R.Bags.mailChip:GetWidth() + 8 + 24+26+2+26+14
       if f:GetWidth() < need - 0.5 then error(string.format("width %d < need %d", f:GetWidth(), need)) end
     end)
   end
@@ -1758,8 +1758,8 @@ local function needW(win)
 end
 for _, res in ipairs({ {1920,1080}, {1366,768}, {1024,768}, {800,600} }) do
   UIParent.__w, UIParent.__h = res[1], res[2]
-  local fs = R:FitScale(860, 660)
-  local fits = 860 * fs <= res[1] and 660 * fs <= res[2]
+  local fs = R:FitScale(912, 700)
+  local fits = 912 * fs <= res[1] and 700 * fs <= res[2]
   print(string.format("  %dx%d hub scale %.2f fits=%s", res[1], res[2], fs, tostring(fits)))
   if not fits then table.insert(ERRORS, "hub does not fit " .. res[1] .. "x" .. res[2]) end
 end
@@ -1770,7 +1770,7 @@ for _, cols in ipairs({ 4, 6, 8, 10 }) do
       R.modules.bags.db.columns = cols
       R.Bags:Close(); R.Bags:Open(); R.Bags.who.text:SetText(nm); R.Bags:Refresh()
       local f = R.Bags.frame
-      local need = 40 + R.Bags.who:GetWidth() + 10 + R.Bags.bagsChip:GetWidth() + R.Bags.bankChip:GetWidth() + R.Bags.mailChip:GetWidth() + 8 + 6+26+2+26+2+26+14
+      local need = 26 + R.Bags.who:GetWidth() + 10 + R.Bags.bagsChip:GetWidth() + R.Bags.bankChip:GetWidth() + R.Bags.mailChip:GetWidth() + 8 + 24+26+2+26+14
       if f:GetWidth() < need - 0.5 then error(string.format("width %d < need %d", f:GetWidth(), need)) end
     end)
   end
@@ -1943,8 +1943,8 @@ local function needW(win)
 end
 for _, res in ipairs({ {1920,1080}, {1366,768}, {1024,768}, {800,600} }) do
   UIParent.__w, UIParent.__h = res[1], res[2]
-  local fs = R:FitScale(860, 660)
-  local fits = 860 * fs <= res[1] and 660 * fs <= res[2]
+  local fs = R:FitScale(912, 700)
+  local fits = 912 * fs <= res[1] and 700 * fs <= res[2]
   print(string.format("  %dx%d hub scale %.2f fits=%s", res[1], res[2], fs, tostring(fits)))
   if not fits then table.insert(ERRORS, "hub does not fit " .. res[1] .. "x" .. res[2]) end
 end
@@ -1955,7 +1955,7 @@ for _, cols in ipairs({ 4, 6, 8, 10 }) do
       R.modules.bags.db.columns = cols
       R.Bags:Close(); R.Bags:Open(); R.Bags.who.text:SetText(nm); R.Bags:Refresh()
       local f = R.Bags.frame
-      local need = 40 + R.Bags.who:GetWidth() + 10 + R.Bags.bagsChip:GetWidth() + R.Bags.bankChip:GetWidth() + R.Bags.mailChip:GetWidth() + 8 + 6+26+2+26+2+26+14
+      local need = 26 + R.Bags.who:GetWidth() + 10 + R.Bags.bagsChip:GetWidth() + R.Bags.bankChip:GetWidth() + R.Bags.mailChip:GetWidth() + 8 + 24+26+2+26+14
       if f:GetWidth() < need - 0.5 then error(string.format("width %d < need %d", f:GetWidth(), need)) end
     end)
   end
@@ -2060,8 +2060,8 @@ local function needW(win)
 end
 for _, res in ipairs({ {1920,1080}, {1366,768}, {1024,768}, {800,600} }) do
   UIParent.__w, UIParent.__h = res[1], res[2]
-  local fs = R:FitScale(860, 660)
-  local fits = 860 * fs <= res[1] and 660 * fs <= res[2]
+  local fs = R:FitScale(912, 700)
+  local fits = 912 * fs <= res[1] and 700 * fs <= res[2]
   print(string.format("  %dx%d hub scale %.2f fits=%s", res[1], res[2], fs, tostring(fits)))
   if not fits then table.insert(ERRORS, "hub does not fit " .. res[1] .. "x" .. res[2]) end
 end
@@ -2072,7 +2072,7 @@ for _, cols in ipairs({ 4, 6, 8, 10 }) do
       R.modules.bags.db.columns = cols
       R.Bags:Close(); R.Bags:Open(); R.Bags.who.text:SetText(nm); R.Bags:Refresh()
       local f = R.Bags.frame
-      local need = 40 + R.Bags.who:GetWidth() + 10 + R.Bags.bagsChip:GetWidth() + R.Bags.bankChip:GetWidth() + R.Bags.mailChip:GetWidth() + 8 + 6+26+2+26+2+26+14
+      local need = 26 + R.Bags.who:GetWidth() + 10 + R.Bags.bagsChip:GetWidth() + R.Bags.bankChip:GetWidth() + R.Bags.mailChip:GetWidth() + 8 + 24+26+2+26+14
       if f:GetWidth() < need - 0.5 then error(string.format("width %d < need %d", f:GetWidth(), need)) end
     end)
   end
@@ -2147,8 +2147,8 @@ local function needW(win)
 end
 for _, res in ipairs({ {1920,1080}, {1366,768}, {1024,768}, {800,600} }) do
   UIParent.__w, UIParent.__h = res[1], res[2]
-  local fs = R:FitScale(860, 660)
-  local fits = 860 * fs <= res[1] and 660 * fs <= res[2]
+  local fs = R:FitScale(912, 700)
+  local fits = 912 * fs <= res[1] and 700 * fs <= res[2]
   print(string.format("  %dx%d hub scale %.2f fits=%s", res[1], res[2], fs, tostring(fits)))
   if not fits then table.insert(ERRORS, "hub does not fit " .. res[1] .. "x" .. res[2]) end
 end
@@ -2159,7 +2159,7 @@ for _, cols in ipairs({ 4, 6, 8, 10 }) do
       R.modules.bags.db.columns = cols
       R.Bags:Close(); R.Bags:Open(); R.Bags.who.text:SetText(nm); R.Bags:Refresh()
       local f = R.Bags.frame
-      local need = 40 + R.Bags.who:GetWidth() + 10 + R.Bags.bagsChip:GetWidth() + R.Bags.bankChip:GetWidth() + R.Bags.mailChip:GetWidth() + 8 + 6+26+2+26+2+26+14
+      local need = 26 + R.Bags.who:GetWidth() + 10 + R.Bags.bagsChip:GetWidth() + R.Bags.bankChip:GetWidth() + R.Bags.mailChip:GetWidth() + 8 + 24+26+2+26+14
       if f:GetWidth() < need - 0.5 then error(string.format("width %d < need %d", f:GetWidth(), need)) end
     end)
   end
@@ -2230,8 +2230,8 @@ local function needW(win)
 end
 for _, res in ipairs({ {1920,1080}, {1366,768}, {1024,768}, {800,600} }) do
   UIParent.__w, UIParent.__h = res[1], res[2]
-  local fs = R:FitScale(860, 660)
-  local fits = 860 * fs <= res[1] and 660 * fs <= res[2]
+  local fs = R:FitScale(912, 700)
+  local fits = 912 * fs <= res[1] and 700 * fs <= res[2]
   print(string.format("  %dx%d hub scale %.2f fits=%s", res[1], res[2], fs, tostring(fits)))
   if not fits then table.insert(ERRORS, "hub does not fit " .. res[1] .. "x" .. res[2]) end
 end
@@ -2242,7 +2242,7 @@ for _, cols in ipairs({ 4, 6, 8, 10 }) do
       R.modules.bags.db.columns = cols
       R.Bags:Close(); R.Bags:Open(); R.Bags.who.text:SetText(nm); R.Bags:Refresh()
       local f = R.Bags.frame
-      local need = 40 + R.Bags.who:GetWidth() + 10 + R.Bags.bagsChip:GetWidth() + R.Bags.bankChip:GetWidth() + R.Bags.mailChip:GetWidth() + 8 + 6+26+2+26+2+26+14
+      local need = 26 + R.Bags.who:GetWidth() + 10 + R.Bags.bagsChip:GetWidth() + R.Bags.bankChip:GetWidth() + R.Bags.mailChip:GetWidth() + 8 + 24+26+2+26+14
       if f:GetWidth() < need - 0.5 then error(string.format("width %d < need %d", f:GetWidth(), need)) end
     end)
   end
@@ -2354,8 +2354,8 @@ local function needW(win)
 end
 for _, res in ipairs({ {1920,1080}, {1366,768}, {1024,768}, {800,600} }) do
   UIParent.__w, UIParent.__h = res[1], res[2]
-  local fs = R:FitScale(860, 660)
-  local fits = 860 * fs <= res[1] and 660 * fs <= res[2]
+  local fs = R:FitScale(912, 700)
+  local fits = 912 * fs <= res[1] and 700 * fs <= res[2]
   print(string.format("  %dx%d hub scale %.2f fits=%s", res[1], res[2], fs, tostring(fits)))
   if not fits then table.insert(ERRORS, "hub does not fit " .. res[1] .. "x" .. res[2]) end
 end
@@ -2366,7 +2366,7 @@ for _, cols in ipairs({ 4, 6, 8, 10 }) do
       R.modules.bags.db.columns = cols
       R.Bags:Close(); R.Bags:Open(); R.Bags.who.text:SetText(nm); R.Bags:Refresh()
       local f = R.Bags.frame
-      local need = 40 + R.Bags.who:GetWidth() + 10 + R.Bags.bagsChip:GetWidth() + R.Bags.bankChip:GetWidth() + R.Bags.mailChip:GetWidth() + 8 + 6+26+2+26+2+26+14
+      local need = 26 + R.Bags.who:GetWidth() + 10 + R.Bags.bagsChip:GetWidth() + R.Bags.bankChip:GetWidth() + R.Bags.mailChip:GetWidth() + 8 + 24+26+2+26+14
       if f:GetWidth() < need - 0.5 then error(string.format("width %d < need %d", f:GetWidth(), need)) end
     end)
   end
@@ -2465,8 +2465,8 @@ local function needW(win)
 end
 for _, res in ipairs({ {1920,1080}, {1366,768}, {1024,768}, {800,600} }) do
   UIParent.__w, UIParent.__h = res[1], res[2]
-  local fs = R:FitScale(860, 660)
-  local fits = 860 * fs <= res[1] and 660 * fs <= res[2]
+  local fs = R:FitScale(912, 700)
+  local fits = 912 * fs <= res[1] and 700 * fs <= res[2]
   print(string.format("  %dx%d hub scale %.2f fits=%s", res[1], res[2], fs, tostring(fits)))
   if not fits then table.insert(ERRORS, "hub does not fit " .. res[1] .. "x" .. res[2]) end
 end
@@ -2477,7 +2477,7 @@ for _, cols in ipairs({ 4, 6, 8, 10 }) do
       R.modules.bags.db.columns = cols
       R.Bags:Close(); R.Bags:Open(); R.Bags.who.text:SetText(nm); R.Bags:Refresh()
       local f = R.Bags.frame
-      local need = 40 + R.Bags.who:GetWidth() + 10 + R.Bags.bagsChip:GetWidth() + R.Bags.bankChip:GetWidth() + R.Bags.mailChip:GetWidth() + 8 + 6+26+2+26+2+26+14
+      local need = 26 + R.Bags.who:GetWidth() + 10 + R.Bags.bagsChip:GetWidth() + R.Bags.bankChip:GetWidth() + R.Bags.mailChip:GetWidth() + 8 + 24+26+2+26+14
       if f:GetWidth() < need - 0.5 then error(string.format("width %d < need %d", f:GetWidth(), need)) end
     end)
   end
@@ -2537,7 +2537,7 @@ end)
 step("money in a colour", function()
   local t = R.T.Money(15020, "gain")
   assert(plain(t) == "1g 50s 20c", plain(t))
-  assert(t:find("|cff5FD39A1|r", 1, true), t)
+  assert(t:find("|cff" .. R.T.c.gain.hex .. "1|r", 1, true), t)
 end)
 step("/rozza on a page-less or switched-off module", function()
   R.Hub:Open("economy")
@@ -2711,7 +2711,7 @@ step("sniper never drops snipe-list finds for disenchant ones", function()
   local head = p.rows[1].head:GetText()
   p.list.__scripts.OnMouseWheel(p.list, -1)
   print("  first row:", (head or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""), " offset after wheel:", p.offset)
-  assert(head and head:find("SNIPE LIST") and p.offset > 0)
+  assert(head and head:find("snipe list") and p.offset > 0)
   S2.finds, S2.order = {}, {}
   R.SniperUI.Refresh()
 end)
@@ -2992,7 +2992,7 @@ do
     MV.Place("dock")
     SHIFT = true
     f.__scripts.OnDragStart(f); f.l, f.b = 700, 1080 - 400 - 300; f.__scripts.OnDragStop(f)
-    assert(ui.dockY == -300 and f.at[1] == "TOPRIGHT" and f.at[3] == 1, "dock " .. ui.dockY)
+    assert(ui.dockY == -300 and f.at[1] == "TOPRIGHT" and f.at[3] == -10, "dock " .. ui.dockY)
     g.__scripts.OnDragStart(g); g.l, g.b = 960 - 150 + 80, 1080 - 26 - 50; g.__scripts.OnDragStop(g)
     assert(ui.stripX == 80 and ui.stripY == -50, ui.stripX .. " " .. ui.stripY)
     SHIFT = nil

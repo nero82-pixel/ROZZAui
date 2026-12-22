@@ -4,78 +4,59 @@ local T, W = R.T, R.W
 local Hub = {}
 R.Hub = Hub
 
-local RAIL_W, TITLE_H = 168, 44
-R:Movable("hub", { label = "ROZZAui window", window = true, at = { "CENTER", 0, 40 }, db = function() return R.db.ui, "hub" end })
+local WIDTH, HEIGHT = 912, 676
+local EDGE, TOP, RAIL_W = 14, 40, 190 -- inside the frame; the strip under the nameplate; the list of pages
+Hub.PAGE_W = WIDTH - EDGE * 2 - RAIL_W - 2
+R:Movable("hub", { label = "ROZZAui window", window = true, at = { "CENTER", 0, 30 }, db = function() return R.db.ui, "hub" end })
 
 function Hub:Build()
   if self.frame then return end
-  local f = CreateFrame("Frame", "ROZZAuiHub", UIParent, "BackdropTemplate")
+  local f = CreateFrame("Frame", "ROZZAuiHub", UIParent)
   self.frame = f
-  f:SetSize(860, 660)
+  f:SetSize(WIDTH, HEIGHT)
   f:SetFrameStrata("HIGH")
   f:SetToplevel(true)
   f:SetClampedToScreen(true)
-  W.Skin(f, "bg", "line", R.db.ui.alpha)
   f:EnableMouse(true)
   f:Hide()
   table.insert(UISpecialFrames, "ROZZAuiHub") -- Esc closes it
+  W.Window(f, { title = "ROZZAui", alpha = R.db.ui.alpha, close = function() f:Hide() end })
 
-  -- title bar
+  -- drag it by the nameplate or the strip under it
   local bar = CreateFrame("Frame", nil, f)
-  bar:SetPoint("TOPLEFT", 1, -1); bar:SetPoint("TOPRIGHT", -1, -1)
-  bar:SetHeight(TITLE_H)
-  W.Fill(bar, "bar"):SetAllPoints()
-  local sep = W.Line(bar, true, "lineSoft")
-  sep:SetPoint("BOTTOMLEFT"); sep:SetPoint("BOTTOMRIGHT")
-  bar:EnableMouse(true)
-  R.Move.Attach("hub", f, bar)
-
-  local logo = W.Frame(bar, 22, 22, "bar", "gold")
-  logo:SetPoint("LEFT", 14, 0)
-  local lt = W.Text(logo, "R", 13, "gold", "title", "CENTER")
-  lt:SetPoint("CENTER", 0, 0)
-
-  local word = W.Text(bar, "ROZZA" .. T.Hex("muted", "ui"), 15, "goldText", "title")
-  word:SetPoint("LEFT", logo, "RIGHT", 10, 0)
-  local slash = W.Text(bar, "/", 13, "dim")
-  slash:SetPoint("LEFT", word, "RIGHT", 10, 0)
-  self.title = W.Text(bar, "", 13, "text", "bold")
-  self.title:SetPoint("LEFT", slash, "RIGHT", 10, 0)
-
-  local close = W.IconButton(bar, "close", 28, function() f:Hide() end, "Close")
-  close:SetPoint("RIGHT", -8, 0)
+  bar:SetPoint("TOPLEFT"); bar:SetPoint("TOPRIGHT"); bar:SetHeight(TOP)
+  R.Move.Attach("hub", f, bar, f.plate)
 
   self.reloadBtn = W.Button(bar, "Reload to apply", "primary", function() ReloadUI() end)
-  self.reloadBtn:SetPoint("RIGHT", close, "LEFT", -8, 0)
+  self.reloadBtn:SetPoint("TOPRIGHT", -48, -13)
   self.reloadBtn:SetShown(R.needsReload == true)
   R:Listen("RELOAD_NEEDED", function() self.reloadBtn:Show() end)
 
-  -- rail
+  -- the pages, down the left
   local rail = CreateFrame("Frame", nil, f)
-  rail:SetPoint("TOPLEFT", 1, -TITLE_H - 1)
-  rail:SetPoint("BOTTOMLEFT", 1, 1)
+  rail:SetPoint("TOPLEFT", EDGE, -TOP)
+  rail:SetPoint("BOTTOMLEFT", EDGE, EDGE)
   rail:SetWidth(RAIL_W)
-  W.Fill(rail, "rail"):SetAllPoints()
-  local rsep = W.Line(rail, false, "lineSoft")
-  rsep:SetPoint("TOPRIGHT"); rsep:SetPoint("BOTTOMRIGHT")
+  local rsep = W.Line(rail, false, "line")
+  rsep:SetPoint("TOPRIGHT", 0, 24); rsep:SetPoint("BOTTOMRIGHT", 0, -2)
   self.rail = rail
   self.railButtons = {}
 
   self.railFoot = W.Text(rail, "", 10, "muted")
-  self.railFoot:SetPoint("BOTTOMLEFT", 12, 12)
-  self.railFoot:SetPoint("BOTTOMRIGHT", -12, 12)
+  self.railFoot:SetPoint("BOTTOMLEFT", 34, 12) -- clear of the frame's corner
+  self.railFoot:SetPoint("BOTTOMRIGHT", -8, 12)
   self.railFoot:SetWordWrap(true)
   self.railFoot:SetJustifyV("BOTTOM")
 
   -- content area
   local content = CreateFrame("Frame", nil, f)
-  content:SetPoint("TOPLEFT", rail, "TOPRIGHT", 0, 0)
-  content:SetPoint("BOTTOMRIGHT", -1, 1)
+  content:SetPoint("TOPLEFT", EDGE + RAIL_W + 2, -TOP)
+  content:SetPoint("BOTTOMRIGHT", -EDGE, EDGE)
   self.content = content
   self.pages = {}
 
   self:BuildRail()
-  f:SetScale(R:FitScale(860, 660))
+  f:SetScale(R:FitScale(WIDTH, HEIGHT + 24))
 end
 
 function Hub:Entries()
@@ -88,34 +69,31 @@ function Hub:Entries()
 end
 
 function Hub:BuildRail()
-  local y = -10
+  local y = -8
   for i, m in ipairs(self:Entries()) do
     local b = CreateFrame("Button", nil, self.rail)
-    b:SetHeight(32)
-    b:SetPoint("TOPLEFT", 8, y)
-    b:SetPoint("TOPRIGHT", -8, y)
-    b.bg = b:CreateTexture(nil, "BACKGROUND")
-    b.bg:SetAllPoints()
-    b.icon = W.Icon(b, m.icon or "settings", 14, "muted")
-    b.icon:SetPoint("LEFT", 10, 0)
-    b.label = W.Text(b, m.name, 12, "soft")
-    b.label:SetPoint("LEFT", b.icon, "RIGHT", 10, 0)
+    b:SetHeight(36)
+    b:SetPoint("TOPLEFT", -2, y)
+    b:SetPoint("TOPRIGHT", 7, y)
+    b.ribbon = W.Nine(b, "ribbon"); b.ribbon:SetShown(false)
+    b.icon = W.Emblem(b, m, 28)
+    b.icon:SetPoint("LEFT", 14, 0)
+    b.label = W.Text(b, m.name, 14, "soft")
+    b.label:SetPoint("LEFT", b.icon, "RIGHT", 11, 0)
     local hl = b:CreateTexture(nil, "HIGHLIGHT")
-    hl:SetAllPoints(); hl:SetColorTexture(1, 1, 1, 0.04)
+    hl:SetPoint("TOPLEFT", 4, -4); hl:SetPoint("BOTTOMRIGHT", -14, 4); hl:SetColorTexture(1, 0.85, 0.55, 0.07)
     b:SetScript("OnClick", function() Hub:Open(m.id) end)
     b.id = m.id
     self.railButtons[i] = b
-    y = y - 34
+    y = y - 43
   end
 end
 
 function Hub:Select(id)
   for _, b in ipairs(self.railButtons) do
     local on = b.id == id
-    b.bg:SetColorTexture(T.c.selBg[1], T.c.selBg[2], T.c.selBg[3], on and 1 or 0)
+    b.ribbon:SetShown(on)
     T.SetColor(b.label, on and "goldText" or "soft")
-    local c = on and T.c.gold or T.c.muted
-    b.icon:SetVertexColor(c[1], c[2], c[3])
   end
 end
 
@@ -144,7 +122,6 @@ function Hub:Open(id)
   self:SetFooter("")
   if page.OnShow then R:Try(m.name .. " page", page.OnShow, page) end
   self.current = m.id
-  self.title:SetText(m.name)
   self:Select(m.id)
   self.frame:Show()
   self.frame:Raise()
@@ -165,6 +142,6 @@ end
 
 function Hub:ApplyAppearance()
   if not self.frame then return end
-  self.frame:SetScale(R:FitScale(860, 660))
-  self.frame:SetBackdropColor(T.c.bg[1], T.c.bg[2], T.c.bg[3], R.db.ui.alpha)
+  self.frame:SetScale(R:FitScale(WIDTH, HEIGHT + 24))
+  W.Alpha(self.frame, R.db.ui.alpha)
 end

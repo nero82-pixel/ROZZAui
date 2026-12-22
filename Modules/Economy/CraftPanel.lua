@@ -4,23 +4,23 @@ local T, W, P, Rec = R.T, R.W, R.Prices, R.Recipes
 local CP = {}
 R.CraftPanel = CP
 
-local WIDTH, PAD = 300, 12
+local WIDTH, PAD, TOP, END = 340, 24, 80, 34 -- TOP: under the item's name; END: clear of the bottom corners
 local SRC_TAG = { vendor = "vendor", vendorE = "vendorE", ah = "ah", avg = "avg", craft = "craft", none = "none" }
 
 ---------------------------------------------------------------------------
 -- Build
 ---------------------------------------------------------------------------
--- Result card: green for a profit, red for a loss, grey when there's no price.
+-- Result card: the profit (green) or loss (red) of one way to sell it.
 local function VerdictCard(parent, title)
-  local c = W.Frame(parent, 10, 62, "raised2", "line")
-  c.title = W.Text(c, title:upper(), 9, "soft", "bold")
-  c.title:SetPoint("TOPLEFT", 10, -9)
+  local c = W.Frame(parent, 10, 64, "raised", "line")
+  c.title = W.Text(c, title, 11, "soft")
+  c.title:SetPoint("TOPLEFT", 11, -8)
   c.value = W.Text(c, "", 18, "text", "bold")
-  c.value:SetPoint("TOPLEFT", 10, -22)
-  c.note = W.Text(c, "", 10, "soft")
-  c.note:SetPoint("TOPLEFT", 10, -45)
+  c.value:SetPoint("TOPLEFT", 11, -22)
+  c.note = W.Text(c, "", 10, "muted")
+  c.note:SetPoint("TOPLEFT", 11, -44); c.note:SetPoint("RIGHT", -8, 0)
   c.best = W.Tag(c, "best")
-  c.best:SetPoint("TOPRIGHT", -8, -8)
+  c.best:SetPoint("TOPRIGHT", -7, -7)
   return c
 end
 
@@ -39,63 +39,65 @@ function CP.SkillUps(recipeID)
 end
 
 function CP:Build(anchor)
-  local f = CreateFrame("Frame", "ROZZAuiCraftPanel", anchor, "BackdropTemplate")
+  local f = CreateFrame("Frame", "ROZZAuiCraftPanel", anchor)
   self.frame = f
   f:SetWidth(WIDTH)
   f:SetClampedToScreen(true)
   f:SetFrameStrata("HIGH")
-  W.Skin(f, "bg", "line", R.db.ui.alpha)
+  W.Window(f, { title = "Craft", crest = false, alpha = R.db.ui.alpha })
   f:SetPoint("TOPLEFT", anchor, "TOPRIGHT", R.modules.economy.db.panelOffset or 44, 0)
   f:EnableMouse(true)
 
   -- header
   local head = CreateFrame("Frame", nil, f)
-  head:SetPoint("TOPLEFT", 1, -1); head:SetPoint("TOPRIGHT", -1, -1); head:SetHeight(36)
-  W.Fill(head, "bar"):SetAllPoints()
-  local hl = W.Line(head, true, "lineSoft"); hl:SetPoint("BOTTOMLEFT"); hl:SetPoint("BOTTOMRIGHT")
-  local logo = W.Frame(head, 16, 16, "bar", "gold"); logo:SetPoint("LEFT", 12, 0)
-  W.Text(logo, "R", 10, "gold", "title", "CENTER"):SetPoint("CENTER")
-  self.name = W.Text(head, "", 12, "text", "bold")
-  self.name:SetPoint("LEFT", logo, "RIGHT", 8, 0)
-  self.name:SetPoint("RIGHT", -70, 0)
-  self.scan = W.Text(head, "", 10, "muted", "regular", "RIGHT")
-  self.scan:SetPoint("RIGHT", -12, 0)
+  head:SetPoint("TOPLEFT", PAD + 4, -34); head:SetPoint("TOPRIGHT", -PAD, -34); head:SetHeight(36)
+  local spot = CreateFrame("Frame", nil, head); spot:SetSize(34, 34); spot:SetPoint("LEFT")
+  W.Nine(spot, "slot", { out = 2 })
+  self.icon = spot:CreateTexture(nil, "ARTWORK"); self.icon:SetAllPoints()
+  self.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+  self.name = W.Text(head, "", 14, "goldText", "bold")
+  self.name:SetPoint("TOPLEFT", 46, -1); self.name:SetPoint("RIGHT")
+  self.scan = W.Text(head, "", 11, "muted")
+  self.scan:SetPoint("TOPLEFT", 46, -19); self.scan:SetPoint("RIGHT")
 
   -- skill-up numbers
-  local ups = W.Frame(f, WIDTH - PAD * 2, UPS_H - 4, "field", "lineSoft")
-  ups:SetPoint("TOPLEFT", PAD, -46)
+  local ups = W.Frame(f, WIDTH - PAD * 2, UPS_H - 4, "raised", "line")
+  ups:SetPoint("TOPLEFT", PAD, -TOP)
   ups.cells = {}
   for i, u in ipairs(UPS) do
     local w = (WIDTH - PAD * 2) / 4
     local name = W.Text(ups, "|cff" .. u[2] .. u[1] .. "|r", 10, "soft", "regular", "CENTER")
-    name:SetPoint("TOP", ups, "TOPLEFT", w * (i - 0.5), -5)
+    name:SetPoint("TOP", ups, "TOPLEFT", w * (i - 0.5), -4)
     local num = W.Text(ups, "", 12, "text", "bold", "CENTER")
     num:SetPoint("TOP", ups, "TOPLEFT", w * (i - 0.5), -18)
     ups.cells[i] = num
+    if i > 1 then
+      local l = W.Line(ups, false, "lineSoft"); l:SetPoint("TOP", ups, "TOPLEFT", w * (i - 1), -2); l:SetPoint("BOTTOM", ups, "BOTTOMLEFT", w * (i - 1), 2)
+    end
   end
   self.ups = ups
 
   -- verdict cards
   local cw = math.floor((WIDTH - PAD * 2 - 8) / 2)
   self.vCard = VerdictCard(f, "Sell to vendor")
-  self.vCard:SetWidth(cw); self.vCard:SetPoint("TOPLEFT", PAD, -48)
+  self.vCard:SetWidth(cw); self.vCard:SetPoint("TOPLEFT", PAD, -TOP)
   self.aCard = VerdictCard(f, "Sell on AH")
   self.aCard:SetWidth(cw); self.aCard:SetPoint("TOPLEFT", self.vCard, "TOPRIGHT", 8, 0)
 
   -- disenchant: full width under the two cards, only for items that can be disenchanted
   self.dCard = VerdictCard(f, "Craft and disenchant")
-  self.dCard:SetPoint("TOPLEFT", PAD, -118); self.dCard:SetPoint("TOPRIGHT", -PAD, -118)
+  self.dCard:SetPoint("TOPLEFT", PAD, -TOP - 72); self.dCard:SetPoint("TOPRIGHT", -PAD, -TOP - 72)
   self.dCard:Hide()
 
-  self.buyHead = W.Caps(f, "Buy mats at or below")
-  self.buyHead:SetPoint("TOPLEFT", PAD, -122)
+  self.buyHead = W.Text(f, "Buy mats at or below", 17, "goldSoft", "title")
+  self.buyHead:SetPoint("TOPLEFT", PAD, -TOP - 76)
 
   self.rows = {}
   self.lines = {}
 
   -- "already own the mats" toggle
   local own = CreateFrame("Button", nil, f, "BackdropTemplate")
-  W.Skin(own, "field", "lineSoft")
+  W.Skin(own, "raised", "line")
   own:SetHeight(28)
   own.label = W.Text(own, "If you already own the mats", 11, "soft")
   own.label:SetPoint("LEFT", 10, 0)
@@ -140,7 +142,7 @@ local function Row(i)
       if mk then
         -- cheaper to make than to buy: what goes into it
         GameTooltip:AddLine(" ")
-        GameTooltip:AddDoubleLine("|cffE0B25ACheaper to make|r", T.Hex("muted", mk.char .. ", " .. mk.prof))
+        GameTooltip:AddDoubleLine(T.Hex("gold", "Cheaper to make"), T.Hex("muted", mk.char .. ", " .. mk.prof))
         for _, m in ipairs(mk.mats) do
           GameTooltip:AddDoubleLine(T.Hex("muted", "  " .. m.qty .. "\195\151 " .. P.Name(m.id)), T.Money(math.floor(m.each * m.qty + 0.5)))
         end
@@ -173,18 +175,9 @@ end
 ---------------------------------------------------------------------------
 -- Refresh
 ---------------------------------------------------------------------------
-local function Paint(card, bg, line, text)
-  local b, l = T.c[bg], T.c[line]
-  card:SetBackdropColor(b[1], b[2], b[3], 1)
-  card:SetBackdropBorderColor(l[1], l[2], l[3], 1)
-  T.SetColor(card.title, text)
-  T.SetColor(card.note, text)
-end
-
 -- how: "guaranteed" or "after 5% cut"
 local function SetCard(card, gain, approx, how, emptyText)
   if gain == nil then
-    Paint(card, "raised2", "line", "muted")
     card.value:SetFontObject(T.Font("regular", 12))
     card.value:SetText(T.Hex("muted", emptyText))
     card.note:SetText("")
@@ -193,13 +186,10 @@ local function SetCard(card, gain, approx, how, emptyText)
   card.value:SetFontObject(T.Font("bold", 18))
   card.value:SetText(T.Signed(gain, approx))
   if gain > 0.5 then
-    Paint(card, "gainBg", "gainLn", "gain")
     card.note:SetText("Profit, " .. how)
   elseif gain < -0.5 then
-    Paint(card, "lossBg", "lossLn", "loss")
     card.note:SetText("Loss, " .. how)
   else
-    Paint(card, "raised2", "line", "soft")
     card.note:SetText("Break even")
   end
 end
@@ -216,17 +206,17 @@ end
 
 -- No auction addon (so no real profit to work out): just the recipe's name and
 -- its skill-up numbers. Nothing to say at all: no box.
-function CP:LevelsOnly(ups, name)
+function CP:LevelsOnly(ups, name, icon)
   local f = self.frame
   if not ups then f:Hide(); return end
-  self.name:SetText(name); self.scan:SetText("")
+  self.name:SetText(name); self.scan:SetText("Skill-ups"); self.icon:SetTexture(icon)
   for i, cell in ipairs(self.ups.cells) do cell:SetText(ups[i]) end
   self.ups:Show()
   for _, x in ipairs({ self.vCard, self.aCard, self.dCard, self.buyHead, self.own, self.own.detail }) do x:Hide() end
   for _, x in ipairs(self.rows) do x:Hide() end
   for _, x in ipairs(self.lines) do x:Hide() end
-  f:SetHeight(46 + UPS_H - 4 + PAD)
-  f:SetBackdropColor(T.c.bg[1], T.c.bg[2], T.c.bg[3], R.db.ui.alpha)
+  f:SetHeight(TOP + UPS_H - 4 + END - 4)
+  W.Alpha(f, R.db.ui.alpha)
   f:Show()
 end
 
@@ -239,14 +229,16 @@ function CP:Refresh()
   local rec = Rec.FromSchematic(self.recipeID)
   local info = C_TradeSkillUI.GetRecipeInfo(self.recipeID)
   local ups = CP.SkillUps(self.recipeID)
+  local icon = rec and rec.o and P.Icon(rec.o) or info and info.icon or 134400
   if not rec or not P.HasAH() then
-    self:LevelsOnly(ups, info and info.name or (rec and rec.o and P.Name(rec.o)) or "")
+    self:LevelsOnly(ups, info and info.name or (rec and rec.o and P.Name(rec.o)) or "", icon)
     return
   end
   self.vCard:Show(); self.aCard:Show(); self.buyHead:Show(); self.own:Show()
   local e = Rec.Evaluate(rec)
 
   self.name:SetText(info and info.name or (rec.o and P.Name(rec.o)) or "")
+  self.icon:SetTexture(icon)
   self.scan:SetText(P.HasAuc() and (P.SourceName() .. " " .. P.ScanAgeText(true)) or "")
 
   -- verdicts
@@ -262,22 +254,22 @@ function CP:Refresh()
   local shift = ups and UPS_H or 0
   self.ups:SetShown(ups ~= nil)
   for i, cell in ipairs(self.ups.cells) do cell:SetText(ups and ups[i] or "") end
-  self.vCard:ClearAllPoints(); self.vCard:SetPoint("TOPLEFT", PAD, -48 - shift)
+  self.vCard:ClearAllPoints(); self.vCard:SetPoint("TOPLEFT", PAD, -TOP - shift)
   self.dCard:ClearAllPoints()
-  self.dCard:SetPoint("TOPLEFT", PAD, -118 - shift); self.dCard:SetPoint("TOPRIGHT", -PAD, -118 - shift)
+  self.dCard:SetPoint("TOPLEFT", PAD, -TOP - 72 - shift); self.dCard:SetPoint("TOPRIGHT", -PAD, -TOP - 72 - shift)
 
   local routes = (e.vendorGain and 1 or 0) + (e.ahGain and 1 or 0) + (e.deGain and 1 or 0)
   local good = (e.bestGain or 0) > 0 and routes > 1
   self.vCard.best:SetShown(good and e.best == "vendor")
   self.aCard.best:SetShown(good and e.best == "ah")
 
-  local top = -122 - shift
+  local top = -TOP - 76 - shift
   if rec.o and e.deEach then
     SetCard(self.dCard, e.deGain, true,
       (e.deUnverified and "unverified estimate" or "estimate") .. ", mats sold after " .. math.floor(P.Cut() * 100) .. "% cut", "")
     self.dCard.best:SetShown(good and e.best == "de")
     self.dCard:Show()
-    top = top - 70
+    top = top - 72
   else
     self.dCard:Hide()
   end
@@ -285,7 +277,7 @@ function CP:Refresh()
 
   -- mats; a mat that's cheaper to make gets its ingredients listed under it
   -- (each with where to buy it), then what buying it outright would cost
-  local y = top - 18
+  local y = top - 25
   local used = 0
   local function money(each, src) return (src == "vendorE" or src == "avg") and ("~" .. T.Money(each)) or T.Money(each) end
   local function place(indent, h)
@@ -389,8 +381,8 @@ function CP:Refresh()
     own.detail:Hide()
   end
 
-  f:SetHeight(-y + PAD)
-  f:SetBackdropColor(T.c.bg[1], T.c.bg[2], T.c.bg[3], R.db.ui.alpha)
+  f:SetHeight(-y + END)
+  W.Alpha(f, R.db.ui.alpha)
   f:Show()
   if e.pending then
     if not self.retry then

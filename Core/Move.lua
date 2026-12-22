@@ -10,7 +10,7 @@
 --     build  = function() M:Build() end,              -- optional: makes the frame, for move mode
 --     on     = function() return M.db.on end,         -- optional: left out of move mode when false
 --   })
--- and when it makes the frame: R.Move.Attach("threat", frame [, handle])
+-- and when it makes the frame: R.Move.Attach("threat", frame [, handles])
 -- Also: shift (only moves with Shift held), window (dragged by its title bar, no
 -- box in move mode), fix (always saved from this point), free (may hang off the
 -- screen), size (w, h of its box, when the frame is no guide), extent (function: w, h of
@@ -84,26 +84,28 @@ local function Keep(d, dx, dy)
   Move.Place(d.id)
 end
 
--- Give a frame its spot and let it be dragged (by handle, if it isn't dragged itself)
-function Move.Attach(id, f, handle)
+-- Give a frame its spot and let it be dragged (by handles, if it isn't dragged itself)
+function Move.Attach(id, f, ...)
   local d = Move.byId[id]
   d.frame = f
-  handle = handle or f
   f:SetMovable(true)
   if not d.free then f:SetClampedToScreen(true) end
-  handle:RegisterForDrag("LeftButton")
-  handle:SetScript("OnDragStart", function()
-    if (d.shift and not IsShiftKeyDown()) or Locked(f) then return end
-    d.dragging = true
-    f:StartMoving()
-  end)
-  handle:SetScript("OnDragStop", function()
-    if not d.dragging then return end
-    d.dragging = nil
-    f:StopMovingOrSizing()
-    if Locked(f) then return end
-    Keep(d)
-  end)
+  for _, handle in ipairs(select("#", ...) > 0 and { ... } or { f }) do
+    handle:EnableMouse(true)
+    handle:RegisterForDrag("LeftButton")
+    handle:SetScript("OnDragStart", function()
+      if (d.shift and not IsShiftKeyDown()) or Locked(f) then return end
+      d.dragging = true
+      f:StartMoving()
+    end)
+    handle:SetScript("OnDragStop", function()
+      if not d.dragging then return end
+      d.dragging = nil
+      f:StopMovingOrSizing()
+      if Locked(f) then return end
+      Keep(d)
+    end)
+  end
   Move.Place(id)
 end
 
@@ -193,17 +195,17 @@ local function Panel()
   local p = CreateFrame("Frame", "ROZZAuiMove", UIParent, "BackdropTemplate")
   Move.panel = p
   W.Skin(p, "bg", "gold", 0.96)
-  p:SetSize(400, 104)
+  p:SetSize(410, 112)
   p:SetPoint("CENTER", UIParent, "CENTER", 0, -290)
   p:SetFrameStrata("FULLSCREEN_DIALOG")
   p:SetMovable(true); p:SetClampedToScreen(true)
   p:EnableMouse(true); p:RegisterForDrag("LeftButton")
   p:SetScript("OnDragStart", function(s) s:StartMoving() end)
   p:SetScript("OnDragStop", function(s) s:StopMovingOrSizing() end)
-  W.Text(p, "Move everything", 14, "text", "bold"):SetPoint("TOPLEFT", 14, -12)
-  W.Text(p, "Drag a box to move it. Right-click one to put it back.", 12, "muted"):SetPoint("TOPLEFT", 14, -34)
+  W.Text(p, "Move everything", 18, "goldSoft", "title"):SetPoint("TOPLEFT", 18, -14)
+  W.Text(p, "Drag a box to move it. Right-click one to put it back.", 12, "muted"):SetPoint("TOPLEFT", 18, -40)
   local done = W.Button(p, "Done", "primary", function() p:Hide() end, 80)
-  done:SetPoint("BOTTOMRIGHT", -12, 12)
+  done:SetPoint("BOTTOMRIGHT", -16, 15)
   W.Button(p, "Reset everything", "secondary", function()
     if Move.ResetAll() then R:Print("everything is back where it started.") end
   end, 130):SetPoint("RIGHT", done, "LEFT", -8, 0)

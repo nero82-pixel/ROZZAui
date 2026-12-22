@@ -132,7 +132,7 @@ local function Add(tooltip, data)
   if count > 1 then head = head .. "  /  stack \195\151" .. count end
   if full then head = head .. "  /  full \195\151" .. full end
   tooltip:AddLine(" ")
-  tooltip:AddDoubleLine("|cffE0B25AROZZA|r|cff8A919Bui|r", (count > 1 or full) and T.Hex("muted", head) or " ")
+  tooltip:AddDoubleLine(T.Hex("gold", "ROZZA") .. T.Hex("muted", "ui"), (count > 1 or full) and T.Hex("muted", head) or " ")
 
   local L = { 0.79, 0.8, 0.83 }
   if sell > 0 then

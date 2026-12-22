@@ -612,19 +612,19 @@ R:Movable("buffs", { label = "Buff reminder", module = "buffs", shift = true, at
 
 function M:BuildButton()
   if self.btn then return end
-  local b = CreateFrame("Button", "ROZZAuiBuffButton", UIParent, "SecureActionButtonTemplate, BackdropTemplate")
+  local b = CreateFrame("Button", "ROZZAuiBuffButton", UIParent, "SecureActionButtonTemplate")
   b:SetSize(self.db.size, self.db.size)
   -- act on the release, whatever the "cast on key down" setting (Forever
   -- quietly skips secure buttons set up any other way)
   b:RegisterForClicks("LeftButtonUp")
   b:SetAttribute("useOnKeyDown", false)
   b:SetAttribute("unit", "player")
-  W.Skin(b, "raised", "gold")
+  b.ring = W.IconFrame(b)
   b.icon = b:CreateTexture(nil, "ARTWORK")
-  b.icon:SetPoint("TOPLEFT", 3, -3); b.icon:SetPoint("BOTTOMRIGHT", -3, 3)
+  b.icon:SetPoint("TOPLEFT", 2, -2); b.icon:SetPoint("BOTTOMRIGHT", -2, 2)
   b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
   b.label = W.Text(b, "", 11, "text", "bold", "CENTER")
-  b.label:SetPoint("TOP", b, "BOTTOM", 0, -4)
+  b.label:SetPoint("TOP", b, "BOTTOM", 0, -7)
   b.sub = W.Text(b, "", 10, "muted", "regular", "CENTER")
   b.sub:SetPoint("TOP", b.label, "BOTTOM", 0, -1)
   b:SetScript("OnEnter", function(s)
@@ -728,9 +728,9 @@ function M:Update()
       state = (cur.nearby and T.Hex("muted", "nearby  ") or "") .. T.Hex("text", cur.who or "") .. T.Hex("muted", ", " .. state)
     end
     b.sub:SetText(state)
-    -- yours and your group's: gold edge; someone nearby: plain edge
-    local edge = cur.nearby and "line" or "gold"
-    if b.edge ~= edge then W.Skin(b, "raised", edge); b.edge = edge end
+    -- yours and your group's: bright frame; someone nearby: dull
+    local shine = cur.nearby and 0.55 or 1
+    if b.shine ~= shine then b.ring:Color(shine, shine, shine); b.shine = shine end
     b:EnableMouse(true)
     -- nearby with hidden mana: shown or faded by the game's mana curve, and
     -- the wheel stays off so you can't cast blind while it's faded. One look

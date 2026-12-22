@@ -120,20 +120,24 @@ end
 R:Movable("flight", { label = "Flight time", module = "flight", at = { "TOP", 0, -90 },
   db = function() return M.db, "pos" end, build = function() M:Build() end })
 
+local LEFT = 56 -- past the emblem
+
 function M:Build()
   if self.bar then return end
-  local f = W.Frame(UIParent, 260, 44, "bg", "line")
+  local f = W.Frame(UIParent, 300, 64, "bg", "line")
   f:SetFrameStrata("MEDIUM")
   f:EnableMouse(true)
   R.Move.Attach("flight", f)
-  f.dest = W.Text(f, "", 12, "text", "bold"); f.dest:SetPoint("TOPLEFT", 10, -8); f.dest:SetPoint("RIGHT", -70, 0)
+  W.Emblem(f, self, 32):SetPoint("LEFT", 14, 0)
+  f.dest = W.Text(f, "", 13, "text", "bold"); f.dest:SetPoint("TOPLEFT", LEFT, -11); f.dest:SetPoint("RIGHT", -70, 0)
   f.dest:SetWordWrap(false)
-  f.time = W.Text(f, "", 14, "gold", "bold", "RIGHT"); f.time:SetPoint("TOPRIGHT", -10, -7)
-  f.note = W.Text(f, "", 10, "muted"); f.note:SetPoint("TOPLEFT", 10, -24); f.note:SetPoint("RIGHT", -10, 0)
+  f.time = W.Text(f, "", 14, "goldSoft", "bold", "RIGHT"); f.time:SetPoint("TOPRIGHT", -14, -10)
+  f.note = W.Text(f, "", 10, "muted"); f.note:SetPoint("TOPLEFT", LEFT, -39); f.note:SetPoint("RIGHT", -14, 0)
   f.note:SetWordWrap(false)
-  f.track = W.Fill(f, "raised2", nil, "ARTWORK"); f.track:SetHeight(3)
-  f.track:SetPoint("BOTTOMLEFT", 1, 1); f.track:SetPoint("BOTTOMRIGHT", -1, 1)
-  f.fill = W.Fill(f, "gold", nil, "OVERLAY"); f.fill:SetHeight(3); f.fill:SetPoint("BOTTOMLEFT", 1, 1)
+  f.track = W.Fill(f, "field", nil, "ARTWORK"); f.track:SetHeight(8)
+  f.track:SetPoint("TOPLEFT", LEFT, -29); f.track:SetPoint("TOPRIGHT", -14, -29)
+  f.fill = f:CreateTexture(nil, "OVERLAY"); f.fill:SetTexture(T.media .. "Skin\\bar"); f.fill:SetVertexColor(0.16, 0.60, 0.80)
+  f.fill:SetHeight(8); f.fill:SetPoint("LEFT", f.track)
   f:Hide()
   self.bar = f
 end
@@ -150,7 +154,7 @@ function M:Show()
     local left = known - gone
     f.time:SetText(left > 0 and Clock(left) or T.Hex("gain", "landing"))
     f.note:SetText(T.Hex("muted", "of " .. Clock(known) .. (fl.from and ("  \194\183  from " .. fl.from) or "")))
-    local w = (f:GetWidth() or 260) - 2
+    local w = (f:GetWidth() or 300) - LEFT - 14
     f.fill:SetWidth(math.max(1, w * math.min(1, gone / known)))
     f.fill:Show()
   else

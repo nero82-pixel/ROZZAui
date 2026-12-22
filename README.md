@@ -41,4 +41,4 @@ AH prices come from Auctioneer or Goldwright (both optional; pick one in Economy
 
 - `Core/` window, dock, info strip, settings, theme and widgets shared by every module
 - `Modules/<Name>/` one folder per module; each registers itself with `R:NewModule`
-- `Media/` icons and fonts (Inter and Marcellus, SIL Open Font License, see the license files)
+- `Media/` icons, frame textures and fonts (Cabin and Almendra, SIL Open Font License, see the license files)

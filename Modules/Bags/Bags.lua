@@ -197,8 +197,8 @@ function M:BuildPage(page)
   s1:SetWidth(120); s1:SetPoint("RIGHT", s2, "LEFT", -12, 0)
   local PAD, y = 22, L.y - 16
 
-  local ch = W.Text(page, "Saved characters", 13, "text", "bold"); ch:SetPoint("TOPLEFT", PAD, y)
-  y = y - 24
+  local ch = W.Text(page, "Saved characters", 17, "goldSoft", "title"); ch:SetPoint("TOPLEFT", PAD, y)
+  y = y - 28
   local list = CreateFrame("Frame", nil, page)
   list:SetPoint("TOPLEFT", PAD, y); list:SetPoint("BOTTOMRIGHT", -PAD, 14)
   list.rows = {}

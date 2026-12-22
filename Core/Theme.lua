@@ -11,37 +11,32 @@ local function rgb(hex)
 end
 
 T.c = {
-  bg       = rgb("111318"), -- window
-  bar      = rgb("13161B"), -- title bars
-  rail     = rgb("0F1115"),
-  raised   = rgb("15181E"), -- cards
-  raised2  = rgb("1C2028"),
-  field    = rgb("0D0F13"),
-  line     = rgb("2A2F38"),
-  lineSoft = rgb("1E2229"),
-  text     = rgb("E8E6E1"),
-  soft     = rgb("C9CDD3"),
-  muted    = rgb("8A919B"),
-  dim      = rgb("5C636D"),
-  gold     = rgb("E0B25A"),
-  goldText = rgb("F2E3C2"),
-  goldSoft = rgb("F2CC80"),
-  goldBg   = rgb("2A2416"),
-  selBg    = rgb("1E1A12"),
-  vendor   = rgb("6CB6FF"),
-  vendorBg = rgb("14263A"),
-  vendorLn = rgb("1F3A57"),
-  gain     = rgb("5FD39A"),
-  gainBg   = rgb("16301F"),
-  gainLn   = rgb("275A39"),
-  loss     = rgb("FF8A7A"),
-  lossBg   = rgb("2A1C1A"),
-  lossLn   = rgb("5A2C27"),
-  de       = rgb("B794FF"),
-  deBg     = rgb("231A33"),
-  warn     = rgb("FFB066"),
-  copper   = rgb("D08A55"),
-  silver   = rgb("C9CDD3"),
+  bg       = rgb("17100B"), -- the leather, where a plain colour is needed
+  raised   = rgb("140D08"), -- cards
+  raised2  = rgb("1F150D"),
+  field    = rgb("0B0705"),
+  line     = rgb("6F5029"),
+  lineSoft = rgb("4A3620"),
+  text     = rgb("F4E8CF"),
+  soft     = rgb("DCC9A6"),
+  muted    = rgb("B8A27F"),
+  dim      = rgb("8A7656"),
+  gold     = rgb("E3B45C"),
+  goldText = rgb("FFE9B8"),
+  goldSoft = rgb("F3D48F"), -- titles
+  goldBg   = rgb("3A2712"),
+  crimson  = rgb("7A1822"),
+  vendor   = rgb("8CC4FF"),
+  vendorBg = rgb("14283C"),
+  gain     = rgb("8FD672"),
+  gainBg   = rgb("16260F"),
+  gainLn   = rgb("4F7A38"),
+  loss     = rgb("FF9580"),
+  lossBg   = rgb("2E1210"),
+  lossLn   = rgb("8A3A2C"),
+  de       = rgb("CBAAFF"),
+  deBg     = rgb("271A3A"),
+  warn     = rgb("FFC061"),
 }
 
 function T.Hex(name, text)
@@ -49,18 +44,20 @@ function T.Hex(name, text)
 end
 
 ---------------------------------------------------------------------------
--- Fonts (bundled Inter + Marcellus, falling back to the game font)
+-- Fonts (bundled Cabin + Almendra, falling back to the game font). Almendra is
+-- for titles only: its numbers are old-style and it has no minus sign.
 ---------------------------------------------------------------------------
 T.fonts = {
-  regular = MEDIA .. "Inter-Regular.ttf",
-  bold    = MEDIA .. "Inter-SemiBold.ttf",
-  title   = MEDIA .. "Marcellus.ttf",
+  regular = MEDIA .. "Cabin-Regular.ttf",
+  bold    = MEDIA .. "Cabin-SemiBold.ttf",
+  title   = MEDIA .. "Almendra-Bold.ttf",
 }
 
 local fontCache = {}
 -- T.Font("regular", 12) -> a FontObject
 function T.Font(kind, size)
   kind, size = kind or "regular", size or 12
+  if kind ~= "title" then size = size + 1 end -- Cabin draws small for its size
   local key = kind .. size
   if fontCache[key] then return fontCache[key] end
   local fo = CreateFont("ROZZAuiFont_" .. key)
@@ -68,7 +65,7 @@ function T.Font(kind, size)
     fo:SetFont(STANDARD_TEXT_FONT, size, "")
   end
   fo:SetTextColor(T.c.text[1], T.c.text[2], T.c.text[3])
-  fo:SetShadowOffset(0, 0)
+  fo:SetShadowOffset(1, -1); fo:SetShadowColor(0, 0, 0, 0.75)
   fontCache[key] = fo
   return fo
 end
@@ -76,7 +73,7 @@ end
 ---------------------------------------------------------------------------
 -- Money: 6g 25s 34c with coloured letters
 ---------------------------------------------------------------------------
-local G, S, C = "|cffE0B25Ag|r", "|cffC9CDD3s|r", "|cffD08A55c|r"
+local G, S, C = "|cffF0C050g|r", "|cffD5DDE6s|r", "|cffE39A63c|r"
 
 -- color (optional): a theme colour name for the numbers, e.g. T.Money(v, "gain")
 function T.Money(copper, color)
@@ -99,9 +96,9 @@ function T.Signed(copper, approx)
   if copper == nil then return T.Hex("dim", "—") end
   local pre = approx and "~" or ""
   if copper > 0.5 then
-    return "|cff" .. T.c.gain.hex .. "+" .. pre .. "|r" .. T.Money(copper)
+    return "|cff" .. T.c.gain.hex .. "+" .. pre .. "|r" .. T.Money(copper, "gain")
   elseif copper < -0.5 then
-    return "|cff" .. T.c.loss.hex .. "\226\136\146" .. pre .. "|r" .. T.Money(-copper)
+    return "|cff" .. T.c.loss.hex .. "\226\136\146" .. pre .. "|r" .. T.Money(-copper, "loss")
   end
   return T.Hex("muted", "0")
 end

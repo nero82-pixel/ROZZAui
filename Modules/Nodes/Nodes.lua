@@ -199,7 +199,7 @@ function M:BuildPage(page)
   L.toggle(L.card("Ore", "Orange pins."), "showOre")
   local PAD, y = 22, L.y
 
-  local lh = W.Text(page, "Saved zones", 13, "text", "bold"); lh:SetPoint("TOPLEFT", PAD, y - 4)
+  local lh = W.Text(page, "Saved zones", 17, "goldSoft", "title"); lh:SetPoint("TOPLEFT", PAD, y - 4)
   local list = W.List(page, 34, function(row)
     row.name = W.Text(row, "", 12, "text"); row.name:SetPoint("LEFT", 8, 0)
     row.info = W.Text(row, "", 11, "muted"); row.info:SetPoint("LEFT", 230, 0)

@@ -18,7 +18,7 @@ C:\Program Files (x86)\World of Warcraft\_forever_\Interface\AddOns\ROZZAui\
 
 Earlier sessions ran in the cloud and couldn't reach his PC, so installs went via GitHub. A local session can copy changed files straight in (keep the folder layout from `ROZZAui.toc`).
 
-**Next up:** the 1.12.0 to 1.15.0 work (from the audit Myles approved 2026-12-22) needs checking in game: run the **In-game test checklist** (section 4) with Myles. Then 2.0: Fishing and Graphics. Minimap pins are NOT wanted. Fresh-character test still to do.
+**Next up:** the 1.12.0 to 1.16.0 work (the audit Myles approved 2026-12-22, then the new look) needs checking in game: run the **In-game test checklist** (section 4) with Myles. Then 2.0: Fishing and Graphics. Minimap pins are NOT wanted. Fresh-character test still to do.
 
 Work from the repo. Buffs and the Target finder were confirmed in game 2026-12-12 (target buffing too).
 
@@ -38,6 +38,7 @@ Work from the repo. Buffs and the Target finder were confirmed in game 2026-12-1
 ROZZAui.toc            load order (the mock harness loads exactly this list)
 Bindings.xml           key bindings (emote wheel, "Cast next buff")
 Core/                  Init (namespace R, modules, events, DB), Theme (colours, fonts, money),
+                       Art (the look: W.Skin, W.Window, W.Nine, W.IconFrame, emblems, tooltip),
                        Widgets (W.*: frames, buttons, toggles, steppers, lists, scroll, tabs),
                        Hub (main window), Dock (right-edge icons), Strip (top info bar),
                        Settings (module cards, roadmap), Boot (slash /rozza, /rui)
@@ -56,7 +57,8 @@ Modules/
 Media/Procs/           bracket textures (512x1024 TGA, all Myles's art; clearcast/brainfreeze recoloured from his arcane) + burnmask/spark/ember/pip effects. Sources in dev/art/source; dev/art/process_art.py rebuilds the art and Modules/Procs/Art.lua (traced spines); dev/art/make_fx.py the effects
   Finder/              target finder (ROZZAfind macro)
   Social/              buff thanks, emote wheel
-Media/                 icons (TGA), fonts (Inter, Marcellus + licences)
+Media/                 icons (TGA), fonts (Cabin; Almendra for titles only: old-style numbers, no minus sign; + licences)
+Media/Skin/            the look: frames, buttons, emblems. All made by dev/art/make_skin.py, don't edit by hand
 dev/test/              mock WoW API + scenario tests (not shipped)
 .github/workflows/     release zip on push to main
 ```
@@ -78,6 +80,8 @@ python3 dev/test/go.py
 
 It loads every file in `ROZZAui.toc` on top of `dev/test/wow_mock.lua`, then runs the scenarios in `dev/test/run.lua` (bags, bank, tooltips, economy, Goldwright, disenchant, sniper, buffs, finder, farming, gold ledger, social and more). Good = no `FAIL` lines and `ERRORS: 0` at the end. Add a scenario to `run.lua` for anything new; extend `wow_mock.lua` when the mock is missing an API (`Methods.X` adds a frame method).
 
+To see the windows without the game: `python dev/test/draw.py <folder> [scene ...]` (needs pillow, numpy) lays out the real frames and paints them with the real textures and fonts, one PNG per scene in `dev/test/scenes.lua`, and lists words that are cut off or on top of each other. Do this after any layout change and look at the pictures.
+
 The mock is not the game. Anything secure (clicks, macros, buying, marking) has to be confirmed by Myles in game.
 
 ### In-game test checklist
@@ -94,7 +98,8 @@ For Myles and Claude to go through together, the next time the game is running. 
 8. [ ] `/rozza move`: every piece has a box, drags, and stays put after `/reload`. Right-click puts one back.
 9. [ ] Sniper: add an item at 80% of its disenchant value. The max looks right, finds are under it, and nothing is bought without a click.
 10. [ ] Farming session, info strip and tooltips still update as they should.
-11. [ ] Older, never confirmed: health and mana globes, the water breathing warning, the Battle Shout reminder.
+11. [ ] The new look (1.16.0): open every page of the main window, the bags, bank, a profession, the auction house, and `/rozza move`. Nothing is a green or white square, no words sit on a frame, everything still drags and clicks (try the close buttons and the tabs), and item tooltips go back to the game's own look after one of ours.
+12. [ ] Older, never confirmed: health and mana globes, the water breathing warning, the Battle Shout reminder.
 
 ## 5. Forever quirks learned the hard way
 
@@ -432,3 +437,9 @@ Still open, check in game:
 **1.14.0** (FULL RESTART: `Modules/Procs/Own.lua` is new in the toc): audit item 3, **your own procs**. Last section of the Procs page: add a buff by name or spell ID, or from "Recent short buffs" (yours, a minute or less, last 12; read from UNIT_AURA when readable, and all your buffs when a fight ends). Pick art (or icon only) and side; each change shows for 5 seconds. Per character, in `R.char.procs.mine` / `.recent`; each is an ordinary proc table added to the class's list, so it follows the same rules in combat (seen by spell ID, or by the Cooldown Manager if that tracks it). `W.Edit` is the shared text box, `scroll:ScrollTo(y)` is new.
 
 **1.15.0** (full restart if coming from before 1.14.0): audit item 5, **sniper max that follows disenchant value**. Type a share like `80%` in the snipe list's price box, or click the max on a Disenchant row to step through 50 to 100% (and your fixed price, if it has one). Max = share of the disenchant value after the AH cut (`S.ListMax`, share in `snipeDEPct`), worked out again when prices change; `Limit()` uses the lower of the find's max and today's, so a find is never bought above what the mats now support. No mat price: max 0, never found ("no price" on the row). Changing the reason keeps the last worked-out max as a fixed price. Still never buys without a click. Also: an item whose details weren't loaded yet is no longer remembered for 2 minutes as "can't be disenchanted". Docs refreshed; minimap pins removed everywhere.
+
+**1.16.0** (FULL RESTART: `Core/Art.lua`, fonts and textures are new): **the new look**, mockup A as approved by Myles 2026-12-22: dark leather, aged bronze, crimson enamel, blue gems.
+- Every frame gets its look from `W.Skin(f, role)`: "bg" (panel), "plate" (slim bar), "raised" (card), anything else is a flat fill. Big windows: `W.Window(f, { title, close, crest, alpha })`. Icons: `W.IconFrame`. Change opacity with `W.Alpha` and a card's edge with `W.Tint`, not SetBackdropColor. Keep words about 40 units clear of a window's corners and 9 inside a panel's edge.
+- Hub is 912 x 676 (`R.Hub.PAGE_W` = page width). Settings cards grow to two lines when their text is long. Dock is a strap of round sockets; tucked, half the crest shows. The warlock globes sit on the ends of the info strip.
+- Bags: small sections share a row while they fit. Threat names are plain text now (class colours couldn't be read on the bars). Profit and loss figures are green and red all through.
+- Differs from the mockup: the bags keep the character picker beside the tabs; the info strip keeps its own slots.

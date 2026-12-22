@@ -157,7 +157,7 @@ local function BuildCraft(tab)
       local c = self.chips[i] or W.Chip(chips, prof)
       self.chips[i] = c
       c.label:SetText(prof)
-      c:SetWidth(c.label:GetStringWidth() + 22)
+      c:SetWidth(c.label:GetStringWidth() + 26)
       c:ClearAllPoints(); c:SetPoint("LEFT", cx, 0)
       c:SetScript("OnClick", function() db().profession = prof; tab:Fill() end)
       c:SetActive(prof == db().profession)

@@ -211,8 +211,8 @@ function M:BuildTracker()
   if self.tracker then return end
   local f = CreateFrame("Frame", "ROZZAuiFarm", UIParent, "BackdropTemplate")
   self.tracker = f
-  W.Skin(f, "bg", "line", 0.9)
-  f:SetSize(230, 112)
+  W.Skin(f, "bg", "line", 0.92)
+  f:SetSize(256, 132)
   f:SetFrameStrata("MEDIUM")
   f:EnableMouse(true)
   f:SetScale(R.db.ui.scale)
@@ -220,26 +220,26 @@ function M:BuildTracker()
   f:Hide()
 
   local head = CreateFrame("Frame", nil, f)
-  head:SetPoint("TOPLEFT", 1, -1); head:SetPoint("TOPRIGHT", -1, -1); head:SetHeight(24)
-  W.Fill(head, "bar"):SetAllPoints()
-  local title = W.Caps(head, "Farming"); T.SetColor(title, "gold"); title:SetPoint("LEFT", 8, 0)
-  f.clock = W.Text(head, "", 12, "text", "bold", "RIGHT"); f.clock:SetPoint("RIGHT", -8, 0)
+  head:SetPoint("TOPLEFT", 11, -7); head:SetPoint("TOPRIGHT", -14, -7); head:SetHeight(26)
+  local em = W.Emblem(head, self, 22); em:SetPoint("LEFT")
+  W.Text(head, "Farming", 16, "goldSoft", "title"):SetPoint("LEFT", em, "RIGHT", 6, 0)
+  f.clock = W.Text(head, "", 12, "text", "bold", "RIGHT"); f.clock:SetPoint("RIGHT")
 
   local function line(y, label)
-    local l = W.Text(f, label, 11, "soft"); l:SetPoint("TOPLEFT", 10, y)
-    local r = W.Text(f, "", 11, "text", "bold", "RIGHT"); r:SetPoint("TOPRIGHT", -10, y)
+    local l = W.Text(f, label, 11, "soft"); l:SetPoint("TOPLEFT", 14, y)
+    local r = W.Text(f, "", 11, "text", "bold", "RIGHT"); r:SetPoint("TOPRIGHT", -14, y)
     return r
   end
-  f.vendor = line(-32, "Vendor")
-  f.safe = line(-48, "Best guaranteed")
-  f.best = line(-64, "Best with AH")
+  f.vendor = line(-38, "Vendor")
+  f.safe = line(-55, "Best guaranteed")
+  f.best = line(-72, "Best with AH")
 
   f.pause = W.Button(f, "Pause", "secondary", function() M:TogglePause() end, 70)
-  f.pause:SetHeight(22); f.pause:SetPoint("BOTTOMLEFT", 8, 8)
+  f.pause:SetHeight(22); f.pause:SetPoint("BOTTOMLEFT", 12, 12)
   f.stop = W.Button(f, "Stop", "secondary", function() M:Stop() end, 60)
   f.stop:SetHeight(22); f.stop:SetPoint("LEFT", f.pause, "RIGHT", 6, 0)
   f.more = W.Button(f, "Details", "ghost", function() R.Hub:Open("farm") end, 64)
-  f.more:SetHeight(22); f.more:SetPoint("BOTTOMRIGHT", -8, 8)
+  f.more:SetHeight(22); f.more:SetPoint("BOTTOMRIGHT", -12, 12)
 end
 
 function M:UpdateTracker()
@@ -307,7 +307,7 @@ function M:BuildSession(tab)
     { "Best with AH", "Best of every route" },
     { "Gold looted", "Included in all totals" },
   }
-  local cw = math.floor((690 - PAD * 2 - 8 * 3) / 4)
+  local cw = math.floor((R.Hub.PAGE_W - PAD * 2 - 8 * 3) / 4)
   for i, d in ipairs(defs) do
     local c = Card(tab, d[1], d[2])
     c:SetWidth(cw)

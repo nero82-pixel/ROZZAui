@@ -4,7 +4,7 @@
 local _, R = ...
 local T, W, D = R.T, R.W, R.BagData
 
-local SIZE, GAP, PAD, HEAD_H, BAR_H, SEARCH_H, STRIP_H, FOOT_H = 37, 4, 12, 20, 40, 34, 44, 30
+local SIZE, GAP, PAD, HEAD_H, BAR_H, SEARCH_H, STRIP_H, FOOT_H = 37, 6, 24, 21, 62, 34, 46, 50
 local GetQualityColor = (C_Item and C_Item.GetItemQualityColor) or GetItemQualityColor
 local EMPTY_BAG = "Interface\\PaperDoll\\UI-PaperDoll-Slot-Bag"
 local BACKPACK_ART = "Interface\\Buttons\\Button-Backpack-Up"
@@ -47,9 +47,7 @@ local function SkinButton(b)
   end)
   local nt = b.GetNormalTexture and b:GetNormalTexture()
   if nt then nt:SetAlpha(0) end
-  b.rbg = b:CreateTexture(nil, "BACKGROUND", nil, -7)
-  b.rbg:SetAllPoints()
-  T.SetColor(b.rbg, "raised2")
+  W.Nine(b, "slot", { out = 2, sub = -7 })
   b.rfree = W.Text(b, "", 12, "muted", "bold", "CENTER")
   b.rfree:SetPoint("CENTER")
 end
@@ -124,7 +122,8 @@ function Win:Cached(i)
   if b then return b end
   b = CreateFrame("Button", nil, self.content, "BackdropTemplate")
   b:SetSize(SIZE, SIZE)
-  W.Skin(b, "raised2", "line")
+  W.Nine(b, "slot", { out = 2, sub = -8 })
+  W.Skin(b, "field", "line")
   b.icon = b:CreateTexture(nil, "ARTWORK")
   b.icon:SetPoint("TOPLEFT", 2, -2); b.icon:SetPoint("BOTTOMRIGHT", -2, 2)
   b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
@@ -174,7 +173,7 @@ function Win:Header(i)
   if not h then
     h = CreateFrame("Frame", nil, self.content)
     h:SetHeight(HEAD_H)
-    h.text = W.Caps(h, "")
+    h.text = W.Caps(h, ""); T.SetColor(h.text, "goldSoft")
     h.text:SetPoint("LEFT", 0, 0)
     h.count = W.Text(h, "", 10, "dim")
     h.count:SetPoint("LEFT", h.text, "RIGHT", 6, 0)
@@ -216,7 +215,8 @@ function Win:Slot(i)
   if s then return s end
   s = CreateFrame("Button", nil, self.strip, "BackdropTemplate")
   s:SetSize(32, 32)
-  W.Skin(s, "raised2", "line")
+  W.Nine(s, "slot", { out = 2, sub = -8 })
+  W.Skin(s, "field", "line")
   s.icon = s:CreateTexture(nil, "ARTWORK")
   s.icon:SetPoint("TOPLEFT", 2, -2); s.icon:SetPoint("BOTTOMRIGHT", -2, 2)
   s.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
@@ -286,7 +286,7 @@ function Win:UpdateStrip()
     s:ClearAllPoints()
     s:SetPoint("LEFT", self.strip, "LEFT", x, 0)
     s:Show()
-    x = x + 36
+    x = x + 38
   end
 end
 
@@ -304,9 +304,9 @@ R:Movable("bank", { label = "Bank", module = "bags", window = true, at = { "TOPL
 function Win:Build()
   if self.frame then return end
   local isBank = self.kind == "bank"
-  local f = CreateFrame("Frame", self.globalName, UIParent, "BackdropTemplate")
+  local f = CreateFrame("Frame", self.globalName, UIParent)
   self.frame = f
-  W.Skin(f, "bg", "line", R.db.ui.alpha)
+  W.Window(f, { title = isBank and "Bank" or "Bags", alpha = R.db.ui.alpha, crest = false, close = function() self:Close() end })
   f:SetFrameStrata("HIGH")
   f:SetToplevel(true)
   f:EnableMouse(true)
@@ -318,44 +318,35 @@ function Win:Build()
 
   -- title bar (drag to move)
   local bar = CreateFrame("Frame", nil, f)
-  bar:SetPoint("TOPLEFT", 1, -1); bar:SetPoint("TOPRIGHT", -1, -1); bar:SetHeight(BAR_H)
-  W.Fill(bar, "bar"):SetAllPoints()
-  local sep = W.Line(bar, true, "lineSoft"); sep:SetPoint("BOTTOMLEFT"); sep:SetPoint("BOTTOMRIGHT")
-  bar:EnableMouse(true)
-  R.Move.Attach(isBank and "bank" or "bags", f, bar)
-
-  local logo = W.Frame(bar, 20, 20, "bar", "gold"); logo:SetPoint("LEFT", 12, 0)
-  W.Text(logo, "R", 12, "gold", "title", "CENTER"):SetPoint("CENTER")
+  bar:SetPoint("TOPLEFT"); bar:SetPoint("TOPRIGHT"); bar:SetHeight(BAR_H)
+  local sep = W.Line(bar, true, "line"); sep:SetPoint("BOTTOMLEFT", PAD, 0); sep:SetPoint("BOTTOMRIGHT", -PAD, 0)
+  R.Move.Attach(isBank and "bank" or "bags", f, bar, f.plate)
 
   -- character picker
   local who = CreateFrame("Button", nil, bar)
   who:SetHeight(24)
-  who:SetPoint("LEFT", logo, "RIGHT", 8, 0)
+  who:SetPoint("BOTTOMLEFT", PAD + 2, 4)
   who.text = W.Text(who, "", 13, "goldText", "bold")
   who.text:SetPoint("LEFT", 2, 0)
   who.chev = W.Icon(who, "chevron", 10, "muted")
   who.chev:SetRotation(-math.pi / 2)
   who.chev:SetPoint("LEFT", who.text, "RIGHT", 6, 0)
-  local hl = who:CreateTexture(nil, "HIGHLIGHT"); hl:SetAllPoints(); hl:SetColorTexture(1, 1, 1, 0.05)
+  local hl = who:CreateTexture(nil, "HIGHLIGHT"); hl:SetAllPoints(); hl:SetColorTexture(1, 0.85, 0.55, 0.07)
   who:SetScript("OnClick", function() self:ToggleCharMenu() end)
   self.who = who
 
-  if isBank then
-    self.titleTag = W.Text(bar, "Bank", 12, "muted")
-  else
-    self.bagsChip = W.Chip(bar, "Bags", function() self:SetView("bags") end)
+  if not isBank then
+    self.bagsChip = W.Chip(bar, "Bags", function() self:SetView("bags") end, true)
     self.bankChip = W.Chip(bar, "Bank", function()
       if R.Bags.atBank and not self.char and R.BankWin then R.BankWin:Open() else self:SetView("bank") end
-    end)
-    self.mailChip = W.Chip(bar, "Mail", function() self:SetView("mail") end)
+    end, true)
+    self.mailChip = W.Chip(bar, "Mail", function() self:SetView("mail") end, true)
   end
 
-  local close = W.IconButton(bar, "close", 26, function() self:Close() end, "Close")
-  close:SetPoint("RIGHT", -6, 0)
   self.stackBtn = W.IconButton(bar, "stack", 26, function()
     if self.kind == "bank" then R.Stacker:StackBank() else R.Stacker:StackBags() end
   end)
-  self.stackBtn:SetPoint("RIGHT", close, "LEFT", -2, 0)
+  self.stackBtn:SetPoint("BOTTOMRIGHT", -PAD, 3)
   self.stackBtn:HookScript("OnEnter", function(s)
     W.Tip(s, "Stack", { self.kind == "bank" and "Merge partial stacks in your bank." or "Merge partial stacks in your bags." })
   end)
@@ -437,10 +428,10 @@ function Win:Build()
 
   -- footer
   local foot = CreateFrame("Frame", nil, f)
-  foot:SetPoint("BOTTOMLEFT", 1, 1); foot:SetPoint("BOTTOMRIGHT", -1, 1); foot:SetHeight(FOOT_H)
+  foot:SetPoint("BOTTOMLEFT", 50, 16); foot:SetPoint("BOTTOMRIGHT", -50, 16); foot:SetHeight(FOOT_H - 20) -- clear of the corners
   local fl = W.Line(foot, true, "lineSoft"); fl:SetPoint("TOPLEFT"); fl:SetPoint("TOPRIGHT")
-  self.money = W.Text(foot, "", 12, "text"); self.money:SetPoint("LEFT", PAD, 0)
-  self.slots = W.Text(foot, "", 11, "muted", "regular", "RIGHT"); self.slots:SetPoint("RIGHT", -PAD, 0)
+  self.money = W.Text(foot, "", 12, "text"); self.money:SetPoint("LEFT", 0, 0)
+  self.slots = W.Text(foot, "", 11, "muted", "regular", "RIGHT"); self.slots:SetPoint("RIGHT", 0, 0)
   if isBank then
     -- Blizzard's own bank window, for buying bank tabs
     self.blizBtn = W.Button(foot, "Blizzard bank", "ghost", function() R.BankWin:ToggleBlizzard() end)
@@ -509,25 +500,21 @@ function Win:Refresh()
   local cc = rec.class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[rec.class]
   self.who.text:SetText(cc and ("|c" .. cc.colorStr .. char .. "|r") or char)
   self.who:SetWidth(self.who.text:GetStringWidth() + 22)
-  local headW = 12 + 20 + 8 + self.who:GetWidth() -- logo + name
+  local headW = PAD + 2 + self.who:GetWidth()
   if self.bagsChip then
     for _, c in ipairs({ self.bagsChip, self.bankChip, self.mailChip }) do
-      c:SetWidth(math.max(40, c.label:GetStringWidth() + 22)) -- re-measure: fonts may have loaded since creation
+      c:SetWidth(math.max(48, c.label:GetStringWidth() + 30)) -- re-measure: fonts may have loaded since creation
     end
-    self.bagsChip:ClearAllPoints(); self.bagsChip:SetPoint("LEFT", self.who, "RIGHT", 10, 0)
-    self.bankChip:ClearAllPoints(); self.bankChip:SetPoint("LEFT", self.bagsChip, "RIGHT", 4, 0)
-    self.mailChip:ClearAllPoints(); self.mailChip:SetPoint("LEFT", self.bankChip, "RIGHT", 4, 0)
+    self.bagsChip:ClearAllPoints(); self.bagsChip:SetPoint("BOTTOMLEFT", self.who, "BOTTOMRIGHT", 10, -3)
+    self.bankChip:ClearAllPoints(); self.bankChip:SetPoint("LEFT", self.bagsChip, "RIGHT", 2, 0)
+    self.mailChip:ClearAllPoints(); self.mailChip:SetPoint("LEFT", self.bankChip, "RIGHT", 2, 0)
     self.bagsChip:SetActive(view == "bags")
     self.bankChip:SetActive(view == "bank")
     self.mailChip:SetActive(view == "mail")
     headW = headW + 10 + self.bagsChip:GetWidth() + self.bankChip:GetWidth() + self.mailChip:GetWidth() + 8
   end
-  if self.titleTag then
-    self.titleTag:ClearAllPoints(); self.titleTag:SetPoint("LEFT", self.who, "RIGHT", 6, 0)
-    headW = headW + 6 + self.titleTag:GetStringWidth()
-  end
-  -- right side: close, stack, bag slots (+ Fill bank on the bank window), always reserved
-  local rightW = 6 + 26 + 2 + 26 + 2 + 26 + 14
+  -- right side: stack, bag slots (+ Fill bank on the bank window), always reserved
+  local rightW = PAD + 26 + 2 + 26 + 14
   if self.fillBtn then rightW = rightW + 6 + math.max(60, self.fillBtn:GetWidth()) end
   local canBuy = live and self.buyBtn and Win.CanBuyBank()
   if canBuy then rightW = rightW + 6 + math.max(60, self.buyBtn:GetWidth()) end
@@ -572,25 +559,35 @@ function Win:Refresh()
   SortItems(items)
 
   local y, hi, ci, cat, col = 0, 0, 0, nil, 0
+  local CELL = SIZE + GAP
+  local top1, x0, wide = 0, 0, 0 -- this row of sections: its top, where the last one starts, how many cells it takes
   local function place(btn)
     if col >= cols then col = 0; y = y - SIZE - GAP end
     btn:ClearAllPoints()
-    btn:SetPoint("TOPLEFT", self.content, "TOPLEFT", col * (SIZE + GAP), y)
+    btn:SetPoint("TOPLEFT", self.content, "TOPLEFT", col * CELL, y)
     btn:Show()
     col = col + 1
   end
+  -- small sections share a row while they fit, with a cell between them
   local function header(name, n)
-    if cat then y = y - SIZE - GAP - 6 end
     hi = hi + 1
     local h = self:Header(hi)
-    h:ClearAllPoints()
-    h:SetPoint("TOPLEFT", self.content, "TOPLEFT", 0, y)
-    h:SetPoint("TOPRIGHT", self.content, "TOPRIGHT", 0, y)
-    h.text:SetText(name:upper())
+    h.text:SetText(name)
     h.count:SetText(n and tostring(n) or "")
+    local need = math.max(n or 1, math.ceil((h.text:GetStringWidth() + 6 + h.count:GetStringWidth()) / CELL))
+    local beside = x0 + wide + 1
+    if cat and y == top1 - HEAD_H and beside + need <= cols then
+      x0 = beside
+    else
+      if cat then y = y - CELL - 6 end
+      top1, x0 = y, 0
+      y = y - HEAD_H
+    end
+    wide, col = need, x0
+    h:ClearAllPoints()
+    h:SetPoint("TOPLEFT", self.content, "TOPLEFT", x0 * CELL, top1)
+    h:SetWidth(need * CELL)
     h:Show()
-    y = y - HEAD_H
-    col = 0
   end
 
   local counts = {}
@@ -699,14 +696,14 @@ function Win:ToggleCharMenu()
   local m = self.menu
   if not m then
     m = CreateFrame("Frame", nil, self.frame, "BackdropTemplate")
-    W.Skin(m, "raised", "line")
+    W.Skin(m, "bg", "line")
     m:SetFrameStrata("DIALOG")
     m.rows = {}
     self.menu = m
   end
   if m:IsShown() then m:Hide(); return end
   local chars = D.Characters()
-  local y = -6
+  local y = -10
   for i, c in ipairs(chars) do
     local row = m.rows[i]
     if not row then
@@ -714,14 +711,14 @@ function Win:ToggleCharMenu()
       row:SetHeight(24)
       row.name = W.Text(row, "", 12, "text"); row.name:SetPoint("LEFT", 10, 0)
       row.info = W.Text(row, "", 11, "muted", "regular", "RIGHT"); row.info:SetPoint("RIGHT", -10, 0)
-      local hl = row:CreateTexture(nil, "HIGHLIGHT"); hl:SetAllPoints(); hl:SetColorTexture(1, 1, 1, 0.05)
+      local hl = row:CreateTexture(nil, "HIGHLIGHT"); hl:SetAllPoints(); hl:SetColorTexture(1, 0.85, 0.55, 0.08)
       m.rows[i] = row
     end
     local cc = c.rec.class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[c.rec.class]
     row.name:SetText(cc and ("|c" .. cc.colorStr .. c.name .. "|r") or c.name)
     row.info:SetText(c.rec.money and T.Money(c.rec.money) or "")
     row:ClearAllPoints()
-    row:SetPoint("TOPLEFT", 2, y); row:SetPoint("TOPRIGHT", -2, y)
+    row:SetPoint("TOPLEFT", 7, y); row:SetPoint("TOPRIGHT", -7, y)
     row:SetScript("OnClick", function()
       self.char = (c.name ~= D.Me()) and c.name or nil
       m:Hide()
@@ -731,7 +728,7 @@ function Win:ToggleCharMenu()
     y = y - 24
   end
   for i = #chars + 1, #m.rows do m.rows[i]:Hide() end
-  m:SetSize(230, -y + 6)
+  m:SetSize(250, -y + 10)
   m:ClearAllPoints()
   m:SetPoint("TOPLEFT", self.who, "BOTTOMLEFT", -4, -4)
   m:Show()
@@ -769,7 +766,7 @@ end
 function Win:ApplyAppearance()
   if not self.frame then return end
   self.frame:SetScale(R:FitScale(self.frame:GetWidth(), self.frame:GetHeight()))
-  self.frame:SetBackdropColor(T.c.bg[1], T.c.bg[2], T.c.bg[3], R.db.ui.alpha)
+  W.Alpha(self.frame, R.db.ui.alpha)
 end
 
 ---------------------------------------------------------------------------

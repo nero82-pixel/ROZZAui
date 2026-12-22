@@ -191,7 +191,7 @@ function M:BuildOwnOptions(page, L, resize)
     local r = host.mine[i]
     if r then return r end
     r = Row(host, 52)
-    r.name:SetPoint("LEFT", r.icon, "RIGHT", 10, 0); r.name:SetPoint("RIGHT", -350, 0)
+    r.name:SetPoint("LEFT", r.icon, "RIGHT", 10, 0); r.name:SetPoint("RIGHT", -366, 0)
     r.x = W.IconButton(r, "close", 18, function() M:RemoveOwn(r.p) end, "Remove")
     r.x:SetPoint("RIGHT", -10, 0)
     r.on = W.Toggle(r, function() return r.p ~= nil and M.ProcOn(r.p) end, function(v) M.SetProcOn(r.p, v); M:ScanAuras() end)

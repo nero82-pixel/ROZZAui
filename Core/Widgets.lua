@@ -1,21 +1,7 @@
 -- ROZZAui widgets: the building blocks every module uses.
 local _, R = ...
 local T = R.T
-local W = {}
-R.W = W
-
-local WHITE = "Interface\\Buttons\\WHITE8x8"
-
--- Flat panel with a 1px border.
-function W.Skin(frame, bg, border, alpha)
-  if not frame.SetBackdrop then Mixin(frame, BackdropTemplateMixin) end
-  frame:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
-  local b = T.c[bg or "bg"]
-  local l = T.c[border or "line"]
-  frame:SetBackdropColor(b[1], b[2], b[3], alpha or 1)
-  frame:SetBackdropBorderColor(l[1], l[2], l[3], 1)
-  return frame
-end
+local W = R.W -- made by Art.lua, which draws the frames
 
 function W.Frame(parent, w, h, bg, border, alpha)
   local f = CreateFrame("Frame", nil, parent, "BackdropTemplate")
@@ -48,10 +34,9 @@ function W.Text(parent, text, size, color, kind, justify)
   return fs
 end
 
+-- Small bold label: column heads, sections of a list
 function W.Caps(parent, text)
-  local fs = W.Text(parent, text and text:upper(), 10, "muted", "bold")
-  if fs.SetSpacing then fs:SetSpacing(0) end
-  return fs
+  return W.Text(parent, text, 11, "muted", "bold")
 end
 
 -- Icon texture tinted with a theme colour
@@ -65,33 +50,41 @@ function W.Icon(parent, name, size, color)
 end
 
 ---------------------------------------------------------------------------
--- Buttons: style = "primary" | "secondary" | "ghost"
+-- Buttons: style = "primary" (crimson) | "secondary" (leather) | "ghost" (words only)
 ---------------------------------------------------------------------------
+local CUT = 11 -- a button's corners, in units (the art has 14): fits buttons from 22 high
+
 function W.Button(parent, text, style, onClick, width)
   style = style or "secondary"
-  local b = CreateFrame("Button", nil, parent, "BackdropTemplate")
+  local b = CreateFrame("Button", nil, parent)
   b:SetHeight(26)
-  local bg = style == "primary" and "gold" or (style == "secondary" and "raised2" or "bg")
-  W.Skin(b, bg, style == "secondary" and "line" or bg, style == "ghost" and 0 or 1)
-  b.label = W.Text(b, text, 12, style == "primary" and "bg" or "text", style == "primary" and "bold" or "regular", "CENTER")
+  local art = style == "primary" and "btn_main" or style == "secondary" and "btn_plain"
+  if art then
+    b.nine = W.Nine(b, art, { k = CUT / 14 })
+    W.Nine(b, art, { k = CUT / 14, layer = "HIGHLIGHT", blend = "ADD" }):Alpha(0.35)
+  else
+    local hl = b:CreateTexture(nil, "HIGHLIGHT")
+    hl:SetAllPoints(); hl:SetColorTexture(1, 0.85, 0.55, 0.08)
+  end
+  local ink = style == "primary" and "goldText" or "text"
+  b.label = W.Text(b, text, 12, ink, style == "primary" and "bold" or "regular", "CENTER")
   b.label:SetPoint("CENTER")
-  b:SetWidth(width or math.max(60, b.label:GetStringWidth() + 26))
-  local hl = b:CreateTexture(nil, "HIGHLIGHT")
-  hl:SetAllPoints()
-  hl:SetColorTexture(1, 1, 1, 0.06)
+  b:SetWidth(width or math.max(60, b.label:GetStringWidth() + 30))
   if onClick then b:SetScript("OnClick", onClick) end
   function b:SetLabel(t) self.label:SetText(t) end
+  b:SetScript("OnDisable", function(s) T.SetColor(s.label, "dim"); if s.nine then s.nine:Color(0.5, 0.5, 0.5) end end)
+  b:SetScript("OnEnable", function(s) T.SetColor(s.label, ink); if s.nine then s.nine:Color(1, 1, 1) end end)
   return b
 end
 
 function W.IconButton(parent, icon, size, onClick, tip)
   local b = CreateFrame("Button", nil, parent)
   b:SetSize(size or 28, size or 28)
-  b.icon = W.Icon(b, icon, math.floor((size or 28) * 0.5), "muted")
+  b.icon = W.Icon(b, icon, math.floor((size or 28) * 0.6), "muted")
   b.icon:SetPoint("CENTER")
   local hl = b:CreateTexture(nil, "HIGHLIGHT")
   hl:SetAllPoints()
-  hl:SetColorTexture(1, 1, 1, 0.06)
+  hl:SetColorTexture(1, 0.85, 0.55, 0.08)
   b:SetScript("OnEnter", function(self)
     self.icon:SetVertexColor(T.c.text[1], T.c.text[2], T.c.text[3])
     if tip then W.Tip(self, tip) end
@@ -107,14 +100,15 @@ end
 
 function W.Tip(owner, title, lines, anchor)
   GameTooltip:SetOwner(owner, anchor or "ANCHOR_LEFT")
-  GameTooltip:AddLine(title, 1, 1, 1)
+  GameTooltip:AddLine(title, 0.953, 0.831, 0.561)
   for _, l in ipairs(lines or {}) do
     if type(l) == "table" then
-      GameTooltip:AddDoubleLine(l[1], l[2], 0.79, 0.8, 0.83, 1, 1, 1)
+      GameTooltip:AddDoubleLine(l[1], l[2], 0.86, 0.79, 0.65, 0.96, 0.91, 0.81)
     else
-      GameTooltip:AddLine(l, 0.79, 0.8, 0.83, true)
+      GameTooltip:AddLine(l, 0.86, 0.79, 0.65, true)
     end
   end
+  W.DressTip()
   GameTooltip:Show()
 end
 
@@ -123,17 +117,12 @@ end
 ---------------------------------------------------------------------------
 function W.Toggle(parent, get, set)
   local b = CreateFrame("Button", nil, parent)
-  b:SetSize(28, 16)
-  b.track = b:CreateTexture(nil, "BACKGROUND")
-  b.track:SetAllPoints()
-  b.knob = b:CreateTexture(nil, "ARTWORK")
-  b.knob:SetSize(12, 12)
-  T.SetColor(b.knob, "bg")
+  b:SetSize(42, 22)
+  b.off = W.Art(b, "toggle_off", 42); b.off:SetPoint("CENTER")
+  b.on = W.Art(b, "toggle_on", 42); b.on:SetPoint("CENTER")
   function b:Refresh()
-    local on = get()
-    T.SetColor(self.track, on and "gold" or "line")
-    self.knob:ClearAllPoints()
-    if on then self.knob:SetPoint("RIGHT", -2, 0) else self.knob:SetPoint("LEFT", 2, 0) end
+    local on = get() and true or false
+    self.on:SetShown(on); self.off:SetShown(not on)
     if self.disabled then self:SetAlpha(0.4) else self:SetAlpha(1) end
   end
   b:SetScript("OnClick", function(self)
@@ -155,7 +144,7 @@ local TAGS = {
   craft   = { "goldBg", "gold", "CRAFT" },
   de      = { "deBg", "de", "DE" },
   none    = { "lossBg", "loss", "NO PRICE" },
-  best    = { "gold", "bg", "BEST" },
+  best    = { "crimson", "goldText", "BEST" },
   skip    = { "lossBg", "loss", "SKIP" },
   built   = { "gainBg", "gain", "ON" },
   planned = { "raised2", "muted", "IN 2.0" },
@@ -164,33 +153,39 @@ W.TAGS = TAGS
 
 function W.Tag(parent, kind)
   local f = CreateFrame("Frame", nil, parent)
-  f:SetHeight(15)
+  f:SetHeight(16)
+  f.edge = f:CreateTexture(nil, "BACKGROUND", nil, -1)
+  f.edge:SetAllPoints()
   f.bg = f:CreateTexture(nil, "BACKGROUND")
-  f.bg:SetAllPoints()
+  f.bg:SetPoint("TOPLEFT", 1, -1); f.bg:SetPoint("BOTTOMRIGHT", -1, 1)
   f.text = W.Text(f, "", 9, "text", "bold", "CENTER")
   f.text:SetPoint("CENTER", 0, 0)
   function f:Set(k)
     local d = TAGS[k] or TAGS.none
+    local e = T.c[d[2]]
+    self.edge:SetColorTexture(e[1] * 0.65, e[2] * 0.65, e[3] * 0.65, 1)
     T.SetColor(self.bg, d[1])
     T.SetColor(self.text, d[2])
     self.text:SetText(d[3])
-    self:SetWidth(self.text:GetStringWidth() + 10)
+    self:SetWidth(self.text:GetStringWidth() + 12)
   end
   f:Set(kind or "none")
   return f
 end
 
-function W.Chip(parent, text, onClick)
-  local b = CreateFrame("Button", nil, parent, "BackdropTemplate")
-  b:SetHeight(22)
-  b.label = W.Text(b, text, 11, "soft", "regular", "CENTER")
-  b.label:SetPoint("CENTER")
-  b:SetWidth(b.label:GetStringWidth() + 22)
+-- tab: drawn as a tab standing on a rail
+function W.Chip(parent, text, onClick, tab)
+  local b = CreateFrame("Button", nil, parent)
+  b:SetHeight(tab and 30 or 22)
+  b.nine = tab and W.Nine(b, "tab_off") or W.Nine(b, "btn_plain", { k = CUT / 14 })
+  local hl = b:CreateTexture(nil, "HIGHLIGHT"); hl:SetPoint("TOPLEFT", 3, -3); hl:SetPoint("BOTTOMRIGHT", -3, 3); hl:SetColorTexture(1, 0.85, 0.55, 0.08)
+  b.label = W.Text(b, text, tab and 12 or 11, "soft", tab and "bold" or "regular", "CENTER")
+  b.label:SetPoint("CENTER", 0, tab and -2 or 0)
+  b:SetWidth(b.label:GetStringWidth() + 26)
   function b:SetActive(on)
     self.active = on
-    W.Skin(self, on and "goldBg" or "bg", on and "gold" or "line", on and 1 or 0)
-    if on then self:SetBackdropBorderColor(0.35, 0.29, 0.15, 1) end
-    T.SetColor(self.label, on and "goldSoft" or "soft")
+    self.nine:Set(tab and (on and "tab_on" or "tab_off") or on and "btn_main" or "btn_plain")
+    T.SetColor(self.label, on and "goldText" or "soft")
   end
   b:SetActive(false)
   if onClick then b:SetScript("OnClick", onClick) end
@@ -198,34 +193,32 @@ function W.Chip(parent, text, onClick)
 end
 
 ---------------------------------------------------------------------------
--- Tabs: underline style
+-- Tabs standing on a bronze rail
 ---------------------------------------------------------------------------
 function W.Tabs(parent, labels, onSelect)
   local bar = CreateFrame("Frame", nil, parent)
-  bar:SetHeight(36)
-  local line = W.Line(bar, true, "lineSoft")
-  line:SetPoint("BOTTOMLEFT"); line:SetPoint("BOTTOMRIGHT")
+  bar:SetHeight(40)
+  local line = W.Line(bar, true, "line")
+  line:SetPoint("BOTTOMLEFT", 18, 0); line:SetPoint("BOTTOMRIGHT", -18, 0)
   bar.tabs = {}
-  local x = 18
+  local x = 22
   for i, label in ipairs(labels) do
     local b = CreateFrame("Button", nil, bar)
-    b.label = W.Text(b, label, 12, "muted", "regular")
-    b.label:SetPoint("BOTTOMLEFT", 0, 11)
-    b:SetSize(b.label:GetStringWidth() + 2, 36)
-    b:SetPoint("BOTTOMLEFT", x, 0)
-    b.under = b:CreateTexture(nil, "OVERLAY")
-    b.under:SetHeight(2)
-    b.under:SetPoint("BOTTOMLEFT"); b.under:SetPoint("BOTTOMRIGHT")
-    T.SetColor(b.under, "gold")
+    b.nine = W.Nine(b, "tab_off")
+    b.label = W.Text(b, label, 12, "soft", "bold", "CENTER")
+    b.label:SetPoint("CENTER", 0, -2)
+    b:SetSize(b.label:GetStringWidth() + 34, 32)
+    b:SetPoint("BOTTOMLEFT", x, 1)
+    local hl = b:CreateTexture(nil, "HIGHLIGHT"); hl:SetPoint("TOPLEFT", 4, -7); hl:SetPoint("BOTTOMRIGHT", -4, 0); hl:SetColorTexture(1, 0.85, 0.55, 0.07)
     b:SetScript("OnClick", function() bar:Select(i) end)
-    x = x + b:GetWidth() + 20
+    x = x + b:GetWidth() + 3
     bar.tabs[i] = b
   end
   function bar:Select(i)
     for j, b in ipairs(self.tabs) do
       local on = (i == j)
-      T.SetColor(b.label, on and "goldText" or "muted")
-      b.under:SetShown(on)
+      T.SetColor(b.label, on and "goldText" or "soft")
+      b.nine:Set(on and "tab_on" or "tab_off")
     end
     self.selected = i
     if onSelect then onSelect(i) end
@@ -234,6 +227,14 @@ function W.Tabs(parent, labels, onSelect)
 end
 
 ---------------------------------------------------------------------------
+-- The bronze bar that shows how far down a list you are
+function W.Thumb(parent)
+  local t = parent:CreateTexture(nil, "OVERLAY")
+  t:SetWidth(5)
+  t:SetColorTexture(0.60, 0.42, 0.20, 1)
+  return t
+end
+
 -- Virtual list: fixed row height, mouse-wheel scrolling, no templates.
 -- list = W.List(parent, rowHeight, buildRow(row), fillRow(row, item, index))
 -- list:SetItems(items)
@@ -243,9 +244,7 @@ function W.List(parent, rowHeight, buildRow, fillRow)
   list.rows, list.items, list.offset = {}, {}, 0
   list:EnableMouseWheel(true)
 
-  local thumb = list:CreateTexture(nil, "OVERLAY")
-  thumb:SetWidth(3)
-  T.SetColor(thumb, "line")
+  local thumb = W.Thumb(list)
 
   local function visibleCount()
     return math.max(1, math.floor((list:GetHeight() or rowHeight) / rowHeight))
@@ -261,9 +260,9 @@ function W.List(parent, rowHeight, buildRow, fillRow)
         row = CreateFrame("Button", nil, self)
         row:SetHeight(rowHeight)
         row:SetPoint("TOPLEFT", 0, -(i - 1) * rowHeight)
-        row:SetPoint("TOPRIGHT", -6, -(i - 1) * rowHeight)
+        row:SetPoint("TOPRIGHT", -8, -(i - 1) * rowHeight)
         local hl = row:CreateTexture(nil, "HIGHLIGHT")
-        hl:SetAllPoints(); hl:SetColorTexture(1, 1, 1, 0.035)
+        hl:SetAllPoints(); hl:SetColorTexture(1, 0.85, 0.55, 0.06)
         local sep = W.Line(row, true, "lineSoft")
         sep:SetPoint("BOTTOMLEFT"); sep:SetPoint("BOTTOMRIGHT")
         buildRow(row)
@@ -324,7 +323,7 @@ function W.Stepper(parent, get, set, step, min, max, fmt)
   return f
 end
 
--- Slider: thin track, gold fill up to a square thumb, value text on the left.
+-- Slider: thin track, blue fill up to a gem, value text on the left.
 -- W.Slider(parent, get, set, min, max, step, fmt, width)
 function W.Slider(parent, get, set, min, max, step, fmt, width)
   local f = CreateFrame("Frame", nil, parent)
@@ -333,7 +332,7 @@ function W.Slider(parent, get, set, min, max, step, fmt, width)
   val:SetPoint("LEFT"); val:SetWidth(64)
   local s = CreateFrame("Slider", nil, f)
   s:SetOrientation("HORIZONTAL")
-  s:SetSize(width or 140, 14)
+  s:SetSize(width or 140, 20)
   s:SetPoint("RIGHT")
   s:SetMinMaxValues(min, max)
   s:SetValueStep(step)
@@ -341,14 +340,18 @@ function W.Slider(parent, get, set, min, max, step, fmt, width)
   s:EnableMouseWheel(true)
   local track = s:CreateTexture(nil, "BACKGROUND")
   T.SetColor(track, "line")
-  track:SetHeight(4); track:SetPoint("LEFT"); track:SetPoint("RIGHT")
+  track:SetHeight(6); track:SetPoint("LEFT"); track:SetPoint("RIGHT")
+  local bed = s:CreateTexture(nil, "BORDER")
+  T.SetColor(bed, "field")
+  bed:SetPoint("TOPLEFT", track, 1, -1); bed:SetPoint("BOTTOMRIGHT", track, -1, 1)
   local thumb = s:CreateTexture(nil, "OVERLAY")
-  T.SetColor(thumb, "gold")
-  thumb:SetSize(10, 14)
+  thumb:SetTexture(T.media .. "Skin\\toggle_on") -- the switch's gem on its own
+  thumb:SetTexCoord(48 / 128, 88 / 128, 4 / 64, 44 / 64)
+  thumb:SetSize(20, 20)
   s:SetThumbTexture(thumb)
   local fill = s:CreateTexture(nil, "ARTWORK")
-  T.SetColor(fill, "gold", 0.6)
-  fill:SetHeight(4); fill:SetPoint("LEFT")
+  fill:SetColorTexture(0.12, 0.56, 0.75, 1)
+  fill:SetHeight(4); fill:SetPoint("LEFT", 1, 0)
   local function show(v)
     val:SetText(fmt(v))
     local w = s:GetWidth() * (v - min) / (max - min)
@@ -378,9 +381,7 @@ function W.Scroll(parent)
   child:SetSize(10, 10)
   sf:SetScrollChild(child)
   sf:EnableMouseWheel(true)
-  local thumb = sf:CreateTexture(nil, "OVERLAY")
-  thumb:SetWidth(3)
-  T.SetColor(thumb, "line")
+  local thumb = W.Thumb(sf)
   local function update()
     local view = sf:GetHeight() or 0
     local total = child:GetHeight() or 0
@@ -415,7 +416,7 @@ end
 -- One-line text box with a hint while it's empty. Esc or Enter leaves it.
 function W.Edit(parent, width, hint)
   local b = CreateFrame("EditBox", nil, parent, "BackdropTemplate")
-  W.Skin(b, "field", "lineSoft"); b:SetSize(width, 26); b:SetAutoFocus(false)
+  W.Skin(b, "field", "line", 0.85); b:SetSize(width, 26); b:SetAutoFocus(false)
   b:SetFontObject(T.Font("regular", 12)); b:SetTextInsets(8, 8, 0, 0)
   b.hint = W.Text(b, hint, 12, "dim"); b.hint:SetPoint("LEFT", 8, 0)
   b:SetScript("OnTextChanged", function(s) s.hint:SetShown(s:GetText() == "") end)
@@ -430,11 +431,20 @@ function W.Page(outer)
   local scroll, page = W.Scroll(outer)
   scroll:SetAllPoints()
   local w = outer:GetWidth() or 0
-  page:SetWidth(w > 0 and w or (860 - 168 - 2))
+  page:SetWidth(w > 0 and w or R.Hub.PAGE_W)
   return scroll, page
 end
 
 ---------------------------------------------------------------------------
+-- A section's name in the title face, with a line running off to the right
+function W.Section(page, label, pad, y)
+  local t = W.Text(page, label, 17, "goldSoft", "title")
+  t:SetPoint("TOPLEFT", pad, y)
+  local l = W.Line(page, true, "lineSoft")
+  l:SetPoint("LEFT", t, "RIGHT", 12, -1); l:SetPoint("RIGHT", page, "RIGHT", -pad, 0)
+  return t
+end
+
 -- Settings cards down a page. L = W.Cards(page, { db = function() return M.db end,
 -- after = function() end (run after any toggle), pad = 22, y = -20 })
 --   L.head(title, text [, room])       the page's heading; room: how much height it takes
@@ -452,18 +462,30 @@ function W.Cards(page, o)
   local L = { y = o.y or -20 }
 
   function L.head(title, text, room)
-    W.Text(page, title, 16, "text", "bold"):SetPoint("TOPLEFT", PAD, L.y)
+    W.Text(page, title, 24, "goldSoft", "title"):SetPoint("TOPLEFT", PAD, L.y + 4)
     if text then
       local sub = W.Text(page, text, 12, "muted")
-      sub:SetPoint("TOPLEFT", PAD, L.y - 24); sub:SetPoint("RIGHT", page, "RIGHT", -PAD, 0); sub:SetWordWrap(true)
+      sub:SetPoint("TOPLEFT", PAD, L.y - 27); sub:SetPoint("RIGHT", page, "RIGHT", -PAD, 0); sub:SetWordWrap(true)
     end
-    L.y = L.y - (room or 66)
+    L.y = L.y - (room or 66) - 2
   end
 
   function L.caps(label)
-    L.y = L.y - 6
-    W.Caps(page, label):SetPoint("TOPLEFT", PAD, L.y)
-    L.y = L.y - 20
+    W.Section(page, label, PAD, L.y - 8)
+    L.y = L.y - 36
+  end
+
+  -- text too long for one line gets two, and the card some more height. Only
+  -- the newest card can still change (the ones under it would have to move).
+  local newest
+  local function fit(row, room)
+    if not row.desc or newest ~= row then return end
+    row.desc:SetPoint("RIGHT", -room, 0)
+    local tall = row.desc:GetStringWidth() > R.Hub.PAGE_W - PAD * 2 - 12 - room
+    if tall == (row.tall or false) then return end
+    row.tall = tall
+    row.desc:SetWordWrap(tall); row:SetHeight(tall and 66 or 52)
+    L.y = L.y + (tall and -14 or 14)
   end
 
   function L.card(label, text, room)
@@ -472,14 +494,15 @@ function W.Cards(page, o)
     if label then W.Text(row, label, 12, "text", "bold"):SetPoint("TOPLEFT", 12, -10) end
     if text then
       row.desc = W.Text(row, text, 11, "muted")
-      row.desc:SetPoint("TOPLEFT", 12, -28); row.desc:SetPoint("RIGHT", -(room or 170), 0)
+      row.desc:SetPoint("TOPLEFT", 12, -28)
     end
     L.y = L.y - 60
+    newest = row; fit(row, room or 170)
     return row
   end
 
   local function switch(row, get, set, after)
-    if row.desc then row.desc:SetPoint("RIGHT", -52, 0) end -- a switch is small: let the text run on
+    fit(row, 66) -- a switch is small: let the text run on
     local tg = W.Toggle(row, get, function(v)
       set(v)
       if after then after() end

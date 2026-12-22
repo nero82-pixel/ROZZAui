@@ -18,7 +18,7 @@ function R.IsSecret(v)
 end
 
 function R:Print(...)
-  print("|cffE0B25AROZZA|rui:", ...)
+  print("|cffE3B45CROZZA|rui:", ...)
 end
 
 function R:Debug(...)

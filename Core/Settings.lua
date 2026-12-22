@@ -15,16 +15,16 @@ end
 function Settings:BuildPage(outer)
   local scroll, page = W.Page(outer)
   local pad = 22
-  local head = W.Text(page, "Modules", 16, "text", "bold")
-  head:SetPoint("TOPLEFT", pad, -20)
+  local head = W.Text(page, "Modules", 24, "goldSoft", "title")
+  head:SetPoint("TOPLEFT", pad, -16)
   local sub = W.Text(page, "Each module can be switched off on its own. A module that's off loads nothing.", 12, "muted")
-  sub:SetPoint("TOPLEFT", head, "BOTTOMLEFT", 0, -6)
+  sub:SetPoint("TOPLEFT", pad, -47)
 
   -- cards: real modules then planned ones
   local cols, gap = 3, 10
   local width = page:GetWidth()
   local cw = math.floor((width - pad * 2 - gap * (cols - 1)) / cols)
-  local ch = 104
+  local ch = 118
   local items = {}
   for _, m in ipairs(R.moduleList) do table.insert(items, { mod = m }) end
   for _, p in ipairs(R.planned) do table.insert(items, { plan = p }) end
@@ -33,18 +33,18 @@ function Settings:BuildPage(outer)
   for i, it in ipairs(items) do
     local col, row = (i - 1) % cols, math.floor((i - 1) / cols)
     local c = Card(page, cw, ch)
-    local y = -70 - row * (ch + gap)
+    local y = -74 - row * (ch + gap)
     c:SetPoint("TOPLEFT", pad + col * (cw + gap), y)
     lastY = y - ch
     local m, p = it.mod, it.plan
     local info = m or p
-    local icon = W.Icon(c, info.icon or "settings", 14, m and "gold" or "dim")
-    icon:SetPoint("TOPLEFT", 12, -12)
+    local icon = m and W.Emblem(c, m, 22) or W.Icon(c, info.icon or "settings", 14, "dim")
+    icon:SetPoint("CENTER", c, "TOPLEFT", 23, -20)
     local name = W.Text(c, info.name, 13, m and "text" or "soft", "bold")
-    name:SetPoint("LEFT", icon, "RIGHT", 8, 0)
+    name:SetPoint("LEFT", c, "TOPLEFT", 40, -20); name:SetPoint("RIGHT", c, "TOPRIGHT", -56, -20)
     local desc = W.Text(c, info.desc or "", 11, m and "soft" or "muted")
-    desc:SetPoint("TOPLEFT", 12, -34)
-    desc:SetPoint("TOPRIGHT", -12, -34)
+    desc:SetPoint("TOPLEFT", 12, -37)
+    desc:SetPoint("TOPRIGHT", -12, -37)
     desc:SetWordWrap(true)
     desc:SetJustifyV("TOP")
     desc:SetHeight(44)
@@ -53,7 +53,7 @@ function Settings:BuildPage(outer)
     rep:SetPoint("BOTTOMRIGHT", -12, 10)
     if m then
       local tg = W.Toggle(c, function() return R:IsEnabled(m.id) end, function(v) R:SetEnabled(m.id, v) end)
-      tg:SetPoint("TOPRIGHT", -12, -11)
+      tg:SetPoint("TOPRIGHT", -9, -9)
     else
       local tag = W.Tag(c, "planned")
       tag:SetPoint("TOPRIGHT", -12, -12)
@@ -61,14 +61,14 @@ function Settings:BuildPage(outer)
   end
 
   -- appearance
-  local ay = (lastY or -70) - 22
-  local ah = W.Text(page, "Appearance", 13, "text", "bold")
+  local ay = (lastY or -74) - 20
+  local ah = W.Text(page, "Appearance", 17, "goldSoft", "title")
   ah:SetPoint("TOPLEFT", pad, ay)
   local aw = math.floor((width - pad * 2 - gap * 3) / 4)
 
   local function box(i, label)
     local b = Card(page, aw, 58)
-    b:SetPoint("TOPLEFT", pad + (i - 1) * (aw + gap), ay - 22)
+    b:SetPoint("TOPLEFT", pad + (i - 1) * (aw + gap), ay - 28)
     local l = W.Text(b, label, 11, "muted")
     l:SetPoint("TOPLEFT", 10, -9)
     return b
@@ -89,29 +89,30 @@ function Settings:BuildPage(outer)
   local function toggleBox(i, label, key, after)
     local b = box(i, label)
     local tg = W.Toggle(b, function() return R.db.ui[key] end, function(v) R.db.ui[key] = v; if after then after() end end)
-    tg:SetPoint("BOTTOMLEFT", 10, 12)
+    tg:SetPoint("BOTTOMLEFT", 8, 8)
     local state = W.Text(b, "", 12, "text")
     state:SetPoint("LEFT", tg, "RIGHT", 8, 0)
     local function refresh() state:SetText(R.db.ui[key] and "On" or "Off") end
     tg:HookScript("OnClick", refresh)
     refresh()
   end
-  toggleBox(3, "Hide dock + strip in combat", "hideInCombat", function()
+  toggleBox(3, "Hide bars in combat", "hideInCombat", function()
     -- apply now, not at the next fight
     local inCombat = InCombatLockdown() and true or false
     if R.Dock.frame then R.Dock:SetCombat(inCombat) end
     if R.Strip.frame then R.Strip:SetCombat(inCombat) end
   end)
-  toggleBox(4, "Tuck dock to a thin tab", "dockTucked", function() R.Dock:Apply() end)
+  toggleBox(4, "Tuck the side bar away", "dockTucked", function() R.Dock:Apply() end)
 
   -- keep separate
-  local ky = ay - 22 - 58 - 22
-  local kh = W.Text(page, "Keep as separate addons", 13, "text", "bold")
+  local ky = ay - 28 - 58 - 22
+  local kh = W.Text(page, "Keep as separate addons", 17, "goldSoft", "title")
   kh:SetPoint("TOPLEFT", pad, ky)
-  local x = pad
+  local x, cy = pad, ky - 28
   for _, name in ipairs(KEEP) do
     local chip = W.Chip(page, name)
-    chip:SetPoint("TOPLEFT", x, ky - 22)
+    if x > pad and x + chip:GetWidth() > width - pad then x, cy = pad, cy - 28 end
+    chip:SetPoint("TOPLEFT", x, cy)
     chip:EnableMouse(false)
     x = x + chip:GetWidth() + 8
   end
@@ -122,8 +123,8 @@ function Settings:BuildPage(outer)
   move:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
   local foot = W.Text(page, "/rozza opens this window, /rozza move moves things.  Shift-drag also moves the dock and the info strip.  v" .. R.version, 10, "muted")
-  foot:SetPoint("TOPLEFT", pad, ky - 22 - 22 - 26)
-  scroll:SetContentHeight(-(ky - 22 - 22 - 26) + 30)
+  foot:SetPoint("TOPLEFT", pad, cy - 36)
+  scroll:SetContentHeight(-(cy - 36) + 30)
 end
 
 -- Roadmap cards (not loaded, shown in Settings)

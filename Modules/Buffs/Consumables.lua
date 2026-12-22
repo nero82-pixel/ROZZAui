@@ -170,10 +170,10 @@ end
 function M:Picker(anchor, def, onPick)
   local p = self.picker
   if not p then
-    p = W.Frame(UIParent, 300, 320, "bg", "line")
+    p = W.Frame(UIParent, 310, 330, "bg", "line")
     p:SetFrameStrata("DIALOG"); p:SetClampedToScreen(true); p:EnableMouse(true)
-    p.title = W.Text(p, "", 12, "text", "bold"); p.title:SetPoint("TOPLEFT", 12, -10)
-    local x = W.IconButton(p, "close", 24, function() p:Hide() end, "Close"); x:SetPoint("TOPRIGHT", -6, -6)
+    p.title = W.Text(p, "", 16, "goldSoft", "title"); p.title:SetPoint("TOPLEFT", 16, -13)
+    local x = W.IconButton(p, "close", 24, function() p:Hide() end, "Close"); x:SetPoint("TOPRIGHT", -10, -9)
     p.empty = W.Text(p, "No consumables in your bags.", 11, "muted"); p.empty:SetPoint("TOP", 0, -60)
     p.list = W.List(p, 30, function(row)
       row.icon = row:CreateTexture(nil, "ARTWORK"); row.icon:SetSize(20, 20); row.icon:SetPoint("LEFT", 8, 0)
@@ -188,7 +188,7 @@ function M:Picker(anchor, def, onPick)
       row.name:SetText(ItemName(e.id) .. (e.kind ~= p.kind and T.Hex("dim", "  (" .. e.kind .. ")") or ""))
       row.count:SetText("x" .. e.count)
     end)
-    p.list:SetPoint("TOPLEFT", 6, -34); p.list:SetPoint("BOTTOMRIGHT", -6, 8)
+    p.list:SetPoint("TOPLEFT", 11, -38); p.list:SetPoint("BOTTOMRIGHT", -11, 12)
     self.picker = p
   end
   p.kind, p.onPick = def.kind, onPick

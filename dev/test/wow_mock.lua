@@ -106,6 +106,7 @@ function hooksecurefunc(a, b, c)
 end
 
 GameTooltip = newObj("GameTooltip"); ItemRefTooltip = newObj("GameTooltip")
+GameTooltip.NineSlice = newObj("Frame", nil, GameTooltip)
 function GameTooltip.RefreshData() end
 function GameTooltip.SetItemByID() end
 EventRegistry = { RegisterCallback = function(_, ev, fn) EVENT_CB = fn end }

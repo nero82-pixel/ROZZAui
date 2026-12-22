@@ -204,7 +204,7 @@ end
 ---------------------------------------------------------------------------
 -- Emote wheel: hold the key, point at an emote, let go
 ---------------------------------------------------------------------------
-local RADIUS, DEAD = 118, 34
+local RADIUS, DEAD = 136, 34
 
 function M:BuildWheel()
   if self.wheel then return end
@@ -231,11 +231,11 @@ function M:BuildWheel()
   local n = #self.WHEEL
   for i, e in ipairs(self.WHEEL) do
     local a = math.rad(90 - (i - 1) * 360 / n) -- clockwise from the top
-    local s = CreateFrame("Frame", nil, f, "BackdropTemplate")
-    W.Skin(s, "raised", "line", 0.95)
+    local s = CreateFrame("Frame", nil, f)
+    s.nine = W.Nine(s, "btn_plain")
     s.text = W.Text(s, e.label, 12, "soft", "bold", "CENTER")
     s.text:SetPoint("CENTER")
-    s:SetSize(s.text:GetStringWidth() + 22, 28)
+    s:SetSize(s.text:GetStringWidth() + 30, 30)
     s:SetPoint("CENTER", f, "CENTER", math.cos(a) * RADIUS, math.sin(a) * RADIUS)
     s.angle = (90 - (i - 1) * 360 / n) % 360
     s.entry = e
@@ -251,10 +251,8 @@ function M:Select(i)
   self.sel, self.selInit = i, true
   for j, s in ipairs(f.slots) do
     local on = j == i
-    local bg, ln = T.c[on and "goldBg" or "raised"], T.c[on and "gold" or "line"]
-    s:SetBackdropColor(bg[1], bg[2], bg[3], 0.95)
-    s:SetBackdropBorderColor(ln[1], ln[2], ln[3], 1)
-    T.SetColor(s.text, on and "goldSoft" or "soft")
+    s.nine:Set(on and "btn_main" or "btn_plain")
+    T.SetColor(s.text, on and "goldText" or "soft")
   end
   f.center:SetText(i and f.slots[i].entry.label or "")
   f.hint:SetText(i and "release to emote" or "point at an emote")
@@ -355,7 +353,7 @@ function M:BuildPage(outer)
   L.toggle(L.card("Emote wheel on the ` key", "Hold ` , point at an emote and let go. It plays at your target if you have one."), "bindWheel", function() M:ApplyBinding() end)
 
   local PAD, y = 22, L.y
-  local lh = W.Text(page, "On the wheel", 13, "text", "bold"); lh:SetPoint("TOPLEFT", PAD, y - 6)
+  local lh = W.Text(page, "On the wheel", 17, "goldSoft", "title"); lh:SetPoint("TOPLEFT", PAD, y - 6)
   local x, row = PAD, 0
   for _, e in ipairs(M.WHEEL) do
     local chip = W.Chip(page, e.label)
