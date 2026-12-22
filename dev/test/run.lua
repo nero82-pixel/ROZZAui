@@ -136,6 +136,20 @@ step("toggle own", function() R.CraftPanel.own.__scripts.OnClick(); end)
 LOG = {}
 step("tooltip stack", function() TIP_FN(GameTooltip, { id = 2692 }) end)
 for _, l in ipairs(LOG) do print("   ", (l:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))) end
+step("tooltip for an item that is nowhere", function()
+  local err, real, get, cnt = nil, R.Error, C_Item.GetItemLocation, C_Item.GetStackCount
+  R.Error = function(_, _, e) err = e end
+  local function lines() local n = 0; for _, l in ipairs(LOG) do if l:find("TIP") then n = n + 1 end end; return n end
+  C_Item.GetItemLocation = function() return { IsValid = function() error("bad argument #1 to 'DoesItemExist'") end } end
+  LOG = {}; TIP_FN(GameTooltip, { id = 2692, guid = "Item-1" })
+  local shown = lines()
+  local asked
+  C_Item.GetItemLocation = function() return { IsValid = function() return true end } end
+  C_Item.GetStackCount = function() asked = true; return 7 end
+  TIP_FN(GameTooltip, { id = 2692, guid = "Item-1" })
+  R.Error, C_Item.GetItemLocation, C_Item.GetStackCount = real, get, cnt
+  assert(not err, err); assert(shown > 0, "prices still shown"); assert(asked, "stack size still read")
+end)
 SHIFT = true
 LOG = {}
 step("tooltip shift", function() TIP_FN(GameTooltip, { id = 10 }) end)

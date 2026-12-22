@@ -4,13 +4,16 @@ local T, P = R.T, R.Prices
 local Tip = {}
 R.EconTooltip = Tip
 
+-- IsValid raises an error for an item that is in no bag or slot of yours, so callers use pcall.
+local function StackAt(guid)
+  local loc = C_Item.GetItemLocation(guid)
+  return loc and loc:IsValid() and C_Item.GetStackCount(loc)
+end
+
 local function StackCount(tooltip, data)
   if data and data.guid and not R.IsSecret(data.guid) and C_Item and C_Item.GetItemLocation then
-    local ok, loc = pcall(C_Item.GetItemLocation, data.guid)
-    if ok and loc and loc:IsValid() then
-      local c = C_Item.GetStackCount(loc)
-      if c and c > 0 then return c end
-    end
+    local ok, c = pcall(StackAt, data.guid)
+    if ok and c and c > 0 then return c end
   end
   local owner = tooltip.GetOwner and tooltip:GetOwner()
   if owner and owner.GetBagID and owner.GetID then

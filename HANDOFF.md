@@ -453,6 +453,8 @@ Still open, check in game:
 - Cause (since 1.13.0): `Move.Attach` turned the mouse on after the alert frames had turned it off, so the invisible proc row (220 x 64, just above the middle of the screen, always shown) swallowed every click there. Alerts are now `quiet = true` in `R:Movable` (procs, pips, skull, breath): no mouse, except while their test runs.
 - Bag glow lasts until you point at the item (Myles's choice): not cleared by closing the bags, kept in the character's record (`rec.fresh`). Turning the setting off and on clears them all.
 
+**1.16.4** (/reload): the game's `ItemLocation:IsValid()` raises an error for an item in no bag or slot of yours; the price tooltip (`Economy\Tooltip.lua`, `StackAt`) now guards the whole lookup. Before, that tooltip lost its price block. Found by Myles with `/rozza errors`; fix not yet confirmed in game.
+
 **1.16.3** (/reload): Myles: the scroll bar couldn't be dragged, and wheeling down a page changed any slider that passed under the mouse.
 - `W.ScrollBar(host, over, onDrag)` replaces `W.Thumb`: drag the grip or click the groove. Used by `W.Scroll`, `W.List`, the sniper panel and the mail name list.
 - Sliders no longer take the mouse wheel (drag them, or click along them).
