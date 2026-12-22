@@ -81,6 +81,10 @@ function M:OnEnable(db)
     if R.CraftPanel.Update then R.CraftPanel.Update() end
     R:After(0.5, function() R.Recipes:Capture() end)
   end)
+  -- a skill-up can change the recipe's colour
+  R:On("SKILL_LINES_CHANGED", function()
+    if R.CraftPanel.frame and R.CraftPanel.frame:IsShown() then R.CraftPanel.Update() end
+  end)
   R:On("GET_ITEM_INFO_RECEIVED", function()
     if R.CraftPanel.frame and R.CraftPanel.frame:IsShown() and not M.queued then
       M.queued = true

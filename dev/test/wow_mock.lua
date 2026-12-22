@@ -47,7 +47,8 @@ function Methods.GetRight() return 300 end
 function Methods.GetScale() return 1 end
 function Methods.GetEffectiveScale() return 1 end
 function Methods.IsMouseOver() return false end
-function Methods.SetFont() return true end
+function Methods.SetFont(s, path, size) if path ~= BADFONT then s.__font, s.__size = path, size end end -- no answer, like the game's font objects
+function Methods.GetFont(s) return s.__font, s.__size, "" end
 function Methods.GetParent(s) return s.__parent end
 function Methods.SetParent(s, p) s.__parent = p end
 function Methods.RegisterEvent(s, e) s.__events[e] = true; EVENT_FRAMES[s] = true end
@@ -148,7 +149,7 @@ RECIPES = {
 }
 C_TradeSkillUI = {
   GetAllRecipeIDs = function() return { 1, 2 } end,
-  GetRecipeInfo = function(id) return { learned = true, name = RECIPES[id].name, recipeID = id } end,
+  GetRecipeInfo = function(id) return { learned = true, name = RECIPES[id].name, recipeID = id, relativeDifficulty = DIFF } end,
   GetRecipeSchematic = function(id)
     local r = RECIPES[id]; local slots = {}
     for _, m in ipairs(r.mats) do slots[#slots+1] = { reagentType = 1, quantityRequired = m[2], reagents = { { itemID = m[1] } } } end

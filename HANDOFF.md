@@ -98,7 +98,7 @@ For Myles and Claude to go through together, the next time the game is running. 
 8. [ ] `/rozza move`: every piece has a box, drags, and stays put after `/reload`. Right-click puts one back.
 9. [ ] Sniper: add an item at 80% of its disenchant value. The max looks right, finds are under it, and nothing is bought without a click.
 10. [ ] Farming session, info strip and tooltips still update as they should.
-11. [ ] The new look (1.16.0): open every page of the main window, the bags, bank, a profession, the auction house, and `/rozza move`. Nothing is a green or white square, no words sit on a frame, everything still drags and clicks (try the close buttons and the tabs), and item tooltips go back to the game's own look after one of ours.
+11. [ ] The new look (1.16.0, fonts from 1.16.1: titles in a storybook hand, other words in a plain rounded one, not the game's own font): open every page of the main window, the bags, bank, a profession, the auction house, and `/rozza move`. Nothing is a green or white square, no words sit on a frame, everything still drags and clicks (try the close buttons and the tabs), and item tooltips go back to the game's own look after one of ours.
 12. [ ] Older, never confirmed: health and mana globes, the water breathing warning, the Battle Shout reminder.
 
 ## 5. Forever quirks learned the hard way
@@ -443,3 +443,8 @@ Still open, check in game:
 - Hub is 912 x 676 (`R.Hub.PAGE_W` = page width). Settings cards grow to two lines when their text is long. Dock is a strap of round sockets; tucked, half the crest shows. The warlock globes sit on the ends of the info strip.
 - Bags: small sections share a row while they fit. Threat names are plain text now (class colours couldn't be read on the bars). Profit and loss figures are green and red all through.
 - Differs from the mockup: the bags keep the character picker beside the tabs; the info strip keeps its own slots.
+
+**1.16.1** (/reload if already on 1.16.0): from Myles's first screenshot of the new look.
+- Craft panel: the skill-up colour the recipe is for you now is lit (`CP:SetUps`; the game's own `relativeDifficulty`, 0 orange to 3 grey, learned recipes only), redrawn on SKILL_LINES_CHANGED.
+- **Our fonts had never shown in game**, Inter included: a font object's `SetFont` returns nothing (only a FontString's returns true/false), so `T.Font` always went on to the game's font. It now asks `GetFont()`. The mock's SetFont gives no answer either now.
+- Bag glow asked about ("only the single latest item glows"): tested with several new items, all glow. Closing the bags, also when a vendor or mailbox closes them, marks everything seen, so usually only the last thing is left.

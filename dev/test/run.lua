@@ -54,7 +54,18 @@ step("craft panel: skill-up numbers", function()
   cp:Show(1, ProfessionsFrame); local h = cp.frame:GetHeight(); assert(not cp.ups:IsShown(), "no numbers: no row")
   R.SkillUps[1] = 170210; cp:Refresh()
   assert(cp.ups:IsShown() and cp.ups.cells[3]:GetText() == "190" and cp.frame:GetHeight() == h + 40, "the row makes room for itself")
+  local function lit() local s = ""; for i, c in ipairs(cp.ups.cells) do if c.lit:IsShown() then s = s .. i end end return s end
+  assert(lit() == "", "the game doesn't say: nothing lit")
+  for d = 0, 3 do DIFF = d; FIRE("SKILL_LINES_CHANGED"); FLUSH(); cp:Show(1, ProfessionsFrame); assert(lit() == tostring(d + 1), "lit " .. d) end
+  R.SkillUps[1] = 165165; DIFF = 1; cp:Refresh(); assert(lit() == "", "no number there: not lit")
+  R.SkillUps[1] = 170210; DIFF = nil; cp:Refresh(); assert(lit() == "")
   R.SkillUps[1] = nil; cp:Show(SELECTED or 1, ProfessionsFrame)
+end)
+step("fonts: ours, or the game's when the file won't load", function()
+  assert(R.T.Font("regular", 71):GetFont():find("Cabin%-Regular"), "our font stays")
+  BADFONT = R.T.fonts.title
+  local f = R.T.Font("title", 72):GetFont(); BADFONT = nil
+  assert(f == STANDARD_TEXT_FONT, "fallback")
 end)
 step("craft panel without an AH addon: just the skill-up numbers", function()
   local cp, auc, gw = R.CraftPanel, AucAdvanced, Goldwright
@@ -2758,6 +2769,14 @@ step("bags: only what you just picked up glows", function()
     INV[1][6] = nil; FIRE("BAG_UPDATE_DELAYED"); FLUSH(); assert(glowing() == 0 and next(D.fresh) == nil, "gone again")
     INV[1][6] = { id = 10, count = 1, q = 1 }; FIRE("BAG_UPDATE_DELAYED"); FLUSH(); assert(glowing() == 1)
     Bags:Close(); Bags:Open(); assert(glowing() == 0, "closed the bags: seen")
+    Bags:Close()
+    INV[1][8] = { id = 20, count = 1, q = 1 }; FIRE("BAG_UPDATE_DELAYED"); FLUSH()
+    INV[1][9] = { id = 31, count = 1, q = 1 }; FIRE("BAG_UPDATE_DELAYED"); FLUSH()
+    INV[1][10] = { id = 30, count = 1, q = 1 }; FIRE("BAG_UPDATE_DELAYED"); FLUSH()
+    Bags:Open(); FLUSH(); assert(glowing() == 3, "three looted with the bags closed: all three glow, got " .. glowing())
+    INV[1][11] = { id = 10, count = 1, q = 1 }; FIRE("BAG_UPDATE_DELAYED"); FLUSH(); assert(glowing() == 4, "a fourth with them open")
+    INV[1][8], INV[1][9], INV[1][10], INV[1][11] = nil, nil, nil, nil; FIRE("BAG_UPDATE_DELAYED"); FLUSH()
+    Bags:Close(); Bags:Open()
     Bags.atBank = true; INV[1][7] = { id = 2692, count = 5, q = 1 }; FIRE("BAG_UPDATE_DELAYED"); FLUSH(); Bags.atBank = false
     FIRE("BAG_UPDATE_DELAYED"); FLUSH(); assert(glowing() == 0, "out of the bank: not new")
     INV[2] = { size = 8, [1] = { id = 30, count = 2, q = 1 } }; FIRE("BAG_UPDATE_DELAYED"); FLUSH(); assert(glowing() == 0, "a bag filled in late: not new")

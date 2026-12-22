@@ -61,9 +61,9 @@ function T.Font(kind, size)
   local key = kind .. size
   if fontCache[key] then return fontCache[key] end
   local fo = CreateFont("ROZZAuiFont_" .. key)
-  if not fo:SetFont(T.fonts[kind] or T.fonts.regular, size, "") then
-    fo:SetFont(STANDARD_TEXT_FONT, size, "")
-  end
+  -- a font object's SetFont gives no answer (only a text's does): ask what it has
+  fo:SetFont(T.fonts[kind] or T.fonts.regular, size, "")
+  if not fo:GetFont() then fo:SetFont(STANDARD_TEXT_FONT, size, "") end
   fo:SetTextColor(T.c.text[1], T.c.text[2], T.c.text[3])
   fo:SetShadowOffset(1, -1); fo:SetShadowColor(0, 0, 0, 0.75)
   fontCache[key] = fo

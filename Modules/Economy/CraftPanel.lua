@@ -38,6 +38,25 @@ function CP.SkillUps(recipeID)
   return { orange, tostring(yellow), tostring(math.floor((yellow + grey) / 2)), tostring(grey) }
 end
 
+-- Which of the four the recipe is for you now, by the game's own answer (it
+-- counts racial bonuses too). nil: not learned, or the game doesn't say.
+local function Now(info)
+  local d = info and info.learned and info.relativeDifficulty
+  if type(d) == "number" and not R.IsSecret(d) and UPS[d + 1] then return d + 1 end
+end
+
+-- Fill the row and light the one you're at
+function CP:SetUps(ups, info)
+  local now = ups and Now(info)
+  if now and ups[now] == "-" then now = nil end
+  self.ups.now = now
+  for i, cell in ipairs(self.ups.cells) do
+    cell:SetText(ups and ups[i] or "")
+    T.SetColor(cell, (now and i ~= now) and "muted" or "text")
+    cell.lit:SetShown(i == now); cell.bar:SetShown(i == now)
+  end
+end
+
 function CP:Build(anchor)
   local f = CreateFrame("Frame", "ROZZAuiCraftPanel", anchor)
   self.frame = f
@@ -71,6 +90,14 @@ function CP:Build(anchor)
     local num = W.Text(ups, "", 12, "text", "bold", "CENTER")
     num:SetPoint("TOP", ups, "TOPLEFT", w * (i - 0.5), -18)
     ups.cells[i] = num
+    local r, g, b = tonumber(u[2]:sub(1, 2), 16) / 255, tonumber(u[2]:sub(3, 4), 16) / 255, tonumber(u[2]:sub(5, 6), 16) / 255
+    num.lit = ups:CreateTexture(nil, "BORDER")
+    num.lit:SetColorTexture(r, g, b, 0.24)
+    num.lit:SetPoint("TOPLEFT", w * (i - 1) + (i == 1 and 4 or 1), -3); num.lit:SetSize(w - ((i == 1 or i == 4) and 5 or 2), UPS_H - 10)
+    num.bar = ups:CreateTexture(nil, "ARTWORK")
+    num.bar:SetColorTexture(r, g, b, 1)
+    num.bar:SetPoint("BOTTOMLEFT", num.lit); num.bar:SetPoint("BOTTOMRIGHT", num.lit); num.bar:SetHeight(2)
+    num.lit:Hide(); num.bar:Hide()
     if i > 1 then
       local l = W.Line(ups, false, "lineSoft"); l:SetPoint("TOP", ups, "TOPLEFT", w * (i - 1), -2); l:SetPoint("BOTTOM", ups, "BOTTOMLEFT", w * (i - 1), 2)
     end
@@ -206,11 +233,11 @@ end
 
 -- No auction addon (so no real profit to work out): just the recipe's name and
 -- its skill-up numbers. Nothing to say at all: no box.
-function CP:LevelsOnly(ups, name, icon)
+function CP:LevelsOnly(ups, name, icon, info)
   local f = self.frame
   if not ups then f:Hide(); return end
   self.name:SetText(name); self.scan:SetText("Skill-ups"); self.icon:SetTexture(icon)
-  for i, cell in ipairs(self.ups.cells) do cell:SetText(ups[i]) end
+  self:SetUps(ups, info)
   self.ups:Show()
   for _, x in ipairs({ self.vCard, self.aCard, self.dCard, self.buyHead, self.own, self.own.detail }) do x:Hide() end
   for _, x in ipairs(self.rows) do x:Hide() end
@@ -231,7 +258,7 @@ function CP:Refresh()
   local ups = CP.SkillUps(self.recipeID)
   local icon = rec and rec.o and P.Icon(rec.o) or info and info.icon or 134400
   if not rec or not P.HasAH() then
-    self:LevelsOnly(ups, info and info.name or (rec and rec.o and P.Name(rec.o)) or "", icon)
+    self:LevelsOnly(ups, info and info.name or (rec and rec.o and P.Name(rec.o)) or "", icon, info)
     return
   end
   self.vCard:Show(); self.aCard:Show(); self.buyHead:Show(); self.own:Show()
@@ -253,7 +280,7 @@ function CP:Refresh()
   -- skill-ups sit above the cards and push everything down; no numbers, no gap
   local shift = ups and UPS_H or 0
   self.ups:SetShown(ups ~= nil)
-  for i, cell in ipairs(self.ups.cells) do cell:SetText(ups and ups[i] or "") end
+  self:SetUps(ups, info)
   self.vCard:ClearAllPoints(); self.vCard:SetPoint("TOPLEFT", PAD, -TOP - shift)
   self.dCard:ClearAllPoints()
   self.dCard:SetPoint("TOPLEFT", PAD, -TOP - 72 - shift); self.dCard:SetPoint("TOPRIGHT", -PAD, -TOP - 72 - shift)
