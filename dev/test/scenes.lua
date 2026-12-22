@@ -63,6 +63,8 @@ for _, m in ipairs(R.Hub:Entries()) do
 end
 for i = 2, 6 do scene("hub_economy_" .. i, function() return page("economy", i) end) end
 for i = 2, 3 do scene("hub_farm_" .. i, function() return page("farm", i) end) end
+scene("hub_nodes_2", function() return page("nodes", 2) end)
+scene("sparkle", function() R.Hub.frame:Hide(); M.nodes:TestSparkle(); for _, t in ipairs(M.nodes.spark.glints) do t:SetAlpha(0.8) end return { M.nodes.spark } end)
 scene("dock", function() if R.Hub.frame then R.Hub.frame:Hide() end; local b = R.Dock.buttons[3]; b.lit:Show(); b.plain:Hide(); return { R.Dock.frame } end)
 scene("dock_tucked", function() R.db.ui.dockTucked = true; R.Dock:Apply(); local t = R.Dock.tab; R.db.ui.dockTucked = false; return { t } end)
 scene("strip", function() R.Dock:Apply(); if TICKER then pcall(TICKER) end; R.Strip:Update(true); return { R.Strip.frame } end)

@@ -18,7 +18,7 @@ If you do use the source ZIP, rename the folder from `ROZZAui-main` to `ROZZAui`
 | Sniper (in Economy) | Watches the AH while it's open for items under vendor price, worth disenchanting, or on your snipe list; one-click buying. Each snipe-list item has a reason (Disenchant, Vendor, Resell), and finds show what it's worth now and how its main mat price has moved. A Disenchant item's max can be a share of what it disenchants for, so it moves with the mat prices | |
 | Bags | One bag sorted by type, matching bank window, bag slots, alts' bags/bank/mail, Stack and Fill bank buttons, item counts on tooltips | BagSmith, BankStack |
 | Farming | Farm sessions valued as vendor, AH, or crafted by one of your characters; history | Playfulls (farm sessions) |
-| Map nodes | Herb and ore spots you gather, pinned on the world map | Playfulls Nodes |
+| Map nodes | Herb and ore spots you gather, pinned on the world map; a golden sparkle on the herb or ore you're near (off until you turn it on) | Playfulls Nodes |
 | Threat | Small threat meter in combat, tiny DPS meter | ForeverThreat |
 | Social | Thanks people who buff you (limits you set: per person, every N seconds, or "thank everyone" spaced out), emote wheel on the ` key | TFTB, EmoteForever |
 | Buffs | Missing-buff reminder for you, your group and your target, plus food, flasks, oils and poisons: click, key or mouse wheel to cast (out of combat only). Bold warning when water breathing is about to run out | BuffTap |

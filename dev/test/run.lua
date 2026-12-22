@@ -2290,7 +2290,73 @@ step("map layer draw", function() N.layer.__scripts.OnUpdate(N.layer) end)
 local shown = 0; for _, p in ipairs(N.pins or {}) do if p:IsShown() then shown = shown + 1 end end
 print("  pins shown", shown)
 step("pin hover", function() local p = N.pins[1]; p.__scripts.OnEnter(p) end)
-step("nodes page", function() R.Hub:Open("nodes") end)
+step("nodes page", function() R.Hub:Open("nodes"); R.Hub.pages.nodes.bar:Select(2); R.Hub.pages.nodes.bar:Select(1) end)
+do -- the sparkle
+  local CV, DEF = {}, { SoftTargetInteract = "1", SoftTargetInteractArc = "0", SoftTargetInteractRange = "10", SoftTargetInteractOnlyInRange = "0", SoftTargetNameplateInteract = "0" }
+  for k, v in pairs(DEF) do CV[k] = v end
+  local g, s, guid, name, np, ic, on = GetCVar, SetCVar, UnitGUID, UnitName, C_NamePlate, InCombatLockdown, R.AddOnOn
+  local GUID, NAME, PLATE, fight
+  GetCVar = function(k) return CV[k] end
+  SetCVar = function(k, v) if not fight then CV[k] = v end end
+  UnitGUID = function(u) if u == "softinteract" then return GUID end return guid(u) end
+  UnitName = function(u) if u == "softinteract" then return NAME end return name(u) end
+  C_NamePlate = { GetNamePlateForUnit = function(u) if u == "softinteract" or u == "nameplate9" then return PLATE end end }
+  InCombatLockdown = function() return fight or false end
+  local function yours() for k, v in pairs(DEF) do assert(CV[k] == v, k .. " " .. tostring(CV[k])) end return true end
+  local function near(id, n, plate)
+    GUID, NAME, PLATE = id and ("GameObject-0-6925-0-11-" .. id .. "-00001") or nil, n, plate
+    FIRE("PLAYER_SOFT_INTERACT_CHANGED", nil, GUID)
+  end
+  local plate, plate2 = CreateFrame("Frame"), CreateFrame("Frame")
+  step("sparkle: off, it touches nothing", function() FIRE("PLAYER_ENTERING_WORLD"); FLUSH(); near(1618, "Peacebloom", plate); assert(yours() and not N.sparkOn and not N.spark) end)
+  step("sparkle: on a herb", function()
+    N.db.sparkHerbs = true; N:SparkleChanged()
+    assert(CV.SoftTargetInteract == "3" and CV.SoftTargetNameplateInteract == "1" and N.db.gameWas.SoftTargetInteract == "1")
+    assert(N.sparkOn == plate and N.spark:IsShown() and N.spark:GetParent() == plate)
+  end)
+  step("sparkle: moves on, ignores other things", function()
+    near(2041, nil, plate2); assert(N.sparkOn == plate2, "by number, name hidden")
+    near(555, "Mailbox", plate); assert(not N.sparkOn and not N.spark:IsShown())
+    near(1731, "Copper Vein", plate); assert(not N.sparkOn, "ore is off")
+    N.db.sparkOre = true; N:SparkleChanged(); assert(N.sparkOn == plate)
+    near(99901, "Strange Vein", plate); assert(N.sparkOn == plate, "by name")
+    near(nil); assert(not N.sparkOn)
+  end)
+  step("sparkle: learns what you gather", function()
+    near(99902, "Odd Weed", plate); assert(not N.sparkOn)
+    FIRE("UNIT_SPELLCAST_SENT", "player", "Odd Weed", "g9", 2366); FIRE("UNIT_SPELLCAST_FAILED", "player")
+    near(99902, "Odd Weed", plate); assert(N.sparkOn == plate and N.db.learned[99902] == "herb")
+  end)
+  step("sparkle: nameplate late, then recycled", function()
+    near(1618, "Peacebloom", nil); assert(not N.sparkOn)
+    PLATE = plate; FIRE("NAME_PLATE_UNIT_ADDED", "nameplate9"); assert(N.sparkOn == plate)
+    FIRE("NAME_PLATE_UNIT_REMOVED", "nameplate9"); assert(not N.sparkOn and N.spark:GetParent() == UIParent)
+  end)
+  step("sparkle: hidden values", function()
+    local was = issecretvalue
+    issecretvalue = function(v) return type(v) == "string" and v:find("^GameObject") ~= nil end
+    local ok, err = pcall(near, 1618, "Peacebloom", plate)
+    issecretvalue = was; assert(ok, err); assert(not N.sparkOn)
+  end)
+  step("sparkle: size, test, check", function()
+    N.db.sparkSize = 200; N:SizeSparkle(); assert(N.spark:GetWidth() == 200); N.db.sparkSize = 160
+    N:TestSparkle(); assert(N.sparkOn == UIParent); near(nil); assert(N.sparkOn, "the test stays"); FLUSH(); assert(not N.sparkOn)
+    SlashCmdList.ROZZAUI("sparklecheck")
+  end)
+  step("sparkle: your settings come back", function()
+    FIRE("PLAYER_LOGOUT"); assert(yours() and not N.db.gameWas)
+    FIRE("PLAYER_ENTERING_WORLD"); FLUSH(); assert(CV.SoftTargetInteract == "3" and N.db.gameWas.SoftTargetInteractRange == "10")
+    fight = true; N.db.sparkHerbs, N.db.sparkOre = false, false; N:SparkleChanged(); assert(CV.SoftTargetInteract == "3", "not in a fight")
+    fight = false; FIRE("PLAYER_REGEN_ENABLED"); assert(yours() and not N.db.gameWas)
+  end)
+  step("sparkle: waits for GatherGlow", function()
+    R.AddOnOn = function(n) return n == "GatherGlow" end
+    N.db.sparkHerbs = true; N:SparkleChanged(); near(1618, "Peacebloom", plate)
+    local shown = N.sparkOn; R.AddOnOn = on; N.db.sparkHerbs = false
+    assert(yours() and not shown)
+  end)
+  GetCVar, SetCVar, UnitGUID, UnitName, C_NamePlate, InCombatLockdown, R.AddOnOn = g, s, guid, name, np, ic, on
+end
 
 -- resolutions / header fit
 local function needW(win)

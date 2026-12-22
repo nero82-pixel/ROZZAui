@@ -6,9 +6,10 @@ local M = R:NewModule("nodes", {
   name = "Map nodes",
   icon = "gathering",
   order = 27,
-  desc = "Herb and ore spots you've gathered, pinned on the world map.",
+  desc = "Herb and ore spots you've gathered, pinned on the world map, and a sparkle on the one you're near.",
   replaces = "Playfulls Nodes",
-  defaults = { nodes = {}, showHerbs = true, showOre = true, pinSize = 12 },
+  defaults = { nodes = {}, showHerbs = true, showOre = true, pinSize = 12,
+    sparkHerbs = false, sparkOre = false, sparkSize = 160, sparkBright = 100, sparkHeight = -30, learned = {} },
 })
 
 local MERGE = 0.008 -- same node if within this distance (map units, ~ a few yards)
@@ -193,6 +194,24 @@ local function ZoneName(mapID)
 end
 
 function M:BuildPage(page)
+  local tabs = {}
+  local bar = W.Tabs(page, { "Map pins", "Sparkle" }, function(i)
+    for j, t in ipairs(tabs) do t:SetShown(i == j) end
+    if tabs[i] and tabs[i].Fill then tabs[i].Fill() end
+  end)
+  bar:SetPoint("TOPLEFT"); bar:SetPoint("TOPRIGHT")
+  for i, build in ipairs({ "BuildPins", "BuildSparkleOptions" }) do
+    local t = CreateFrame("Frame", nil, page)
+    t:SetPoint("TOPLEFT", bar, "BOTTOMLEFT"); t:SetPoint("BOTTOMRIGHT")
+    M[build](M, t)
+    tabs[i] = t
+  end
+  bar:Select(1)
+  page.tabs, page.bar = tabs, bar
+  page.OnShow = function() tabs[1].Fill() end
+end
+
+function M:BuildPins(page)
   local L = W.Cards(page, { db = function() return M.db end, after = function() M:Refresh() end })
   L.head("Map nodes", "Every herb and ore node you gather is pinned on your world map. Hover a pin for details.", 56)
   L.toggle(L.card("Herbs", "Green pins."), "showHerbs")
@@ -225,7 +244,7 @@ function M:BuildPage(page)
     list:SetItems(zones)
     empty:SetShown(#zones == 0)
   end
-  page.OnShow = fill
+  page.Fill = fill
   R:Listen("NODES_CHANGED", function() if page:IsVisible() then fill() end end)
 end
 
@@ -238,6 +257,7 @@ function M:OnEnable()
     local kind = SpellKind(spellID)
     if kind and type(target) == "string" and not IsSecret(target) and target ~= "" then
       pending = { kind = kind, name = target, guid = castGUID }
+      M:Learn(kind, target)
     else
       pending = nil
     end
@@ -252,6 +272,7 @@ function M:OnEnable()
   R:OnUnit("player", "UNIT_SPELLCAST_FAILED", function() pending = nil end)
   R:OnUnit("player", "UNIT_SPELLCAST_INTERRUPTED", function() pending = nil end)
 
+  self:EnableSparkle()
   self:BuildLayer()
   if not self.layer then
     R:On("ADDON_LOADED", function() if not M.layer then M:BuildLayer() end end)
