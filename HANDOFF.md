@@ -100,7 +100,7 @@ For Myles and Claude to go through together, the next time the game is running. 
 10. [ ] Farming session, info strip and tooltips still update as they should.
 11. [ ] The new look (1.16.0, fonts from 1.16.1: titles in a storybook hand, other words in a plain rounded one, not the game's own font): open every page of the main window, the bags, bank, a profession, the auction house, and `/rozza move`. Nothing is a green or white square, no words sit on a frame, everything still drags and clicks (try the close buttons and the tabs), and item tooltips go back to the game's own look after one of ours.
 12. [ ] Older, never confirmed: health and mana globes, the water breathing warning, the Battle Shout reminder.
-13. [ ] Sparkle (1.17.0; GatherGlow off first): Map nodes, Sparkle tab, Test, then turn on Herbs and walk up to one. It sits on the plant, goes when picked, comes back after a fight, and heals/buffs with no target still land on you. If nothing shows, `/rozza sparklecheck` next to the herb.
+13. [ ] (shows on ore: confirmed 1.17.1; herbs, range, after a fight and untargeted heals not reported) Sparkle (1.17.0; GatherGlow off first): Map nodes, Sparkle tab, Test, then turn on Herbs and walk up to one. It sits on the plant, goes when picked, comes back after a fight, and heals/buffs with no target still land on you. If nothing shows, `/rozza sparklecheck` next to the herb.
 
 ## 5. Forever quirks learned the hard way
 
@@ -454,7 +454,7 @@ Still open, check in game:
 - Cause (since 1.13.0): `Move.Attach` turned the mouse on after the alert frames had turned it off, so the invisible proc row (220 x 64, just above the middle of the screen, always shown) swallowed every click there. Alerts are now `quiet = true` in `R:Movable` (procs, pips, skull, breath): no mouse, except while their test runs.
 - Bag glow lasts until you point at the item (Myles's choice): not cleared by closing the bags, kept in the character's record (`rec.fresh`). Turning the setting off and on clears them all.
 
-**1.17.1** (/reload after 1.17.0): `/rozza sparklecheck` at a Copper Vein (Myles) said: picked, id and kind right, but no nameplate. Objects only get one with `SoftTargetIconGameObject` on, and `nameplateGameObjectMaxDistance` caps how far; both are now set and put back like the rest. Not yet confirmed in game.
+**1.17.1** (/reload after 1.17.0): `/rozza sparklecheck` at a Copper Vein (Myles) said: picked, id and kind right, but no nameplate. Objects only get one with `SoftTargetIconGameObject` on, and `nameplateGameObjectMaxDistance` caps how far; both are now set and put back like the rest. Confirmed in game on ore (Myles, 2026-12-22; they use size 170, brightness 50%, height 0).
 
 **1.17.0** (full restart: new file and texture): herb and ore sparkle, Myles's request (GatherGlow does something like it; all rights reserved, its code was read for facts, nothing copied). `Nodes/Sparkle.lua`: turns on the game's soft interact target (range 40 asked for, the game may cap it near 15), hangs the art on the `softinteract` nameplate, animated by the game's animation groups. The player's CVars are kept in `db.gameWas` and put back when off and on `PLAYER_LOGOUT`. Stands down while GatherGlow is loaded. Off by default. Not yet seen in game: whether herbs always get a nameplate, the range, the default height.
 
