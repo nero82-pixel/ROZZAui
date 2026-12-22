@@ -2292,7 +2292,8 @@ print("  pins shown", shown)
 step("pin hover", function() local p = N.pins[1]; p.__scripts.OnEnter(p) end)
 step("nodes page", function() R.Hub:Open("nodes"); R.Hub.pages.nodes.bar:Select(2); R.Hub.pages.nodes.bar:Select(1) end)
 do -- the sparkle
-  local CV, DEF = {}, { SoftTargetInteract = "1", SoftTargetInteractArc = "0", SoftTargetInteractRange = "10", SoftTargetInteractOnlyInRange = "0", SoftTargetNameplateInteract = "0" }
+  local CV, DEF = {}, { SoftTargetInteract = "1", SoftTargetInteractArc = "0", SoftTargetInteractRange = "10", SoftTargetInteractOnlyInRange = "0", SoftTargetNameplateInteract = "0",
+    SoftTargetIconInteract = "1", SoftTargetIconGameObject = "0", nameplateGameObjectMaxDistance = "20" }
   for k, v in pairs(DEF) do CV[k] = v end
   local g, s, guid, name, np, ic, on = GetCVar, SetCVar, UnitGUID, UnitName, C_NamePlate, InCombatLockdown, R.AddOnOn
   local GUID, NAME, PLATE, fight
@@ -2311,7 +2312,7 @@ do -- the sparkle
   step("sparkle: off, it touches nothing", function() FIRE("PLAYER_ENTERING_WORLD"); FLUSH(); near(1618, "Peacebloom", plate); assert(yours() and not N.sparkOn and not N.spark) end)
   step("sparkle: on a herb", function()
     N.db.sparkHerbs = true; N:SparkleChanged()
-    assert(CV.SoftTargetInteract == "3" and CV.SoftTargetNameplateInteract == "1" and N.db.gameWas.SoftTargetInteract == "1")
+    assert(CV.SoftTargetIconGameObject == "1" and CV.nameplateGameObjectMaxDistance == "40" and CV.SoftTargetInteract == "3" and CV.SoftTargetNameplateInteract == "1" and N.db.gameWas.SoftTargetInteract == "1")
     assert(N.sparkOn == plate and N.spark:IsShown() and N.spark:GetParent() == plate)
   end)
   step("sparkle: moves on, ignores other things", function()
@@ -2348,6 +2349,12 @@ do -- the sparkle
     FIRE("PLAYER_ENTERING_WORLD"); FLUSH(); assert(CV.SoftTargetInteract == "3" and N.db.gameWas.SoftTargetInteractRange == "10")
     fight = true; N.db.sparkHerbs, N.db.sparkOre = false, false; N:SparkleChanged(); assert(CV.SoftTargetInteract == "3", "not in a fight")
     fight = false; FIRE("PLAYER_REGEN_ENABLED"); assert(yours() and not N.db.gameWas)
+  end)
+  step("sparkle: a longer distance of yours stays", function()
+    CV.nameplateGameObjectMaxDistance = "60"; N.db.sparkHerbs = true; N:SparkleChanged()
+    assert(CV.nameplateGameObjectMaxDistance == "60" and N.db.gameWas.nameplateGameObjectMaxDistance == nil)
+    N.db.sparkHerbs = false; N:SparkleChanged(); assert(CV.nameplateGameObjectMaxDistance == "60")
+    CV.nameplateGameObjectMaxDistance = "20"; assert(yours())
   end)
   step("sparkle: waits for GatherGlow", function()
     R.AddOnOn = function(n) return n == "GatherGlow" end

@@ -20,7 +20,11 @@ local GAME = {
   SoftTargetInteractRange = "40",
   SoftTargetInteractOnlyInRange = "0", -- also before you're close enough to pick it
   SoftTargetNameplateInteract = "1",
+  SoftTargetIconInteract = "1",
+  SoftTargetIconGameObject = "1",      -- without its icon, a herb or vein gets no nameplate at all
+  nameplateGameObjectMaxDistance = "40",
 }
+local ATLEAST = { nameplateGameObjectMaxDistance = true } -- yours stays if it's more
 local RIVALS = { "GatherGlow" } -- change the same settings: we'd fight over them
 
 -- What's a herb and what's ore: by the object's number, else by its name, else
@@ -194,6 +198,9 @@ local function Read(k)
   local ok, v = pcall(Get or GetCVar, k)
   if ok and v ~= nil and not IsSecret(v) then return tostring(v) end
 end
+local function Enough(k, now, v)
+  return Same(now, v) or (ATLEAST[k] and (tonumber(now) or 0) >= tonumber(v))
+end
 local function Put(k, v)
   if not Same(Read(k), v) then pcall(Set or SetCVar, k, v) end
   return Same(Read(k), v)
@@ -214,8 +221,10 @@ function M:ApplySparkle()
     for k, v in pairs(GAME) do
       local now = Read(k)
       if now then
-        if was[k] == nil then was[k] = now end
-        Put(k, v)
+        if not Enough(k, now, v) then
+          if was[k] == nil then was[k] = now end
+          Put(k, v)
+        end
       end
     end
   else
@@ -249,14 +258,18 @@ function M:WhySparkle()
     .. "  |  herbs " .. (self.db.sparkHerbs and "yes" or "no") .. ", ore " .. (self.db.sparkOre and "yes" or "no"))
   local kind, id, name = self:Near()
   R:Print("the game's pick: " .. (id and ((name or "name hidden") .. ", object " .. id .. ", " .. (kind or "not a herb or ore I know")) or "nothing, or not an object"))
-  R:Print("nameplate: " .. (Plate("softinteract") and "yes" or "none") .. "  |  showing: " .. (self.sparkOn and "yes" or "no"))
+  local ok, locked = pcall(function() return C_NamePlate.GetNamePlateForUnit("softinteract", true) end)
+  R:Print("nameplate: " .. (Plate("softinteract") and "yes" or ok and locked and "there, but closed to addons" or "none") .. "  |  showing: " .. (self.sparkOn and "yes" or "no"))
   local s = {}
   for k, v in pairs(GAME) do
     local now = Read(k)
-    if not (now and Same(now, v)) then s[#s + 1] = k .. " " .. (now or "missing") .. " (want " .. v .. ")" end
+    if not (now and Enough(k, now, v)) then s[#s + 1] = k .. " " .. (now or "missing") .. " (want " .. v .. ")" end
   end
   table.sort(s)
   R:Print("game settings: " .. (#s == 0 and "all set" or table.concat(s, ", ")))
+  local o = {}
+  for _, k in ipairs({ "nameplateShowAll", "nameplateMaxDistance", "nameplateGameObjectMaxDistance", "SoftTargetNameplateSize" }) do o[#o + 1] = k .. " " .. (Read(k) or "missing") end
+  R:Print("yours: " .. table.concat(o, ", "))
 end
 
 ---------------------------------------------------------------------------
