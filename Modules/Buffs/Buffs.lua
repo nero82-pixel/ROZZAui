@@ -848,7 +848,10 @@ function M:OnEnable()
     if (M.db.group and IsInGroup()) or M.db.nearby or M:Ticking() then M:Update() end
   end)
   -- what became of a click on someone else's buff
-  R:On("UI_ERROR_MESSAGE", function(_, msg) if M.watch then M:CastNews("error", msg) end end)
+  R:On("UI_ERROR_MESSAGE", function(_, msg)
+    if M.watch then M:CastNews("error", msg) end
+    if M.ConsumableError then M:ConsumableError(msg) end
+  end)
   R:OnUnit("player", "UNIT_SPELLCAST_SENT", function() if M.watch then M:CastNews("sent") end end)
   R:OnUnit("player", "UNIT_SPELLCAST_START", function() if M.watch then M:CastNews("sent") end end)
   R:OnUnit("player", "UNIT_SPELLCAST_SUCCEEDED", function(_, _, id) if M.watch then M:CastLanded(id); M:CastNews("sent") end end)

@@ -1430,6 +1430,39 @@ step("learn real buff", function()
   print("  learned:", BU.db.auraFor[81])
   PAURAS["Health II"] = GetTime() + 3600
 end)
+do
+  local byIndex, had, bq = C_UnitAuras.GetAuraDataByIndex, PAURAS, BU.breathQuiet
+  local dur = { ["Clearcasting"] = 15 }
+  C_UnitAuras.GetAuraDataByIndex = function(_, i)
+    local t = {}; for n in pairs(PAURAS) do t[#t + 1] = n end; table.sort(t)
+    return t[i] and { name = t[i], duration = dur[t[i]] or 1800, expirationTime = PAURAS[t[i]] }
+  end
+  local function offered() local n = BU:Next(); return n and n.item == 81 end
+  local function start()
+    BU.breathQuiet = false; BU.used, BU.bounced, BU.learn, R.char.refused = nil, nil, nil, nil
+    PAURAS = { ["Arcane Intellect"] = GetTime() + 1700, ["Ice Armor"] = GetTime() + 1700, ["Well Fed"] = GetTime() + 900, ["Clearcasting"] = GetTime() + 15 }
+    BU:Update(); assert(offered())
+  end
+  local NO = "A more powerful spell is already active"
+  step("elixir refused: waits for a buff to end", function()
+    start(); BU:WatchUse(BU.btn.cur); FIRE("UI_ERROR_MESSAGE", 50, NO); assert(not offered())
+    assert(not BU.learn and #R.char.refused[81].names == 3)
+    PAURAS["Clearcasting"] = nil; assert(not offered(), "a proc ending changes nothing")
+    BU.breathQuiet = true; PAURAS["Arcane Intellect"] = nil; assert(not offered(), "loading screen"); BU.breathQuiet = false
+    PAURAS["Arcane Intellect"] = GetTime() + 1700; assert(not offered())
+    PAURAS["Arcane Intellect"] = nil; PAURAS["Arcane Intellect Rank"] = 1; assert(BU:NextConsumable(180).item == 81)
+    assert(not R.char.refused[81])
+  end)
+  step("elixir refused: error before the click is handled", function()
+    start(); FIRE("UI_ERROR_MESSAGE", 50, NO); assert(offered()); BU:WatchUse(BU.btn.cur); assert(not offered())
+  end)
+  step("elixir: other errors, other clicks", function()
+    start(); BU:WatchUse(BU.btn.cur); FIRE("UI_ERROR_MESSAGE", 50, "Item is not ready yet."); assert(offered())
+    BU:WatchUse({ spell = "Ice Armor" }); FIRE("UI_ERROR_MESSAGE", 50, NO); assert(offered(), "a spell was refused, not the elixir")
+  end)
+  C_UnitAuras.GetAuraDataByIndex, PAURAS, BU.breathQuiet = byIndex, had, bq
+  BU.used, BU.bounced, BU.learn, R.char.refused = nil, nil, nil, nil
+end
 step("next = weapon stone", function() BU:Update(); print("  btn", BU.btn:GetAttribute("item"), "slot", BU.btn:GetAttribute("target-slot")) end)
 step("instances only", function() BU.db.consInstances = true; BU:Update(); print("  type", BU.btn:GetAttribute("type")); BU.db.consInstances = false end)
 step("page with consumables", function() R.Hub.pages.buffs = nil; R.Hub:Open("buffs") end)

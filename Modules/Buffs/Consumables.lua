@@ -120,6 +120,53 @@ local function WhereOK()
   return inInstance and (kind == "party" or kind == "raid")
 end
 
+---------------------------------------------------------------------------
+-- Refused: "A more powerful spell is already active" (Arcane Intellect against
+-- Elixir of Wisdom). Which buff is in the way isn't said, so the reminder for
+-- that item waits until any long buff you had at that moment has ended.
+-- R.char.refused[item] = { names = {...}, till = time() when none could be read }
+---------------------------------------------------------------------------
+local LONG = 60 -- shorter buffs (procs) come and go, and aren't what's in the way
+
+local function LongBuffs()
+  local out = {}
+  if not (C_UnitAuras and C_UnitAuras.GetAuraDataByIndex) then return out end
+  for i = 1, 60 do
+    local ok, a = pcall(C_UnitAuras.GetAuraDataByIndex, "player", i, "HELPFUL")
+    if not ok or not a then break end
+    if not IsSecret(a.name) and a.name and not IsSecret(a.duration) and ((a.duration or 0) == 0 or a.duration >= LONG) then
+      out[#out + 1] = a.name
+    end
+  end
+  return out
+end
+
+function M:Refused(id)
+  local r = R.char.refused and R.char.refused[id]
+  if not r then return false end
+  if M.breathQuiet then return true end -- buffs can read as missing around a loading screen
+  local over = r.till and time() >= r.till
+  for _, n in ipairs(r.names) do if not AuraLeft({ n }) then over = true end end
+  if over then R.char.refused[id] = nil end
+  return not over
+end
+
+local function Refuse(id)
+  M.used, M.learn, M.bounced = nil, nil, nil
+  local names = LongBuffs()
+  R.char.refused = R.char.refused or {}
+  R.char.refused[id] = { names = names, till = #names == 0 and time() + 600 or nil }
+  R:Print(ItemName(id) .. ": a stronger buff is already on you. Its reminder waits until one of your buffs ends.")
+  M:Update()
+end
+
+-- Any red error text. It can come just before or a moment after the click is handled
+function M:ConsumableError(msg)
+  if type(msg) ~= "string" or IsSecret(msg) then return end
+  if msg ~= SPELL_FAILED_AURA_BOUNCED and msg ~= "A more powerful spell is already active" then return end
+  if self.used and GetTime() - self.used.at < 3 then Refuse(self.used.id) else self.bounced = GetTime() end
+end
+
 -- The next consumable to use, or nil: { item, slot, def, left, count, icon, spell }
 function M:NextConsumable(refresh)
   if not M.db.consumables or not WhereOK() then return nil end
@@ -127,7 +174,7 @@ function M:NextConsumable(refresh)
   for _, def in ipairs(M.CONS) do
     local id = picks[def.key]
     local count = id and (GetItemCount(id) or 0) or 0
-    if id and count > 0 and not (def.key == "oh" and not HasOffhandWeapon()) then
+    if id and count > 0 and not (def.key == "oh" and not HasOffhandWeapon()) and not self:Refused(id) then
       local left
       if def.kind == "food" then left = AuraLeft({ "Well Fed" })
       elseif def.kind == "weapon" then left = WeaponLeft(def.slot)
@@ -145,6 +192,11 @@ end
 -- Learn which buff an elixir really gives: the first long buff that appears
 -- within a few seconds of using it through the reminder.
 function M:WatchUse(cur)
+  self.used = nil
+  if cur and cur.item and cur.def and cur.def.kind == "elixir" then
+    if self.bounced and GetTime() - self.bounced < 0.3 then return Refuse(cur.item) end
+    self.used = { id = cur.item, at = GetTime() }
+  end
   if cur and cur.item and cur.def and cur.def.kind == "elixir" and not M.db.auraFor[cur.item] then
     self.learn = { id = cur.item, at = GetTime() }
   end
@@ -216,7 +268,8 @@ function M:BuildConsumables(card, caps)
       local id = cdb()[def.key]
       if id then
         local n = GetItemCount(id) or 0
-        line:SetText("|T" .. ItemIcon(id) .. ":14:14:0:0|t " .. ItemName(id) .. T.Hex(n > 0 and "muted" or "loss", "  x" .. n))
+        line:SetText("|T" .. ItemIcon(id) .. ":14:14:0:0|t " .. ItemName(id) .. T.Hex(n > 0 and "muted" or "loss", "  x" .. n)
+          .. (M:Refused(id) and T.Hex("warn", "  waiting: a stronger buff is up") or ""))
       else
         line:SetText(T.Hex("dim", "Nothing picked"))
       end
@@ -225,7 +278,10 @@ function M:BuildConsumables(card, caps)
     clear:SetHeight(24); clear:SetPoint("RIGHT", -12, 0)
     local pick
     pick = W.Button(row, "Pick", "primary", function()
-      M:Picker(pick, def, function(id) cdb()[def.key] = id; paint(); M:Update() end)
+      M:Picker(pick, def, function(id)
+        cdb()[def.key] = id
+        if R.char.refused then R.char.refused[id] = nil end -- picked again: offer it again
+        paint(); M:Update() end)
     end, 70)
     pick:SetHeight(24); pick:SetPoint("RIGHT", clear, "LEFT", -6, 0)
     row:SetScript("OnShow", paint)
