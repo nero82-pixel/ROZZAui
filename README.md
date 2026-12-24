@@ -26,6 +26,7 @@ If you do use the source ZIP, rename the folder from `ROZZAui-main` to `ROZZAui`
 | Combat cues | Right-click an enemy to shoot your wand, wand sound volume | MeffortSuite (wand) |
 | Target finder | Type names, press Find (from a macro on your bar) to target and mark the nearest match | |
 | Flight timer | Times each flight path and counts down the next time you take it | |
+| Travel time | Time to arrival under the game's marker for your map pin or selected quest | |
 | Info strip | Gold (all characters), session gain, bags, durability, AH scan age, with small health and mana globes either side | minimap buttons |
 
 `/rozza move` lets you drag every piece where you want it; `/rozza reset` puts them all back. `/rozza errors` lists anything that went wrong.

@@ -1524,6 +1524,42 @@ step("flight timer: learns a route, then counts down", function()
   assert(R.char.flight == nil)
   FL.Now = function() return time() end; TAXI = {}
 end)
+step("travel time: under the game's marker while you get closer", function()
+  local TR = R.modules.travel
+  assert(TR and not TR.frame, "no marker, nothing made")
+  local gt, nav, stf = GetTime, C_Navigation, SuperTrackedFrame
+  local now, d = 7000, 700
+  GetTime = function() return now end
+  C_Navigation = { GetDistance = function() return d end }
+  SuperTrackedFrame = CreateFrame("Frame", nil, UIParent)
+  SuperTrackedFrame.DistanceText = SuperTrackedFrame:CreateFontString()
+  SuperTrackedFrame.DistanceText:Show()
+  FIRE("NAVIGATION_FRAME_CREATED")
+  assert(TR.frame, "hangs on the marker once it's there")
+  local function go(secs, speed)
+    for _ = 1, secs * 2 do now = now + 0.5; d = d - speed / 2; TR.frame.__scripts.OnUpdate(TR.frame, 0.5) end
+    return TR.text:GetText()
+  end
+  local a = go(1, 7); assert(a == "", "too soon to tell: " .. a)
+  a = go(4, 7); print("  running, 665 yards off:", a); assert(a == "1m 35s", a)
+  a = go(5, 14); print("  mounted, 595 yards off:", a); assert(a == "43s", a)
+  a = go(1, 0); assert(a == "", "standing still")
+  a = go(3, -7); assert(a == "", "running away")
+  a = go(5, 14); assert(a ~= "", "back on the way")
+  SuperTrackedFrame.DistanceText:Hide(); a = go(1, 14); assert(a == "", "marker at the screen edge")
+  SuperTrackedFrame.DistanceText:Show(); a = go(1, 14); assert(a ~= "", "straight back")
+  FIRE("SUPER_TRACKING_CHANGED"); assert(TR.text:GetText() == "", "another quest picked")
+  d = 5000; a = go(1, 7); assert(a == "", "starts over")
+  a = go(5, 7); print("  a far quest:", a); assert(a:find("^11m"), a)
+  d = 200; a = go(1, 7); assert(a == "", "the marker moved on: starts over")
+  a = go(4, 0.6); assert(a ~= "")
+  d = 3000; a = go(5, 0.6); assert(a == "", "over an hour")
+  C_Navigation.GetDistance = function() error("not here") end; a = go(1, 7); assert(a == "", "the game won't say")
+  C_Navigation.GetDistance = function() return 0 end; a = go(3, 7); assert(a == "", "no distance")
+  assert(TR.Clock(0.2) == "1s" and TR.Clock(59.4) == "59s" and TR.Clock(59.6) == "1m 00s" and TR.Clock(119) == "2m 00s")
+  TR.frame:Hide()
+  GetTime, C_Navigation, SuperTrackedFrame = gt, nav, stf
+end)
 step("farm history row with gold", function()
   local F = R.modules.farm
   table.insert(F.db.history, 1, { started = time() - 3600, duration = 3600, zone = "Duskwood", money = 12345, vendor = 50000, best = 80000, items = 42, top = "Linen Cloth" })
