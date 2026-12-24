@@ -409,6 +409,10 @@ def farm(p, o, l, D, K):
 def finder(p, o, l, D, K):
     p(bez((1.5, 16), (16, 0), (30.5, 16)) + bez((30.5, 16), (16, 32), (1.5, 16))); p(bez((5.4, 16), (16, 4.4), (26.6, 16)) + bez((26.6, 16), (16, 27.6), (5.4, 16)), 0)
     o(9.6, 9.6, 22.4, 22.4); o(12.4, 12.4, 19.6, 19.6, 0); o(14, 14, 18, 18)
+def fishing(p, o, l, D, K):
+    p(bez((1.5, 17), (10, 5), (22.6, 15)) + bez((22.6, 15), (26, 11), (30.6, 8)) + bez((30.6, 8), (27, 16.6), (30.6, 26)) + bez((30.6, 26), (26, 23), (22.6, 19.6)) + bez((22.6, 19.6), (10, 29), (1.5, 17)))
+    p(bez((9, 10.4), (14, 3.4), (19.6, 5)) + bez((19.6, 5), (17, 8), (18.4, 11.6))); p(bez((11, 23.4), (13, 28), (17, 28.4)) + bez((17, 28.4), (15.6, 25), (17, 22)))
+    l(bez((10.6, 11.6), (13.4, 17), (10.6, 22.6)), 1.1, 0); o(5.6, 13.4, 8.4, 16.2, 0)
 def flight(p, o, l, D, K):
     for i, (a, b, c) in enumerate((((4, 25), (12, 5), (30, 3)), ((6, 26), (14, 13), (28, 11)), ((8, 27), (15, 19), (25, 18.5)), ((9, 28.5), (15, 25), (20.5, 24.8)))):
         q = bez(a, b, c); r = bez(c, ((b[0] + c[0]) / 2 + 2, b[1] + 6.5), (a[0] + 5, a[1] + 1)); l(q + r, 1.5, 0); p(q + r)
@@ -436,7 +440,7 @@ def chevron(p, o, l, D, K):
 def drop(p, o, l, D, K):
     p(bez((16, 1.5), (19, 10), (25, 17)) + bez((25, 17), (28, 29.4), (16, 30)) + bez((16, 30), (4, 29.4), (7, 17)) + bez((7, 17), (13, 10), (16, 1.5)))
     p(bez((11, 18), (9.6, 25), (15, 26.4)) + bez((15, 26.4), (11.6, 23), (11, 18)), 0)
-for f in (economy, bags, buffs, combat, procs, farm, finder, flight, nodes, social, threat, settings, stack, search, chevron, drop): glyph(f.__name__, f)
+for f in (economy, bags, buffs, combat, procs, farm, finder, fishing, flight, nodes, social, threat, settings, stack, search, chevron, drop): glyph(f.__name__, f)
 
 # ------------------------------------------------------------------ textures
 for f in (frame, sframe, card, plaque, buttons, toggles, sockets, ribbon, divider, crest, tab, closer, slot): f("bronze")
@@ -465,7 +469,7 @@ tex["panel"] = img["panel"]
 for n, w, h in (("small", 256, 256), ("card", 128, 128), ("plaque", 512, 128), ("btn_main", 128, 64), ("btn_plain", 128, 64), ("toggle_on", 128, 64), ("toggle_off", 128, 64),
                 ("socket_plain", 128, 128), ("socket_lit", 128, 128), ("ribbon", 256, 128), ("crest", 256, 256), ("tab_on", 128, 128), ("tab_off", 128, 128), ("close", 64, 64), ("slot", 128, 128)):
     tex[n] = pad(n, w, h)
-for n in ("economy", "bags", "farm", "nodes", "threat", "buffs", "procs", "combat", "finder", "flight", "social", "settings"): tex["ic_" + n] = img["ic_" + n]
+for n in ("economy", "bags", "farm", "nodes", "threat", "buffs", "procs", "combat", "finder", "fishing", "flight", "social", "settings"): tex["ic_" + n] = img["ic_" + n]
 # a soft light bar (tinted in code) and a window's darker edges
 y = (np.arange(32) + .5) / 32; b = np.clip(.98 - .42 * y + .30 * np.exp(-((y - .16) / .09) ** 2) - .25 * np.exp(-((y - 1) / .10) ** 2), 0, 1)
 tex["bar"] = Image.fromarray(np.dstack([np.repeat((b * 255)[:, None], 8, 1)] * 3 + [np.full((32, 8), 255.0)]).round().astype("uint8"), "RGBA")

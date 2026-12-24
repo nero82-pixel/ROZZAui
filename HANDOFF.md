@@ -102,7 +102,7 @@ For Myles and Claude to go through together, the next time the game is running. 
 12. [ ] Older, never confirmed: health and mana globes, the water breathing warning, the Battle Shout reminder.
 13. [ ] (shows on ore: confirmed 1.17.1; herbs, range, after a fight and untargeted heals not reported) Sparkle (1.17.0; GatherGlow off first): Map nodes, Sparkle tab, Test, then turn on Herbs and walk up to one. It sits on the plant, goes when picked, comes back after a fight, and heals/buffs with no target still land on you. If nothing shows, `/rozza sparklecheck` next to the herb.
 14. [ ] Travel time (1.18.1): set a map pin, then try a selected quest. The top bar shows how far it is; run towards it and after a few seconds the time shows too. The slot goes when nothing is tracked. If it doesn't show, `/rozza travelcheck`.
-15. [ ] Fishing (1.19.0): equip a pole, stand at water, space casts, space at the splash reels in and the fish goes in the bag, space casts again. Space jumps while running, in a fight, and with the pole away. If not, `/rozza fishcheck` with the line out.
+15. [ ] Fishing (1.19.0): equip a pole, stand at water, space casts, space at the splash reels in and the fish goes in the bag, space casts again. Space jumps while running, in a fight, and with the pole away. If not, `/rozza fishcheck` with the line out. While you fish the splash is loud and music is off; your volumes come back 10 seconds after the last cast and at once in a fight.
 
 ## 5. Forever quirks learned the hard way
 
@@ -455,6 +455,8 @@ Still open, check in game:
 **1.16.2** (/reload): Myles: right-click to turn the camera failed about 40% of the time, wand setting off too.
 - Cause (since 1.13.0): `Move.Attach` turned the mouse on after the alert frames had turned it off, so the invisible proc row (220 x 64, just above the middle of the screen, always shown) swallowed every click there. Alerts are now `quiet = true` in `R:Movable` (procs, pips, skull, breath): no mouse, except while their test runs.
 - Bag glow lasts until you point at the item (Myles's choice): not cleared by closing the bags, kept in the character's record (`rec.fresh`). Turning the setting off and on clears them all.
+
+**1.19.1** (full restart: new emblem): Myles wanted other sounds down and the splash up while fishing. The splash is an ordinary sound effect with no volume of its own, so from the first cast music, ambience, dialog, emotes, pets and footsteps go off and `Sound_SFXVolume` goes to the slider (100%); the main volume isn't touched. Ends 10 seconds after the last line came in, at PLAYER_REGEN_DISABLED, or with the pole away. Held through `R.Game`. Fishing now has a page (toggle, slider) and an emblem. Not yet confirmed in game.
 
 **1.19.0** (full restart: new files): Fishing, Myles's request, just this: pole equipped, space casts, space reels in. `Fishing/Fishing.lua` binds SPACE with `SetOverrideBindingSpell` and, between UNIT_SPELLCAST_CHANNEL_START and _STOP, to `INTERACTTARGET` (soft interact settings held on while the pole is out, plus auto loot). Released while moving, mounted, swimming, dead or fighting (cleared on PLAYER_REGEN_DISABLED, before keys lock). The borrowed game settings moved from `Sparkle.lua` to `Core/Game.lua` (`R.Game:Hold/Release`, `R.db.gameWas`) since both modules use the same ones. ForeverFishing is all rights reserved: read for facts, nothing copied. The auto lure and catch log ideas are dropped unless Myles asks. Not yet confirmed in game.
 

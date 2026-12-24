@@ -25,7 +25,7 @@ If you do use the source ZIP, rename the folder from `ROZZAui-main` to `ROZZAui`
 | Procs | Proc alerts as glowing flank brackets either side of you (burning down as the proc runs out, splitting for charges), or big icons, from your buffs and spell glows, set up for every class, plus any short buff you add yourself. Priest: Shadow Word: Death kill icon with adjustable leeway | MageProcs |
 | Combat cues | Right-click an enemy to shoot your wand, wand sound volume | MeffortSuite (wand) |
 | Target finder | Type names, press Find (from a macro on your bar) to target and mark the nearest match | |
-| Fishing | With a fishing pole equipped, space casts and space reels in | ForeverFishing (one-key fishing) |
+| Fishing | With a fishing pole equipped, space casts and space reels in; other sounds go quiet and the splash gets louder | ForeverFishing (one-key fishing) |
 | Flight timer | Times each flight path and counts down the next time you take it | |
 | Travel time | Distance and time to your map pin or selected quest, in the info strip | |
 | Info strip | Gold (all characters), session gain, bags, durability, AH scan age, with small health and mana globes either side | minimap buttons |

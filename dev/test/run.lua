@@ -1577,7 +1577,8 @@ do -- fishing
   local F, OWN, KEYS = R.modules.fishing, nil, {}
   local sb, ss, cb, inv, inst, info, g, s, ic, mt, sw = SetOverrideBinding, SetOverrideBindingSpell, ClearOverrideBindings, GetInventoryItemID, C_Item.GetItemInfoInstant, R.modules.buffs.SpellInfo, GetCVar, SetCVar, InCombatLockdown, IsMounted, IsSwimming
   local DEF = { SoftTargetInteract = "1", SoftTargetInteractArc = "0", SoftTargetInteractRange = "10", SoftTargetInteractOnlyInRange = "0", SoftTargetNameplateInteract = "0",
-    SoftTargetIconInteract = "1", SoftTargetIconGameObject = "0", nameplateGameObjectMaxDistance = "20", autoLootDefault = "0" }
+    SoftTargetIconInteract = "1", SoftTargetIconGameObject = "0", nameplateGameObjectMaxDistance = "20", autoLootDefault = "0",
+    Sound_MusicVolume = "0.30000001192093", Sound_AmbienceVolume = "0.6", Sound_DialogVolume = "0.7", Sound_SFXVolume = "0.15", Sound_EnableSFX = "1", Sound_MasterVolume = "0.9", Sound_EnableEmoteSounds = "1", Sound_EnablePetSounds = "1" }
   local CV, hand, fight, mounted, swims = {}, 777, false, false, false
   for k, v in pairs(DEF) do CV[k] = v end
   local function locked() assert(not fight, "a key changed in a fight") end
@@ -1622,6 +1623,20 @@ do -- fishing
     FIRE("PLAYER_REGEN_DISABLED"); fight = true; equip(777); fight = false; FIRE("PLAYER_REGEN_ENABLED")
     assert(not KEYS.SPACE and yours(), "pole swapped for a weapon in the fight")
   end)
+  step("fishing: the splash is loud, the rest quiet", function()
+    local function loud() return CV.Sound_SFXVolume == "1" and CV.Sound_MusicVolume == "0" and CV.Sound_AmbienceVolume == "0" and CV.Sound_EnablePetSounds == "0" and CV.Sound_MasterVolume == "0.9" end
+    local function mine() return CV.Sound_SFXVolume == "0.15" and CV.Sound_MusicVolume == DEF.Sound_MusicVolume and CV.Sound_EnablePetSounds == "1" end
+    equip(6256); assert(mine(), "not before you cast")
+    chan(7620); assert(loud()); stop(); assert(loud(), "still loud between casts")
+    chan(7620); FLUSH(); assert(loud(), "cast again in time"); stop(); FLUSH(); assert(mine(), "done fishing")
+    chan(7620); FIRE("PLAYER_REGEN_DISABLED"); assert(mine(), "a fight"); fight = true; stop(); FLUSH(); fight = false; FIRE("PLAYER_REGEN_ENABLED"); assert(mine())
+    chan(7620); assert(loud()); equip(777); assert(yours(), "pole away"); equip(6256); stop()
+    chan(7620); F.db.splash = 50; F:Sound(true); assert(CV.Sound_SFXVolume == "0.5"); F.db.splash = 100
+    FIRE("PLAYER_LOGOUT"); assert(yours()); FIRE("PLAYER_ENTERING_WORLD"); F:Sound(false); FLUSH(); assert(mine())
+    F.db.quiet = false; chan(7620); assert(mine(), "turned off"); stop(); F.db.quiet = true
+    equip(777); assert(yours())
+  end)
+  step("fishing page", function() R.Hub:Open("fishing"); assert(R.Hub.current == "fishing") end)
   step("fishing and sparkle share the game's settings", function()
     local N = R.modules.nodes
     equip(6256); N.db.sparkHerbs = true; N:SparkleChanged(); assert(CV.SoftTargetInteractRange == "40")

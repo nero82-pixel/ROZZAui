@@ -6,7 +6,12 @@
 -- picks the bobber. Addons can't see a bite, so when to press is up to you.
 -- Space is only taken while you could fish: moving, mounted, swimming or in a
 -- fight it jumps as ever, and putting the pole away gives it back.
+--
+-- Sound: from your first cast the rest goes quiet and the splash gets loud, until
+-- you stop fishing. The game has no volume for the splash alone: it's a sound
+-- effect, so other effects nearby get louder with it.
 local _, R = ...
+local W = R.W
 local IsSecret = R.IsSecret
 
 local M = R:NewModule("fishing", {
@@ -15,6 +20,7 @@ local M = R:NewModule("fishing", {
   order = 47,
   desc = "With a fishing pole equipped, space casts and space reels in. Your catch goes straight to your bags.",
   replaces = "ForeverFishing (casting)",
+  defaults = { quiet = true, splash = 100 },
 })
 
 local KEY = "SPACE"
@@ -24,6 +30,30 @@ local WEAPON, POLE = 2, 20
 -- bobber where it lands, and the catch is looted for you
 local GAME = { SoftTargetInteract = "3", SoftTargetInteractArc = "2", SoftTargetInteractRange = "30", autoLootDefault = "1" }
 local ATLEAST = { SoftTargetInteractArc = true, SoftTargetInteractRange = true }
+
+-- off while you fish. Volumes, not the on/off switches: music picks up where it was
+local HUSH = { Sound_MusicVolume = "0", Sound_AmbienceVolume = "0", Sound_DialogVolume = "0",
+  Sound_EnableEmoteSounds = "0", Sound_EnablePetSounds = "0", FootstepSounds = "0" }
+local LINGER = 10 -- seconds after the line comes in before it's over: time for the next cast
+
+-- Turn the sound for fishing on or off
+function M:Sound(on)
+  self.soundRun = (self.soundRun or 0) + 1 -- (an "off" still waiting is out of date)
+  on = on and self.db.quiet and not self.fight or false
+  if not on and not self.loud then return end
+  self.loud = on
+  if not on then return R.Game:Release("fishing sound") end
+  local v = { Sound_EnableSFX = "1", Sound_SFXVolume = string.format("%g", self.db.splash / 100) }
+  for k, x in pairs(HUSH) do v[k] = x end
+  R.Game:Hold("fishing sound", v)
+end
+
+function M:SoundSoon() -- the line is in: off, unless you cast again
+  if not self.loud then return end
+  self.soundRun = (self.soundRun or 0) + 1
+  local n = self.soundRun
+  R:After(LINGER, function() if n == M.soundRun and not M.out then M:Sound(false) end end)
+end
 
 function M.PoleEquipped()
   local id = GetInventoryItemID("player", 16)
@@ -74,6 +104,7 @@ function M:LookPole()
     else
       self.out = false
       R.Game:Release("fishing")
+      self:Sound(false)
     end
   end
   self:Update()
@@ -99,6 +130,24 @@ function M:Why()
   for k, v in pairs(GAME) do s[#s + 1] = k .. " " .. (R.Game.Read(k) or "missing") .. " (want " .. v .. ")" end
   table.sort(s)
   R:Print(table.concat(s, ", "))
+  R:Print("sound: " .. (self.loud and "set for fishing" or "yours") .. ", effects " .. (R.Game.Read("Sound_SFXVolume") or "?") .. ", main volume " .. (R.Game.Read("Sound_MasterVolume") or "?"))
+end
+
+function M:BuildPage(outer)
+  local scroll, page = W.Page(outer)
+  local L = W.Cards(page, { db = function() return M.db end })
+  local function again() if M.loud then M:Sound(true) end end -- hear it straight away
+  L.head("Fishing", "With a fishing pole equipped, space casts, and space again reels in. Space still jumps while you're moving, mounted, swimming or in a fight.")
+  L.caps("Sound")
+  L.toggle(L.card("Hear the splash", "While you fish, music, ambience and voices go quiet and the splash gets louder."), "quiet", function()
+    if M.db.quiet then M:Sound(M.out) else M:Sound(false) end
+  end)
+  W.Slider(L.card("Splash volume", "How loud sound effects go while you fish. Your main volume still counts.", 240),
+    function() return M.db.splash end, function(v) M.db.splash = v; again() end, 10, 100, 5, function(v) return v .. "%" end):SetPoint("RIGHT", -12, 0)
+  L.caps("Good to know")
+  L.card("Other sound effects", "The game has no volume for the splash alone, so fights and spells near you get louder too.", 12)
+  L.card("Your settings", "Your own volumes come back 10 seconds after you last reel in, when a fight starts, or when the pole goes away.", 12)
+  scroll:SetContentHeight(-L.y + 40)
 end
 
 function M:OnEnable()
@@ -112,11 +161,12 @@ function M:OnEnable()
   R:On("PLAYER_STARTED_MOVING", function() M.moving = true; if M.pole then update() end end)
   R:On("PLAYER_STOPPED_MOVING", function() M.moving = false; if M.pole then update() end end)
   R:OnUnit("player", "UNIT_SPELLCAST_CHANNEL_START", function(_, _, id)
-    if M.pole and M:IsFishing(id) then M.out = true; update() end
+    if M.pole and M:IsFishing(id) then M.out = true; update(); M:Sound(true) end
   end)
-  R:OnUnit("player", "UNIT_SPELLCAST_CHANNEL_STOP", function() if M.out then M.out = false; update() end end)
+  R:OnUnit("player", "UNIT_SPELLCAST_CHANNEL_STOP", function() if M.out then M.out = false; update(); M:SoundSoon() end end)
   -- this comes just before the game locks keys for the fight: space must jump in it
-  R:On("PLAYER_REGEN_DISABLED", function() M.fight = true; update() end)
+  -- and you want to hear it
+  R:On("PLAYER_REGEN_DISABLED", function() M.fight = true; update(); M:Sound(false) end)
   R:On("PLAYER_REGEN_ENABLED", function() M.fight = false; look() end)
   look()
   R:Overlaps({ "ForeverFishing" }, "ROZZAui's Fishing module also takes the space bar with a pole out. Turn one of them off.")
