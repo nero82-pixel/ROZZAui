@@ -69,6 +69,7 @@ scene("dock", function() if R.Hub.frame then R.Hub.frame:Hide() end; local b = R
 scene("dock_tucked", function() R.db.ui.dockTucked = true; R.Dock:Apply(); local t = R.Dock.tab; R.db.ui.dockTucked = false; return { t } end)
 scene("strip", function() R.Dock:Apply(); if TICKER then pcall(TICKER) end; R.Strip:Update(true); return { R.Strip.frame } end)
 scene("strip_warlock", function() local c = M.combat or M.procs; pcall(function() M.procs:BuildVitals() end); pcall(function() M.procs:TestVitals() end); return { R.Strip.frame, M.procs.vit } end)
+scene("strip_travel", function() M.travel.Text = function() return R.T.Hex("muted", "Map pin ") .. R.T.Hex("text", "670 yds") .. "   " .. R.T.Hex("goldText", "1m 35s") end; R.Dock:Apply(); R.Strip:Update(true); return { R.Strip.frame } end)
 scene("craft", function() R.SkillUps[4] = 170210; DIFF = 1; R.CraftPanel:Show(4, ProfessionsFrame); return { R.CraftPanel.frame } end)
 scene("craft_plain", function() R.CraftPanel:Show(1, ProfessionsFrame); return { R.CraftPanel.frame } end)
 scene("craft_levels", function()

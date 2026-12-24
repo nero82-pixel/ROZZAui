@@ -101,7 +101,7 @@ For Myles and Claude to go through together, the next time the game is running. 
 11. [ ] The new look (1.16.0, fonts from 1.16.1: titles in a storybook hand, other words in a plain rounded one, not the game's own font): open every page of the main window, the bags, bank, a profession, the auction house, and `/rozza move`. Nothing is a green or white square, no words sit on a frame, everything still drags and clicks (try the close buttons and the tabs), and item tooltips go back to the game's own look after one of ours.
 12. [ ] Older, never confirmed: health and mana globes, the water breathing warning, the Battle Shout reminder.
 13. [ ] (shows on ore: confirmed 1.17.1; herbs, range, after a fight and untargeted heals not reported) Sparkle (1.17.0; GatherGlow off first): Map nodes, Sparkle tab, Test, then turn on Herbs and walk up to one. It sits on the plant, goes when picked, comes back after a fight, and heals/buffs with no target still land on you. If nothing shows, `/rozza sparklecheck` next to the herb.
-14. [ ] Travel time (1.18.0): set a map pin or select a quest and run towards its marker. After about 2 seconds the time shows under the distance, counts down about right, changes within a few seconds of mounting, and goes when you stop.
+14. [ ] Travel time (1.18.1): set a map pin, then try a selected quest. The top bar shows how far it is; run towards it and after a few seconds the time shows too. The slot goes when nothing is tracked. If it doesn't show, `/rozza travelcheck`.
 
 ## 5. Forever quirks learned the hard way
 
@@ -454,6 +454,8 @@ Still open, check in game:
 **1.16.2** (/reload): Myles: right-click to turn the camera failed about 40% of the time, wand setting off too.
 - Cause (since 1.13.0): `Move.Attach` turned the mouse on after the alert frames had turned it off, so the invisible proc row (220 x 64, just above the middle of the screen, always shown) swallowed every click there. Alerts are now `quiet = true` in `R:Movable` (procs, pips, skull, breath): no mouse, except while their test runs.
 - Bag glow lasts until you point at the item (Myles's choice): not cleared by closing the bags, kept in the character's record (`rec.fresh`). Turning the setting off and on clears them all.
+
+**1.18.1** (/reload after 1.18.0): Forever has the floating marker off and its setting removed (`Blizzard_SettingsDefinitions_Frame/Camelot/InterfaceOverrides.lua` makes it a no-op), so 1.18.0 could never show. Myles wanted it in the top bar anyway. `Travel.lua` is now an info strip slot: pin from `C_Map.GetUserWaypoint`, quest from `C_QuestLog.GetNextWaypoint` / `GetQuestsOnMap` / `GetDistanceSqToQuest`, you from `C_Map.GetPlayerMapPosition`, all turned to yards with `GetWorldPosFromMapPos`. `Strip.lua`: a slot text of `false` hides the slot, `hold = true` stops it shrinking while shown. `/rozza travelcheck` says what the game reports. Not yet confirmed in game.
 
 **1.18.0** (full restart: new file): Myles asked for an ETA on the game's map pin / selected quest marker. `Travel/Travel.lua` hangs a text under `SuperTrackedFrame.DistanceText` (the game's own frame; nothing on it is changed) and divides `C_Navigation.GetDistance()` by how fast it dropped over the last 4 seconds. Blank when standing still, not getting closer, over an hour, or while the marker is at the screen edge (the game hides its distance then too). No page, just its Settings card. Not yet confirmed in game.
 

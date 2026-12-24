@@ -2,6 +2,8 @@
 -- Modules add slots with R.Strip:AddSlot(id, { order, text = fn, onClick = fn, tooltip = fn(lines) })
 -- text is asked for every second; every = n asks every n seconds instead, and
 -- R.Strip:Dirty(id) at the next second (for something an event tells you about).
+-- A text of false hides the slot. hold = true: it only gets wider while it shows,
+-- so a number changing every second doesn't jiggle the whole strip.
 local _, R = ...
 local T, W = R.T, R.W
 local Strip = { slots = {} }
@@ -63,7 +65,7 @@ function Strip:Layout()
       cell:SetScript("OnDragStop", function() f:GetScript("OnDragStop")(f) end)
       self.cells[i] = cell
     end
-    cell.slot, cell.shown = slot, nil
+    cell.slot, cell.shown, cell.w = slot, nil, nil
     slot.wait = nil
     cell:SetScript("OnClick", function() if cell.slot.onClick then cell.slot.onClick() end end)
     cell:SetScript("OnEnter", function(self)
@@ -109,30 +111,34 @@ function Strip:Update(all)
       if all or slot.wait <= 0 then
         slot.wait = slot.every or 1
         local ok, txt = R:Try("info strip " .. slot.id, slot.text)
-        txt = ok and txt or "?"
+        if not (ok and txt == false) then txt = ok and txt or "?" end
         if all or cell.shown ~= txt then
           cell.shown = txt
-          cell.text:SetText(txt)
-          local w = cell.text:GetStringWidth() + 20
+          cell:SetShown(txt and true or false)
+          cell.text:SetText(txt or "")
+          local w = txt and cell.text:GetStringWidth() + 20 or 0
+          if slot.hold and txt then w = math.max(w, cell.w or 0) end
           if w ~= cell.w then cell.w = w; cell:SetWidth(w); moved = true end
         end
       end
     end
   end
   if not moved then return end
-  local x = ENDS
+  local x, any = ENDS, false
   for i in ipairs(self.slots) do
     local cell = self.cells[i]
-    if cell then
+    local on = cell and cell.shown ~= false
+    if i > 1 then self.seps[i]:SetShown(on and any) end
+    if on then
       local w = cell.w or 20
-      if i > 1 then
+      if any then
         self.seps[i]:ClearAllPoints()
         self.seps[i]:SetPoint("LEFT", self.frame, "LEFT", x, 0)
         x = x + 1
       end
       cell:ClearAllPoints()
       cell:SetPoint("LEFT", self.frame, "LEFT", x, 0)
-      x = x + w
+      x, any = x + w, true
     end
   end
   self.frame:SetWidth(math.max(60, x + ENDS))

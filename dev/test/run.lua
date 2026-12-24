@@ -1524,41 +1524,54 @@ step("flight timer: learns a route, then counts down", function()
   assert(R.char.flight == nil)
   FL.Now = function() return time() end; TAXI = {}
 end)
-step("travel time: under the game's marker while you get closer", function()
-  local TR = R.modules.travel
-  assert(TR and not TR.frame, "no marker, nothing made")
-  local gt, nav, stf = GetTime, C_Navigation, SuperTrackedFrame
-  local now, d = 7000, 700
+step("travel time: pin and quest in the info strip", function()
+  local TR, ST = R.modules.travel, R.Strip
+  local gt, cmap, sup, ql, vec = GetTime, C_Map, C_SuperTrack, C_QuestLog, CreateVector2D
+  local now, me, pin, quest, trackPin, stop, onMap, land = 7000, 0, nil, nil, false, nil, {}, 1
   GetTime = function() return now end
-  C_Navigation = { GetDistance = function() return d end }
-  SuperTrackedFrame = CreateFrame("Frame", nil, UIParent)
-  SuperTrackedFrame.DistanceText = SuperTrackedFrame:CreateFontString()
-  SuperTrackedFrame.DistanceText:Show()
-  FIRE("NAVIGATION_FRAME_CREATED")
-  assert(TR.frame, "hangs on the marker once it's there")
+  CreateVector2D = function(x, y) return { x = x, y = y } end
+  -- a map 1000 yards across; you walk along x
+  C_Map = { GetBestMapForUnit = function() return 10 end,
+    GetPlayerMapPosition = function() return { x = me / 1000, y = 0 } end,
+    HasUserWaypoint = function() return pin ~= nil end,
+    GetUserWaypoint = function() return pin and { uiMapID = 10, position = { x = pin / 1000, y = 0 } } end,
+    GetWorldPosFromMapPos = function(m, p) return m == 10 and 1 or land, { x = p.x * 1000, y = p.y * 1000 } end }
+  C_SuperTrack = { IsSuperTrackingUserWaypoint = function() return trackPin end, GetSuperTrackedQuestID = function() return quest end }
+  C_QuestLog = { GetNextWaypoint = function() if stop then return 11, stop / 1000, 0 end end,
+    GetQuestsOnMap = function() return onMap end, GetDistanceSqToQuest = function() return 250000, true end,
+    GetTitleForQuestID = function() return "The Missing Diplomat" end }
+  local cell, idx
+  for i, s in ipairs(ST.slots) do if s.id == "travel" then cell, idx = ST.cells[i], i end end
+  assert(cell, "has a slot")
   local function go(secs, speed)
-    for _ = 1, secs * 2 do now = now + 0.5; d = d - speed / 2; TR.frame.__scripts.OnUpdate(TR.frame, 0.5) end
-    return TR.text:GetText()
+    for _ = 1, secs do now = now + 1; me = me + speed; ST:Update() end
+    return cell.shown and (cell.shown:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))
   end
-  local a = go(1, 7); assert(a == "", "too soon to tell: " .. a)
-  a = go(4, 7); print("  running, 665 yards off:", a); assert(a == "1m 35s", a)
-  a = go(5, 14); print("  mounted, 595 yards off:", a); assert(a == "43s", a)
-  a = go(1, 0); assert(a == "", "standing still")
-  a = go(3, -7); assert(a == "", "running away")
-  a = go(5, 14); assert(a ~= "", "back on the way")
-  SuperTrackedFrame.DistanceText:Hide(); a = go(1, 14); assert(a == "", "marker at the screen edge")
-  SuperTrackedFrame.DistanceText:Show(); a = go(1, 14); assert(a ~= "", "straight back")
-  FIRE("SUPER_TRACKING_CHANGED"); assert(TR.text:GetText() == "", "another quest picked")
-  d = 5000; a = go(1, 7); assert(a == "", "starts over")
-  a = go(5, 7); print("  a far quest:", a); assert(a:find("^11m"), a)
-  d = 200; a = go(1, 7); assert(a == "", "the marker moved on: starts over")
-  a = go(4, 0.6); assert(a ~= "")
-  d = 3000; a = go(5, 0.6); assert(a == "", "over an hour")
-  C_Navigation.GetDistance = function() error("not here") end; a = go(1, 7); assert(a == "", "the game won't say")
-  C_Navigation.GetDistance = function() return 0 end; a = go(3, 7); assert(a == "", "no distance")
+  local a = go(2, 7); assert(a == false and not cell:IsShown() and not ST.seps[idx]:IsShown(), "nothing tracked, no slot")
+  local thin = ST.frame:GetWidth()
+  me, pin, trackPin = 0, 700, true
+  a = go(1, 0); print("  pin set:", a); assert(a == "Map pin 700 yds" and cell:IsShown() and ST.seps[idx]:IsShown(), a)
+  assert(ST.frame:GetWidth() > thin, "the strip makes room")
+  a = go(5, 7); print("  running:", a); assert(a == "Map pin 670 yds   1m 35s", a)
+  local wide = cell.w
+  ST:Update(true); assert(cell.shown:find("1m 35s"), "asked twice in one second")
+  a = go(5, 14); print("  mounted:", a); assert(a == "Map pin 600 yds   43s", a)
+  a = go(1, 0); assert(a == "Map pin 600 yds", a); assert(cell.w >= wide, "doesn't shrink while it shows")
+  a = go(3, -7); assert(not a:find("%dm") and not a:find("%ds"), "running away: " .. a)
+  me = pin - 10; a = go(1, 1); assert(a == "Map pin you're there", a)
+  -- a quest: on this map, then with a stop on the way, then only the game's distance
+  me, trackPin, quest, onMap = 0, false, 55, { { questID = 54, x = 0.1, y = 0 }, { questID = 55, x = 0.4, y = 0 } }
+  a = go(4, 7); print("  quest:", a); assert(a:find("^Quest 370 yds   5%ds$"), a)
+  local lines = {}; assert(cell.slot.tooltip(lines) == "Selected quest" and lines[1]:find("Missing Diplomat"))
+  stop = 300; me = 0; a = go(6, 0); assert(a == "Quest 300 yds", a)
+  land = 2; a = go(6, 0); print("  far off:", a); assert(a == "Quest another continent", a)
+  stop, onMap = nil, {}; a = go(6, 0); assert(a == "Quest 500 yds", a)
+  SlashCmdList.ROZZAUI("travelcheck")
+  C_QuestLog.GetDistanceSqToQuest = function() error("no") end; a = go(1, 0); assert(a == false, "the game won't say")
+  quest = nil; a = go(1, 0); assert(a:find("^Map pin"), "a pin that isn't tracked still counts with no quest")
+  pin = nil; a = go(1, 0); assert(a == false and ST.frame:GetWidth() == thin, "gone, and the strip closes up")
   assert(TR.Clock(0.2) == "1s" and TR.Clock(59.4) == "59s" and TR.Clock(59.6) == "1m 00s" and TR.Clock(119) == "2m 00s")
-  TR.frame:Hide()
-  GetTime, C_Navigation, SuperTrackedFrame = gt, nav, stf
+  GetTime, C_Map, C_SuperTrack, C_QuestLog, CreateVector2D = gt, cmap, sup, ql, vec
 end)
 step("farm history row with gold", function()
   local F = R.modules.farm
