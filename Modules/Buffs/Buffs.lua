@@ -90,6 +90,25 @@ M.BUFFS = {
   },
 }
 
+-- Every rank of the buffs that go on other players: { spell ID, level learned },
+-- lowest first. From the game's own data (dev/data/show_buff_ranks.py).
+M.RANKS = {
+  ["Arcane Intellect"] = { { 1459, 1 }, { 1460, 14 }, { 1461, 28 }, { 10156, 42 }, { 10157, 56 } },
+  ["Arcane Brilliance"] = { { 23028, 56 } },
+  ["Power Word: Fortitude"] = { { 1243, 1 }, { 1244, 12 }, { 1245, 24 }, { 2791, 36 }, { 10937, 48 }, { 10938, 60 } },
+  ["Prayer of Fortitude"] = { { 21562, 48 }, { 21564, 60 } },
+  ["Divine Spirit"] = { { 14752, 30 }, { 14818, 40 }, { 14819, 50 }, { 27841, 60 } },
+  ["Prayer of Spirit"] = { { 27681, 60 } },
+  ["Shadow Protection"] = { { 976, 30 }, { 10957, 42 }, { 10958, 56 } },
+  ["Prayer of Shadow Protection"] = { { 27683, 56 } },
+  ["Mark of the Wild"] = { { 1126, 1 }, { 5232, 10 }, { 6756, 20 }, { 5234, 30 }, { 8907, 40 }, { 9884, 50 }, { 9885, 60 } },
+  ["Gift of the Wild"] = { { 21849, 50 }, { 21850, 60 } },
+  ["Blessing of Might"] = { { 19740, 4 }, { 19834, 12 }, { 19835, 22 }, { 19836, 32 }, { 19837, 42 }, { 19838, 52 }, { 25291, 60 } },
+  ["Blessing of Wisdom"] = { { 19742, 14 }, { 19850, 24 }, { 19852, 34 }, { 19853, 44 }, { 19854, 54 }, { 25290, 60 } },
+  ["Blessing of Kings"] = { { 20217, 20 } },
+}
+M.RANK_REACH = 10 -- a player can take ranks learned up to this many levels above them
+
 _G["BINDING_NAME_CLICK ROZZAuiBuffButton:LeftButton"] = "Cast next buff"
 
 local function Class() return select(2, UnitClass("player")) end
@@ -273,6 +292,68 @@ local function Needs(def, unit, refresh)
   return (not left) or (left ~= math.huge and not def.noTimer and left < refresh), left
 end
 
+-- The ranks of a spell you know: { id, level, n = rank }, lowest first
+local function KnownRanks(spell)
+  local all, out = M.RANKS[spell], {}
+  if not all then return out end
+  local top = 0
+  for i, r in ipairs(all) do
+    if (IsPlayerSpell and IsPlayerSpell(r[1])) or (IsSpellKnown and IsSpellKnown(r[1])) then
+      out[#out + 1] = { id = r[1], level = r[2], n = i }; top = i
+    end
+  end
+  -- the game only owns up to your highest: you trained the ones below it too
+  if #out == 1 and top > 1 then
+    out = {}
+    for i = 1, top do out[i] = { id = all[i][1], level = all[i][2], n = i } end
+  end
+  return out
+end
+
+-- Which rank can this player take? Returns ok, rank. ok is false when even
+-- your lowest is too high for them. rank is nil when your highest is fine (or
+-- their level can't be read): that is cast by name, as for yourself.
+-- M.low[guid][spell]: the game refused a rank learned at `level` on them.
+M.low = {}
+function M:RankFor(spell, unit, guid)
+  local ranks = KnownRanks(spell)
+  if #ranks == 0 then return true end
+  local lvl = UnitLevel(unit)
+  if type(lvl) ~= "number" or IsSecret(lvl) or lvl < 1 then lvl = nil end
+  if IsSecret(guid) then guid = nil end
+  local no = guid and M.low[guid] and M.low[guid][spell]
+  if no and no.at ~= lvl then no = nil end -- they've levelled since
+  for i = #ranks, 1, -1 do
+    local r = ranks[i]
+    if (not lvl or r.level <= lvl + M.RANK_REACH) and not (no and r.level >= no.level) then
+      return true, i < #ranks and r or nil
+    end
+  end
+  return false
+end
+
+-- "Target is too low level" just after a click: remember it, so the next rank
+-- down is offered. Returns true if that's what the message was.
+function M:TooLow(msg)
+  local p = self.pressed
+  if not p or IsSecret(msg) or msg ~= SPELL_FAILED_LOWLEVEL or GetTime() - p.at > 3 then return false end
+  self.pressed = nil
+  local cur = p.cur
+  local ranks = KnownRanks(cur.spell)
+  local r = cur.rank or ranks[#ranks]
+  if not r then return false end
+  local lvl = UnitGUID(cur.unit) == cur.guid and UnitLevel(cur.unit) or nil
+  if type(lvl) ~= "number" or IsSecret(lvl) or lvl < 1 then lvl = nil end
+  M.low[cur.guid] = M.low[cur.guid] or {}
+  M.low[cur.guid][cur.spell] = { level = r.level, at = lvl }
+  cur.refused = true
+  M.tried[cur.guid] = nil -- not their doing: no wait
+  if self.watch and self.watch.cur == cur then self.watch.done = true end
+  R:Print(T.Hex("warn", cur.spell .. ": rank " .. r.n .. " is too high for " .. (cur.who or "them") .. ".")
+    .. T.Hex("muted", r.n > 1 and " A lower one is next." or ""))
+  return true
+end
+
 local function UnitLabel(unit)
   local n = UnitName(unit)
   if not n or IsSecret(n) then return "a player" end
@@ -299,8 +380,10 @@ function M:NextGroup(refresh)
         local guid = UnitGUID(m.unit)
         if not Skipped(guid) and Steady(guid, (Reachable(m.unit, spell))) then
           local yes, left = Needs(def, m.unit, refresh)
-          if yes then
-            need[#need + 1] = { unit = m.unit, sub = m.sub, left = left, guid = guid }
+          local ok, rank
+          if yes then ok, rank = self:RankFor(spell, m.unit, guid) end
+          if ok then
+            need[#need + 1] = { unit = m.unit, sub = m.sub, left = left, guid = guid, rank = rank }
             bySub[m.sub] = (bySub[m.sub] or 0) + 1
           end
         end
@@ -311,11 +394,20 @@ function M:NextGroup(refresh)
         if gs then
           local best, bestN = nil, 0
           for sub, n in pairs(bySub) do if n > bestN then best, bestN = sub, n end end
-          if bestN >= 3 then
+          -- one rank for all of them; anyone too low for it: one at a time
+          local fits, grank = true, nil
+          for _, e in ipairs(need) do
+            if e.sub == best then
+              local ok, r = self:RankFor(gs, e.unit, e.guid)
+              if not ok then fits = false
+              elseif r and (not grank or r.level < grank.level) then grank = r end
+            end
+          end
+          if bestN >= 3 and fits then
             for _, e in ipairs(need) do
               if e.sub == best then
                 local _, icon = M.Known(gs)
-                return { def = def, spell = gs, icon = icon, unit = e.unit, guid = e.guid,
+                return { def = def, spell = gs, rank = grank, icon = icon, unit = e.unit, guid = e.guid,
                          who = bestN .. " in " .. (IsInRaid() and ("group " .. best) or "your party"), left = e.left }
               end
             end
@@ -323,7 +415,7 @@ function M:NextGroup(refresh)
         end
         local e = need[1]
         local _, icon = M.Known(spell)
-        return { def = def, spell = spell, icon = icon, unit = e.unit, guid = e.guid, who = UnitLabel(e.unit), left = e.left }
+        return { def = def, spell = spell, rank = e.rank, icon = icon, unit = e.unit, guid = e.guid, who = UnitLabel(e.unit), left = e.left }
       end
     end
   end
@@ -456,27 +548,29 @@ function M:NextNearby(refresh)
     else
       -- the buffs they're missing, and whether any of them reaches: one range
       -- answer per person, so different spells can't flip it every second
-      local due, reach, why = {}, false, nil
+      local due, reach, why, low = {}, false, nil, false
       for _, def in ipairs(self:Defs()) do
         local spell = def.others and On(def) and self:SpellFor(def)
         if spell then
           local yes, left = Needs(def, u, refresh)
           if left and not yes then Remember(guid, def.key, GetTime() + left - refresh) end
           if yes and not left and Has(guid, def.key) then yes = false end
-          if yes then
-            due[#due + 1] = { def = def, spell = spell, left = left }
+          local fits, rank
+          if yes then fits, rank = self:RankFor(spell, u, guid); low = low or not fits end
+          if fits then
+            due[#due + 1] = { def = def, spell = spell, rank = rank, left = left }
             local ok, r = Reachable(u, spell, true)
             if ok then reach = true else why = why or r end
           end
         end
       end
-      if #due == 0 then M.offer = nil; M.why = "target has every buff"
+      if #due == 0 then M.offer = nil; M.why = low and "target is too low level" or "target has every buff"
       elseif not Steady(guid, reach, true) then
         M.offer = nil; M.why = "target " .. (reach and "just came in range" or (why or "out of range"))
       else
         local d = due[1]
         local _, icon = M.Known(d.spell)
-        M.offer = { def = d.def, spell = d.spell, icon = icon, unit = u, guid = guid, who = UnitLabel(u), left = d.left, nearby = true, at = GetTime() }
+        M.offer = { def = d.def, spell = d.spell, rank = d.rank, icon = icon, unit = u, guid = guid, who = UnitLabel(u), left = d.left, nearby = true, at = GetTime() }
         return M.offer
       end
     end
@@ -511,11 +605,15 @@ function M:Why()
       if spell then
         local ok, reason = Reachable(u, spell, true)
         local yes = Needs(def, u, refresh)
+        local fits, rank = self:RankFor(spell, u, guid)
+        local lvl = UnitLevel(u)
         local r = IsSecret(guid) and "can't identify them"
           or Skipped(guid) and "skipped (didn't take it)"
           or not ok and reason
           or not yes and ("already has " .. def.label)
-          or ("would get " .. spell)
+          or not fits and ("too low level for " .. spell)
+          or ("would get " .. spell .. (rank and (" rank " .. rank.n) or ", your highest rank"))
+        r = r .. " (level " .. (IsSecret(lvl) and "hidden" or tostring(lvl)) .. ")"
         say("  " .. UnitLabel(u) .. ": " .. r)
       end
     end
@@ -629,7 +727,7 @@ function M:BuildButton()
   b.sub:SetPoint("TOP", b.label, "BOTTOM", 0, -1)
   b:SetScript("OnEnter", function(s)
     if not s.cur then return end
-    W.Tip(s, s.cur.spell, {
+    W.Tip(s, s.cur.spell .. (s.cur.rank and (" (rank " .. s.cur.rank.n .. ")") or ""), {
       s.cur.left and ("Runs out in " .. SecondsToTime(math.max(0, s.cur.left))) or "Missing",
       T.Hex("muted", s.cur.item and (s.cur.slot and ("Click to put it on your " .. (s.cur.slot == 16 and "main" or "off") .. "-hand weapon.") or "Click to use it.")
         or s.cur.unit and ("Click to cast it on " .. (s.cur.who or "them") .. (s.cur.nearby and " (nearby, not in your group)." or "."))
@@ -638,11 +736,19 @@ function M:BuildButton()
     }, "ANCHOR_RIGHT")
   end)
   b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  -- the game can refuse during the click itself, before `after` runs
+  local function before(s)
+    local cur = s.cur or (s == M.wheelBtn and M.btn.cur)
+    M.pressed = type(cur) == "table" and cur.guid and { cur = cur, at = GetTime() } or nil
+  end
+  b:HookScript("PreClick", before)
   local function after(s)
     local cur = s.cur or (s == M.wheelBtn and M.btn.cur)
     if M.WatchUse then M:WatchUse(cur) end
-    if cur and cur.unit and cur.unit ~= "player" then M:WatchCast(cur) end
-    if cur and cur.guid then
+    local refused = cur and cur.refused
+    if cur and cur.unit and cur.unit ~= "player" and not refused then M:WatchCast(cur) end
+    if refused then M.offer = nil
+    elseif cur and cur.guid then
       M.offer = nil
       local t = M.tried[cur.guid] or { n = 0 }
       t.n, t.at = t.n + 1, GetTime()
@@ -669,6 +775,7 @@ function M:BuildButton()
   wb:RegisterForClicks("AnyDown")
   wb:SetAttribute("useOnKeyDown", true)
   wb:SetAttribute("unit", "player")
+  wb:HookScript("PreClick", before)
   wb:HookScript("PostClick", after)
   self.wheelBtn = wb
 
@@ -687,7 +794,8 @@ function M:Update()
   local cur = self.db.reminder and self:Next() or nil
   local b, wb = self.btn, self.wheelBtn
   -- /rozza debug: say when the button comes and goes, and why
-  local said = cur and (cur.spell .. (cur.who and (" for " .. cur.who) or "")) or nil
+  local name = cur and (cur.spell .. (cur.rank and (" (rank " .. cur.rank.n .. ")") or ""))
+  local said = cur and (name .. (cur.who and (" for " .. cur.who) or "")) or nil
   if said ~= self.lastSaid then
     R:Debug("buff button: " .. (said and ("shows " .. said) or ("hides (" .. (M.why or "nothing due") .. ")")))
     self.lastSaid = said
@@ -715,14 +823,14 @@ function M:Update()
       set("unit", nil)
     else
       set("type", "spell")
-      set("spell", cur.spell)
+      set("spell", cur.rank and cur.rank.id or cur.spell) -- by name = your highest rank
       set("macrotext", nil)
       set("item", nil)
       set("target-slot", nil)
       set("unit", cur.unit or "player")
     end
     b.icon:SetTexture(cur.icon)
-    b.label:SetText(cur.spell)
+    b.label:SetText(name)
     local state = cur.left and ("refresh, " .. SecondsToTime(math.max(0, cur.left), true)) or "missing"
     if cur.item and cur.count and cur.count <= 3 then state = state .. T.Hex("warn", ", " .. cur.count .. " left") end
     if cur.unit then
@@ -799,7 +907,7 @@ function M:BuildPage(outer)
   for _, def in ipairs(defs) do if def.others then castable[#castable + 1] = def.label end end
   if #castable > 0 then
     caps("Other players")
-    toggle(card("Buff your group", "Party and raid members in range, after your own buffs."), "group")
+    toggle(card("Buff your group", "Party and raid members in range, after your own buffs. Lower levels get a rank they can take."), "group")
     toggle(card("Use the group version", "When 3 or more in one group need it and you have the reagent."), "groupSpells")
     toggle(card("Buff your target", "A friendly player you target who isn't in your group, while above " .. (M.db.nearbyMana or 50) .. "% mana."), "nearby")
   end
@@ -849,7 +957,7 @@ function M:OnEnable()
   end)
   -- what became of a click on someone else's buff
   R:On("UI_ERROR_MESSAGE", function(_, msg)
-    if M.watch then M:CastNews("error", msg) end
+    if not M:TooLow(msg) and M.watch then M:CastNews("error", msg) end
     if M.ConsumableError then M:ConsumableError(msg) end
   end)
   R:OnUnit("player", "UNIT_SPELLCAST_SENT", function() if M.watch then M:CastNews("sent") end end)

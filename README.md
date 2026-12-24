@@ -21,7 +21,7 @@ If you do use the source ZIP, rename the folder from `ROZZAui-main` to `ROZZAui`
 | Map nodes | Herb and ore spots you gather, pinned on the world map; a golden sparkle on the herb or ore you're near (off until you turn it on) | Playfulls Nodes |
 | Threat | Small threat meter in combat, tiny DPS meter | ForeverThreat |
 | Social | Thanks people who buff you (limits you set: per person, every N seconds, or "thank everyone" spaced out), emote wheel on the ` key | TFTB, EmoteForever |
-| Buffs | Missing-buff reminder for you, your group and your target, plus food, flasks, oils and poisons: click, key or mouse wheel to cast (out of combat only). Bold warning when water breathing is about to run out | BuffTap |
+| Buffs | Missing-buff reminder for you, your group and your target (lower levels get a rank they can take), plus food, flasks, oils and poisons: click, key or mouse wheel to cast (out of combat only). Bold warning when water breathing is about to run out | BuffTap |
 | Procs | Proc alerts as glowing flank brackets either side of you (burning down as the proc runs out, splitting for charges), or big icons, from your buffs and spell glows, set up for every class, plus any short buff you add yourself. Priest: Shadow Word: Death kill icon with adjustable leeway | MageProcs |
 | Combat cues | Right-click an enemy to shoot your wand, wand sound volume | MeffortSuite (wand) |
 | Target finder | Type names, press Find (from a macro on your bar) to target and mark the nearest match | |

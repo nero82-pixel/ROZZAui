@@ -851,6 +851,64 @@ do
     local o = table.concat(BU:Why(), "\n"); assert(o:find("the icon lately"), "buffcheck lists comings and goings")
     GetTime = gt; BU.seen, BU.has, BU.tried = {}, {}, {}; BU.offer = nil; BU.watch = nil; BU:Update()
   end)
+  step("ranks: lower levels get a rank they can take", function()
+    local ul, LV = UnitLevel, { target = 60 }
+    UnitLevel = function(u) return LV[u] or ul(u) end
+    SPELL_FAILED_LOWLEVEL = "Target is too low level"
+    for _, id in ipairs({ 1460, 1461, 10156, 10157 }) do KNOWN[id] = true end
+    UAURAS.target = {}; BU:NewTarget()
+    local function got() BU:Update(); if not BU.btn:GetAttribute("type") then return nil end return BU.btn:GetAttribute("spell"), BU.wheelBtn:GetAttribute("spell") end
+    for lvl, want in pairs({ [60] = "Arcane Intellect", [46] = "Arcane Intellect", [45] = 10156, [32] = 10156, [31] = 1461, [18] = 1461, [17] = 1460, [4] = 1460, [3] = 1459, [1] = 1459, [-1] = "Arcane Intellect" }) do
+      LV.target = lvl; local a, b = got(); assert(a == want and b == want, "level " .. lvl .. " got " .. tostring(a))
+    end
+    LV.target = 17; got(); assert(BU.btn.label:GetText() == "Arcane Intellect (rank 2)", BU.btn.label:GetText())
+    assert(table.concat(BU:Why(), "\n"):find("would get Arcane Intellect rank 2 (level 17)", 1, true))
+    -- only the highest rank is listed as known: the lower ones are still used
+    for _, id in ipairs({ 1459, 1460, 1461, 10156 }) do KNOWN[id] = false end
+    SPELLS["Arcane Intellect"][1] = 10157 -- a name gives the highest rank
+    assert(got() == 1460, "only the top one listed")
+    SPELLS["Arcane Intellect"][1] = 1459
+    for _, id in ipairs({ 1459, 1460, 1461, 10156 }) do KNOWN[id] = true end
+    -- refused anyway, during the click and after it: one rank down each time, no wait
+    LV.target = 45; assert(got() == 10156)
+    local b = BU.btn
+    b:GetScript("PreClick")(b); FIRE("UI_ERROR_MESSAGE", 1, SPELL_FAILED_LOWLEVEL); b:GetScript("PostClick")(b)
+    assert(got() == 1461, "one down")
+    b:GetScript("PreClick")(b); b:GetScript("PostClick")(b); FIRE("UI_ERROR_MESSAGE", 1, SPELL_FAILED_LOWLEVEL)
+    assert(got() == 1460, "two down")
+    LV.target = 46; assert(got() == "Arcane Intellect", "levelled up: a fresh look"); LV.target = 45
+    -- the message without a click of ours means nothing
+    BU.low, BU.pressed = {}, nil; FIRE("UI_ERROR_MESSAGE", 1, SPELL_FAILED_LOWLEVEL); assert(got() == 10156)
+    -- hidden level: highest rank
+    issecretvalue = function(v) return v == "SECRET" end
+    LV.target = "SECRET"; assert(got() == "Arcane Intellect"); BU:Why(); issecretvalue = nil
+    -- too low for any rank: not offered
+    local all = BU.RANKS["Arcane Intellect"]; BU.RANKS["Arcane Intellect"] = { { 10157, 56 } }
+    LV.target = 20; assert(got() == nil and BU.why == "target is too low level", BU.why); BU.RANKS["Arcane Intellect"] = all
+    -- a group: Brilliance only if everyone who needs it can take it
+    BU.db.nearby = false
+    INV[3] = { size = 4, [1] = { id = 17020, count = 5, q = 1 } }
+    UAURAS.party1, UAURAS.party2, UAURAS.party4 = {}, {}, {}
+    LV.party1, LV.party2, LV.party4 = 50, 50, 50
+    assert(got() == "Arcane Brilliance", "all high enough")
+    LV.party4 = 12; assert(got() == "Arcane Intellect", "one is too low: one at a time")
+    LV.party1 = 12; assert(got() == 1460 and b:GetAttribute("unit") == "party1")
+    INV[3] = nil; for _, u in ipairs({ "party1", "party2", "party4" }) do UAURAS[u]["Arcane Intellect"] = GetTime() + 1700 end
+    -- yourself: always by name
+    PAURAS["Arcane Intellect"] = nil; assert(got() == "Arcane Intellect" and b:GetAttribute("unit") == "player")
+    PAURAS["Arcane Intellect"] = GetTime() + 1700
+    for _, id in ipairs({ 1460, 1461, 10156, 10157 }) do KNOWN[id] = nil end
+    UnitLevel = ul; BU.low, BU.tried, BU.watch, BU.pressed = {}, {}, nil, nil; BU:Update()
+  end)
+  step("ranks: every buff for others has its list", function()
+    for _, defs in pairs(BU.BUFFS) do for _, d in ipairs(defs) do if d.others then
+      local names = { d.group }; for _, s in ipairs(d.spells) do names[#names + 1] = s end
+      for _, s in ipairs(names) do
+        local r = assert(BU.RANKS[s], s)
+        for i = 2, #r do assert(r[i][2] > r[i - 1][2], s) end
+      end
+    end end end
+  end)
   step("group page", function() R.Hub.pages.buffs = nil; R.Hub:Open("buffs") end)
   BU.db.nearby = false; BU.tried = {}
   IsInGroup, GetNumSubgroupMembers, UnitExists, UnitName, UnitGUID = oIG, oSub, oUE, oUN, oGUID

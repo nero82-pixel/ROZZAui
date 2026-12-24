@@ -384,6 +384,7 @@ end
 function IsPlayerSpell(id) return KNOWN[id] == true end
 function IsSpellKnown(id) return KNOWN[id] == true end
 PAURAS = {}
+UnitLevel = UnitLevel or function() return 60 end
 C_UnitAuras = C_UnitAuras or {}
 C_UnitAuras.GetAuraDataBySpellName = function(unit, name) local a = PAURAS[name]; if a then return { name = name, expirationTime = a } end end
 function GetWeaponEnchantInfo() return false end

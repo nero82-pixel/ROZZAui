@@ -103,6 +103,7 @@ For Myles and Claude to go through together, the next time the game is running. 
 13. [ ] (shows on ore: confirmed 1.17.1; herbs, range, after a fight and untargeted heals not reported) Sparkle (1.17.0; GatherGlow off first): Map nodes, Sparkle tab, Test, then turn on Herbs and walk up to one. It sits on the plant, goes when picked, comes back after a fight, and heals/buffs with no target still land on you. If nothing shows, `/rozza sparklecheck` next to the herb.
 14. [ ] Travel time (1.18.1): set a map pin, then try a selected quest. The top bar shows how far it is; run towards it and after a few seconds the time shows too. The slot goes when nothing is tracked. If it doesn't show, `/rozza travelcheck`.
 15. [ ] Fishing (1.19.0): equip a pole, stand at water, space casts, space at the splash reels in and the fish goes in the bag, space casts again. Space jumps while running, in a fight, and with the pole away. If not, `/rozza fishcheck` with the line out. While you fish the splash is loud and music is off; your volumes come back 10 seconds after the last cast and at once in a fight.
+16. [ ] Buff ranks (1.19.2): target a low-level friendly player (Buff your target on). The icon names a lower rank and it lands. If not, `/rozza buffcheck` with them targeted.
 
 ## 5. Forever quirks learned the hard way
 
@@ -455,6 +456,8 @@ Still open, check in game:
 **1.16.2** (/reload): Myles: right-click to turn the camera failed about 40% of the time, wand setting off too.
 - Cause (since 1.13.0): `Move.Attach` turned the mouse on after the alert frames had turned it off, so the invisible proc row (220 x 64, just above the middle of the screen, always shown) swallowed every click there. Alerts are now `quiet = true` in `R:Movable` (procs, pips, skull, breath): no mouse, except while their test runs.
 - Bag glow lasts until you point at the item (Myles's choice): not cleared by closing the bags, kept in the character's record (`rec.fresh`). Turning the setting off and on clears them all.
+
+**1.19.2** (/reload after 1.19.1): Myles: buffs weren't downranking for low-level targets. They were cast by name, which is always the highest rank. `Buffs.lua` `M.RANKS` lists every rank's ID and level (from the game's data, `dev/data/show_buff_ranks.py`); `M:RankFor` picks the highest known rank learned at most 10 levels above the target, cast by ID; your highest is still cast by name. "Target is too low level" after our click (`M:TooLow`, `M.low`) drops one more rank with no wait. Group versions only when everyone who needs it can take them. The icon says "(rank 2)"; `/rozza buffcheck` shows the target's level and rank. The 10-level rule is Classic's, not confirmed on Forever, nor is any of this in game yet.
 
 **1.19.1** (full restart: new emblem): Myles wanted other sounds down and the splash up while fishing. The splash is an ordinary sound effect with no volume of its own, so from the first cast music, ambience, dialog, emotes, pets and footsteps go off and `Sound_SFXVolume` goes to the slider (100%); the main volume isn't touched. Ends 10 seconds after the last line came in, at PLAYER_REGEN_DISABLED, or with the pole away. Held through `R.Game`. Fishing now has a page (toggle, slider) and an emblem. Not yet confirmed in game.
 
