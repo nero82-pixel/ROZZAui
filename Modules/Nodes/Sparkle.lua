@@ -190,47 +190,11 @@ function M:LookNear()
 end
 
 ---------------------------------------------------------------------------
--- The game settings: ours while it's on, yours otherwise
+-- The game settings: ours while it's on, yours otherwise (Core/Game.lua)
 ---------------------------------------------------------------------------
-local Get, Set = (C_CVar and C_CVar.GetCVar) or GetCVar, (C_CVar and C_CVar.SetCVar) or SetCVar
-local function Same(a, b) return a == b or (tonumber(a) ~= nil and tonumber(a) == tonumber(b)) end
-local function Read(k)
-  local ok, v = pcall(Get or GetCVar, k)
-  if ok and v ~= nil and not IsSecret(v) then return tostring(v) end
-end
-local function Enough(k, now, v)
-  return Same(now, v) or (ATLEAST[k] and (tonumber(now) or 0) >= tonumber(v))
-end
-local function Put(k, v)
-  if not Same(Read(k), v) then pcall(Set or SetCVar, k, v) end
-  return Same(Read(k), v)
-end
-
-function M:GiveBack()
-  local was = self.db.gameWas
-  if not was then return end
-  for k, v in pairs(was) do if Put(k, v) then was[k] = nil end end -- (one that wouldn't go back is tried again)
-  if not next(was) then self.db.gameWas = nil end
-end
-
 function M:ApplySparkle()
-  if InCombatLockdown() then return end -- these can't change in a fight: done when it ends
-  if self:SparkleOn() then
-    local was = self.db.gameWas or {}
-    self.db.gameWas = was
-    for k, v in pairs(GAME) do
-      local now = Read(k)
-      if now then
-        if not Enough(k, now, v) then
-          if was[k] == nil then was[k] = now end
-          Put(k, v)
-        end
-      end
-    end
-  else
-    self:GiveBack()
-  end
-  self:LookNear()
+  if self:SparkleOn() then R.Game:Hold("sparkle", GAME, ATLEAST) else R.Game:Release("sparkle") end
+  if not InCombatLockdown() then self:LookNear() end
 end
 
 function M:SparkleChanged()
@@ -262,13 +226,13 @@ function M:WhySparkle()
   R:Print("nameplate: " .. (Plate("softinteract") and "yes" or ok and locked and "there, but closed to addons" or "none") .. "  |  showing: " .. (self.sparkOn and "yes" or "no"))
   local s = {}
   for k, v in pairs(GAME) do
-    local now = Read(k)
-    if not (now and Enough(k, now, v)) then s[#s + 1] = k .. " " .. (now or "missing") .. " (want " .. v .. ")" end
+    local now = R.Game.Read(k)
+    if not (now and R.Game.Enough(now, v, ATLEAST[k])) then s[#s + 1] = k .. " " .. (now or "missing") .. " (want " .. v .. ")" end
   end
   table.sort(s)
   R:Print("game settings: " .. (#s == 0 and "all set" or table.concat(s, ", ")))
   local o = {}
-  for _, k in ipairs({ "nameplateShowAll", "nameplateMaxDistance", "nameplateGameObjectMaxDistance", "SoftTargetNameplateSize" }) do o[#o + 1] = k .. " " .. (Read(k) or "missing") end
+  for _, k in ipairs({ "nameplateShowAll", "nameplateMaxDistance", "nameplateGameObjectMaxDistance", "SoftTargetNameplateSize" }) do o[#o + 1] = k .. " " .. (R.Game.Read(k) or "missing") end
   R:Print("yours: " .. table.concat(o, ", "))
 end
 
@@ -307,7 +271,6 @@ function M:EnableSparkle()
   end)
   R:On("PLAYER_REGEN_ENABLED", function() M:ApplySparkle() end)
   R:On("PLAYER_ENTERING_WORLD", function() lastGUID = nil; R:After(1, function() M:ApplySparkle() end) end)
-  R:On("PLAYER_LOGOUT", function() M:GiveBack() end)
   local on, rival = self:SparkleOn()
   if not on and rival then self:SparkleChanged() end
 end

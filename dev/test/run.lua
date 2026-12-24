@@ -1573,6 +1573,66 @@ step("travel time: pin and quest in the info strip", function()
   assert(TR.Clock(0.2) == "1s" and TR.Clock(59.4) == "59s" and TR.Clock(59.6) == "1m 00s" and TR.Clock(119) == "2m 00s")
   GetTime, C_Map, C_SuperTrack, C_QuestLog, CreateVector2D = gt, cmap, sup, ql, vec
 end)
+do -- fishing
+  local F, OWN, KEYS = R.modules.fishing, nil, {}
+  local sb, ss, cb, inv, inst, info, g, s, ic, mt, sw = SetOverrideBinding, SetOverrideBindingSpell, ClearOverrideBindings, GetInventoryItemID, C_Item.GetItemInfoInstant, R.modules.buffs.SpellInfo, GetCVar, SetCVar, InCombatLockdown, IsMounted, IsSwimming
+  local DEF = { SoftTargetInteract = "1", SoftTargetInteractArc = "0", SoftTargetInteractRange = "10", SoftTargetInteractOnlyInRange = "0", SoftTargetNameplateInteract = "0",
+    SoftTargetIconInteract = "1", SoftTargetIconGameObject = "0", nameplateGameObjectMaxDistance = "20", autoLootDefault = "0" }
+  local CV, hand, fight, mounted, swims = {}, 777, false, false, false
+  for k, v in pairs(DEF) do CV[k] = v end
+  local function locked() assert(not fight, "a key changed in a fight") end
+  SetOverrideBinding = function(o, _, k, c) if o ~= F.owner then return sb(o, _, k, c) end locked(); KEYS[k] = c end
+  SetOverrideBindingSpell = function(o, _, k, c) assert(o == F.owner); locked(); KEYS[k] = "SPELL " .. c end
+  ClearOverrideBindings = function(o) if o ~= F.owner then return cb(o) end locked(); KEYS = {} end
+  GetInventoryItemID = function(u, slot) if slot == 16 then return hand end return inv(u, slot) end
+  C_Item.GetItemInfoInstant = function(x) if x == 6256 then return x, "", "", "", 1, 2, 20 elseif x == 777 then return x, "", "", "", 1, 2, 10 end return inst(x) end
+  R.modules.buffs.SpellInfo = function(x) if x == 7620 or x == 18248 then return "Fishing" elseif x == 5143 then return "Arcane Missiles" end return info(x) end
+  GetCVar = function(k) return CV[k] end
+  SetCVar = function(k, v) assert(not fight); CV[k] = v end
+  InCombatLockdown = function() return fight end
+  IsMounted = function() return mounted end
+  IsSwimming = function() return swims end
+  local function yours() for k, v in pairs(DEF) do assert(CV[k] == v, k .. " " .. tostring(CV[k])) end return true end
+  local function equip(id) hand = id; FIRE("PLAYER_EQUIPMENT_CHANGED", 16) end
+  local function chan(id) FIRE("UNIT_SPELLCAST_CHANNEL_START", "player", "g", id) end
+  local function stop() FIRE("UNIT_SPELLCAST_CHANNEL_STOP", "player", "g", 7620) end
+  step("fishing: no pole, space is yours", function()
+    FIRE("PLAYER_ENTERING_WORLD"); chan(7620); assert(not KEYS.SPACE and yours()); stop()
+    FIRE("PLAYER_STARTED_MOVING"); FIRE("PLAYER_STOPPED_MOVING"); assert(not KEYS.SPACE)
+  end)
+  step("fishing: space casts, reels in, casts again", function()
+    equip(6256); assert(KEYS.SPACE == "SPELL Fishing", tostring(KEYS.SPACE))
+    assert(CV.SoftTargetInteract == "3" and CV.SoftTargetInteractRange == "30" and CV.autoLootDefault == "1")
+    chan(7620); assert(KEYS.SPACE == "INTERACTTARGET"); stop(); assert(KEYS.SPACE == "SPELL Fishing")
+    chan(18248); assert(KEYS.SPACE == "INTERACTTARGET", "a higher rank"); stop()
+    chan(5143); assert(KEYS.SPACE == "SPELL Fishing", "not the line"); stop()
+    SlashCmdList.ROZZAUI("fishcheck")
+  end)
+  step("fishing: space jumps when you can't fish", function()
+    FIRE("PLAYER_STARTED_MOVING"); assert(not KEYS.SPACE); FIRE("PLAYER_STOPPED_MOVING"); assert(KEYS.SPACE)
+    mounted = true; FIRE("PLAYER_MOUNT_DISPLAY_CHANGED"); assert(not KEYS.SPACE)
+    mounted = false; FIRE("PLAYER_MOUNT_DISPLAY_CHANGED"); assert(KEYS.SPACE)
+    FIRE("PLAYER_STARTED_MOVING"); swims = true; FIRE("PLAYER_STOPPED_MOVING"); assert(not KEYS.SPACE)
+    FIRE("PLAYER_STARTED_MOVING"); swims = false; FIRE("PLAYER_STOPPED_MOVING"); assert(KEYS.SPACE)
+  end)
+  step("fishing: a fight in the middle", function()
+    chan(7620); FIRE("PLAYER_REGEN_DISABLED"); assert(not KEYS.SPACE, "jumps in the fight")
+    fight = true; stop(); FIRE("PLAYER_STARTED_MOVING"); FIRE("PLAYER_STOPPED_MOVING"); equip(777); equip(6256); assert(not KEYS.SPACE)
+    fight = false; FIRE("PLAYER_REGEN_ENABLED"); assert(KEYS.SPACE == "SPELL Fishing")
+    FIRE("PLAYER_REGEN_DISABLED"); fight = true; equip(777); fight = false; FIRE("PLAYER_REGEN_ENABLED")
+    assert(not KEYS.SPACE and yours(), "pole swapped for a weapon in the fight")
+  end)
+  step("fishing and sparkle share the game's settings", function()
+    local N = R.modules.nodes
+    equip(6256); N.db.sparkHerbs = true; N:SparkleChanged(); assert(CV.SoftTargetInteractRange == "40")
+    equip(777); assert(CV.SoftTargetInteract == "3" and CV.SoftTargetIconGameObject == "1" and CV.autoLootDefault == "0", "the sparkle still has its own")
+    equip(6256); N.db.sparkHerbs = false; N:SparkleChanged(); assert(CV.SoftTargetInteract == "3" and CV.SoftTargetIconGameObject == "0")
+    FIRE("PLAYER_LOGOUT"); assert(yours() and not R.db.gameWas)
+    FIRE("PLAYER_ENTERING_WORLD"); FLUSH(); assert(CV.SoftTargetInteract == "3", "back after a reload")
+    equip(777); assert(yours() and not R.db.gameWas and not KEYS.SPACE)
+  end)
+  SetOverrideBinding, SetOverrideBindingSpell, ClearOverrideBindings, GetInventoryItemID, C_Item.GetItemInfoInstant, R.modules.buffs.SpellInfo, GetCVar, SetCVar, InCombatLockdown, IsMounted, IsSwimming = sb, ss, cb, inv, inst, info, g, s, ic, mt, sw
+end
 step("farm history row with gold", function()
   local F = R.modules.farm
   table.insert(F.db.history, 1, { started = time() - 3600, duration = 3600, zone = "Duskwood", money = 12345, vendor = 50000, best = 80000, items = 42, top = "Linen Cloth" })
@@ -2394,7 +2454,7 @@ do -- the sparkle
   step("sparkle: off, it touches nothing", function() FIRE("PLAYER_ENTERING_WORLD"); FLUSH(); near(1618, "Peacebloom", plate); assert(yours() and not N.sparkOn and not N.spark) end)
   step("sparkle: on a herb", function()
     N.db.sparkHerbs = true; N:SparkleChanged()
-    assert(CV.SoftTargetIconGameObject == "1" and CV.nameplateGameObjectMaxDistance == "40" and CV.SoftTargetInteract == "3" and CV.SoftTargetNameplateInteract == "1" and N.db.gameWas.SoftTargetInteract == "1")
+    assert(CV.SoftTargetIconGameObject == "1" and CV.nameplateGameObjectMaxDistance == "40" and CV.SoftTargetInteract == "3" and CV.SoftTargetNameplateInteract == "1" and R.db.gameWas.SoftTargetInteract == "1")
     assert(N.sparkOn == plate and N.spark:IsShown() and N.spark:GetParent() == plate)
   end)
   step("sparkle: moves on, ignores other things", function()
@@ -2427,14 +2487,14 @@ do -- the sparkle
     SlashCmdList.ROZZAUI("sparklecheck")
   end)
   step("sparkle: your settings come back", function()
-    FIRE("PLAYER_LOGOUT"); assert(yours() and not N.db.gameWas)
-    FIRE("PLAYER_ENTERING_WORLD"); FLUSH(); assert(CV.SoftTargetInteract == "3" and N.db.gameWas.SoftTargetInteractRange == "10")
+    FIRE("PLAYER_LOGOUT"); assert(yours() and not R.db.gameWas)
+    FIRE("PLAYER_ENTERING_WORLD"); FLUSH(); assert(CV.SoftTargetInteract == "3" and R.db.gameWas.SoftTargetInteractRange == "10")
     fight = true; N.db.sparkHerbs, N.db.sparkOre = false, false; N:SparkleChanged(); assert(CV.SoftTargetInteract == "3", "not in a fight")
-    fight = false; FIRE("PLAYER_REGEN_ENABLED"); assert(yours() and not N.db.gameWas)
+    fight = false; FIRE("PLAYER_REGEN_ENABLED"); assert(yours() and not R.db.gameWas)
   end)
   step("sparkle: a longer distance of yours stays", function()
     CV.nameplateGameObjectMaxDistance = "60"; N.db.sparkHerbs = true; N:SparkleChanged()
-    assert(CV.nameplateGameObjectMaxDistance == "60" and N.db.gameWas.nameplateGameObjectMaxDistance == nil)
+    assert(CV.nameplateGameObjectMaxDistance == "60" and R.db.gameWas.nameplateGameObjectMaxDistance == nil)
     N.db.sparkHerbs = false; N:SparkleChanged(); assert(CV.nameplateGameObjectMaxDistance == "60")
     CV.nameplateGameObjectMaxDistance = "20"; assert(yours())
   end)
