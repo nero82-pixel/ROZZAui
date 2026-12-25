@@ -299,12 +299,11 @@ function M:BuildDeathOptions(card, caps, toggle)
   W.Button(tr, "Test", "primary", function() M:TestDeath() end):SetPoint("RIGHT", -12, 0)
 end
 
--- Priest section of the Procs page. Holy Fire's proc that makes the next
--- Holy Nova free isn't listed yet: its buff name on Forever is still unknown
--- (/rozza proccheck with it up will show it).
+-- Priest section of the Procs page. Holy Fire's proc that makes the next Holy
+-- Nova free is the buff "Holy Purpose" (1284536, from the game's data).
 M:Class("PRIEST", {
   name = "Priest",
-  -- not checked in game yet; the Holy Fire -> free Holy Nova proc still needs its buff name (proccheck)
+  -- not checked in game yet
   procs = {
     { key = "surge", label = "Surge of Light",
       desc = "A healing crit: your next Smite or Flash Heal is instant and free.",
@@ -313,6 +312,10 @@ M:Class("PRIEST", {
     { key = "clearcasting", label = "Clearcasting",
       desc = "Holy Concentration: your next heal costs less mana.",
       auras = { "Clearcasting", "Holy Concentration" }, art = "clearcast", side = "right" },
+    { key = "holypurpose", label = "Holy Purpose",
+      desc = "Holy Fire's damage made your next Holy Nova free (a rare one).",
+      auras = { "Holy Purpose" }, ids = { 1284536 }, art = "holy", side = "top",
+      free = { "Holy Nova" } },
   },
   minis = {
     { key = "spirittap", label = "Spirit Tap", spot = "left", startOff = true,
