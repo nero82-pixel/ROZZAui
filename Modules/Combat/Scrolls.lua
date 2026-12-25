@@ -169,8 +169,9 @@ function M:PlaceOver(o)
     b.over, b.bag, b.slot = o, bag, slot
     Aim(b)
     b:ClearAllPoints(); b:SetAllPoints(o)
-    b:SetFrameStrata(o:GetFrameStrata() or "HIGH")
-    b:SetFrameLevel(math.min(9000, (o:GetFrameLevel() or 1) + 50))
+    -- a layer above the bag window (HIGH), not just a higher level: the game
+    -- raises that window as a whole, over anything else on its own layer
+    b:SetFrameStrata("DIALOG")
     b:Show()
     Trace("placed: shown", b:IsShown(), "visible", b:IsVisible(), "mouse", b:IsMouseEnabled(), b:GetFrameStrata(), b:GetFrameLevel(), "item", o:GetFrameStrata(), o:GetFrameLevel(),
       "size", math.floor(b:GetWidth() or 0), math.floor(b:GetHeight() or 0))

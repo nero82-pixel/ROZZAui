@@ -3563,7 +3563,9 @@ step("mage scrolls: right-click to comprehend, Alt to find", function()
   for _, s in ipairs({ "OnClick", "OnDragStart", "OnReceiveDrag", "OnEnter", "OnLeave" }) do cell:SetScript(s, function(_, x) did[#did + 1] = s .. (type(x) == "string" and ":" .. x or "") end) end
   local function point(slot) if btn.over then CT:HideScroll() end cur = slot; CT:OverItem(cell); return btn:IsShown() and btn.over == cell end
   local function run(s, ...) local fn = btn:GetScript(s); if fn then fn(btn, ...) end end
+  local strata; btn.SetFrameStrata = function(_, s) strata = s end
   assert(point(1), "over the scroll")
+  assert(strata == "DIALOG", "a layer above the bags: the game raises the bag window over its own layer")
   assert(btn:GetAttribute("*type2") == "spell" and btn:GetAttribute("*spell2") == 1296017 and btn:GetAttribute("target-bag") == 0 and btn:GetAttribute("target-slot") == 1)
   -- everything but the right button goes to the item
   run("OnEnter"); run("OnDragStart"); run("OnReceiveDrag"); run("PreClick", "LeftButton"); run("PostClick", "LeftButton")
