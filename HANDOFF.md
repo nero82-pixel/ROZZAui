@@ -1,36 +1,33 @@
 # ROZZAui handoff
 
-ROZZAui is Myles's all-in-one, modular addon for **World of Warcraft: Forever** (WoW's Forever realms, run on the modern "Mainline" client: interface 16001/16000). It replaces most of his other addons with one simple, good-looking, non-intrusive UI that grows a module at a time. This file is everything a new session needs to carry on.
+ROZZAui is Myles's all-in-one, modular addon for **World of Warcraft: Forever** (WoW's Forever realms, run on the modern "Mainline" client: interface 16001/16000). It replaces most of their other addons with one simple, good-looking, non-intrusive UI that grows a module at a time. Only Myles and a friend use it. This file is everything a new session needs to carry on.
 
-Version at handoff: **1.6.1** (1.5.0 pushed to GitHub 2026-12-13 on Myles's say-so; latest version is in the toc; 1.10.2 is the last one pushed) (`## Version:` in `ROZZAui.toc`).
+Version at handoff: **2.0.0** (2026-12-25), tested, installed on Myles's PC and pushed to GitHub on their say-so.
 
 ---
 
-## 1. Read this first: where the latest code is
+## 1. Read this first
 
-GitHub `main` has **1.10.2**; anything newer is only on Myles's PC until they say push (a push rebuilds the "latest" release zip). The repo moved to `https://github.com/nero82-pixel/ROZZAui` (the old lower-case URL still redirects).
-
-Next session (local, on his PC "Gaming"): pull `main`, read this file, then copy straight into the install folder:
-
-```
-C:\Program Files (x86)\World of Warcraft\_forever_\Interface\AddOns\ROZZAui\
-```
-
-Earlier sessions ran in the cloud and couldn't reach his PC, so installs went via GitHub. A local session can copy changed files straight in (keep the folder layout from `ROZZAui.toc`).
-
-**Next up:** the 1.12.0 to 1.16.0 work (the audit Myles approved 2026-12-22, then the new look) needs checking in game: run the **In-game test checklist** (section 4) with Myles. Then 2.0: Fishing (1.19.0) and Graphics (1.21.0) are built; Myles is thinking about warlock tools (what they use of WarlockKit) for Class tools. Minimap pins are NOT wanted. Fresh-character test still to do.
-
-Work from the repo. Buffs and the Target finder were confirmed in game 2026-12-12 (target buffing too).
+- **Where it is:** the repo is `Documents\GitHub\ROZZAui` on Myles's PC, branch `main`, GitHub `nero82-pixel/ROZZAui`. Work in the repo and copy into the game with `dev\install.ps1`. At 2.0.0 the PC, the game folder and GitHub are the same; later on, check `git status` for commits not pushed.
+- **What 2.0 is:** everything planned for it is built (Fishing 1.19, Class tools and mage scrolls 1.20, Graphics 1.21). 2.0.0 itself only adds the dev scripts and this file.
+- **Next up, when Myles raises it:** warlock tools on the Class tools page. They use the WarlockKit addon (soul shards, curses, demons, stones) and will play the warlock first to see what they really use of it: ask that before designing. Section 8 has the rest.
+- **How they work:** short requests, often with a screenshot; they test in game and say what happened. They like a mockup before a big visual change. Don't ask again about something they passed over.
 
 ## 2. Working rules (Myles's)
 
-- **Install after every change**: copy the changed files into the AddOns folder above, then tell him what to do in game:
-  - `/reload` for changed `.lua` files;
-  - a **full restart of WoW** when a file is added to the `.toc` or `Bindings.xml` changes (the game only reads those at start-up).
-- Bump `## Version:` in `ROZZAui.toc` for each install, and commit locally with a message like `ROZZAui 0.10.12: what changed`.
-- **Push to GitHub only when he says so.** A push to `main` also rebuilds the "latest" release zip (`.github/workflows/release.yml`), which is how other people install it.
-- He tests in game and reports with screenshots. Keep replies short and concrete: what changed, what to do in game, what to look for.
-- Licences matter (section 7): never copy code from addons whose licence doesn't allow it.
+- **Never push to GitHub unless Myles says so.** Each yes is for that one push. A push to `main` also rebuilds the "latest" release zip (`.github/workflows/release.yml`), which is how the friend gets it. In between, just say in a plain sentence that the newer versions are only on their PC.
+- **Install after every change, then ask for `/reload` only.** Never a full game restart, also not for new files or `.toc` lines (Myles, 2026-12-25: "/reload does everything these days"). Older entries below that say "full restart" are out of date.
+- Bump `## Version:` in `ROZZAui.toc` for each install, add an entry to this file (newest first, where the `**2.0.0**` one is), README too if a feature changed, and commit locally.
+- Keep replies short, concrete and in plain words: what changed, what to do in game, what to look for, and what hasn't been seen working in game yet.
+- Licences matter (section 7): read other addons for facts only unless their licence allows copying. Ask before downloading anything.
+- New heavy or surprising features are off by default. Choices that depend on the class or professions are saved per character (`R.char`).
+- Not wanted, don't offer: minimap pins, health and mana arcs at the screen edges, a graphics Compare button (for now).
+
+**When something doesn't work in game**
+- Myles keeps the **Swatter** addon on for all characters. Its errors are in `WTF\Account\<account>\SavedVariables\!Swatter.lua`, ROZZAui's own in `ROZZAui.lua` beside it (`["errors"]`). The game writes them only at `/reload` or logout, so ask for a `/reload` first.
+- Ask for a screenshot of the matching check: `/rozza buffcheck`, `proccheck`, `proctrace`, `mailcheck`, `sparklecheck`, `travelcheck`, `fishcheck`, `scrollcheck`, `gfxcheck`.
+- If that doesn't settle it, log each step into `R.char` for one version and read it from the file. That found the scroll bug in one try, after a guess had failed.
+- Game facts: the client's own UI code is at `https://raw.githubusercontent.com/Gethe/wow-ui-source/forever/Interface/AddOns/...`; its data tables at `https://wago.tools/db2/<Table>/csv?build=1.60.1.71542&filter[Column]=value` (Spell, SpellName, SpellEffect, GlobalStrings...).
 
 ## 3. Layout
 
@@ -41,7 +38,8 @@ Core/                  Init (namespace R, modules, events, DB), Theme (colours, 
                        Art (the look: W.Skin, W.Window, W.Nine, W.IconFrame, emblems, tooltip),
                        Widgets (W.*: frames, buttons, toggles, steppers, lists, scroll, tabs),
                        Hub (main window), Dock (right-edge icons), Strip (top info bar),
-                       Settings (module cards, roadmap), Boot (slash /rozza, /rui)
+                       Settings (module cards), Boot (slash /rozza, /rui),
+                       Game (the game's own settings, borrowed and given back), Move (/rozza move), Errors
 Modules/
   InfoStrip/           gold (session ledger, AH money due, all characters), bag space, durability
   Economy/             Prices (vendor, Auctioneer or Goldwright), Tooltip, Recipes, Deals,
@@ -54,12 +52,18 @@ Modules/
   Buffs/               missing-buff reminder (secure button): self, group, nearby; consumables, poisons
   Combat/              Class tools (id combat): wand right-click + wand sound; Scrolls.lua = mage scrolls
   Procs/               Procs: flank brackets + alert row, buff + glow watching, per-class sections (Mage.lua; Death.lua = priest SW:D)
-Media/Procs/           bracket textures (512x1024 TGA, all Myles's art; clearcast/brainfreeze recoloured from his arcane) + burnmask/spark/ember/pip effects. Sources in dev/art/source; dev/art/process_art.py rebuilds the art and Modules/Procs/Art.lua (traced spines); dev/art/make_fx.py the effects
   Finder/              target finder (ROZZAfind macro)
+  Fishing/             space casts and reels in, louder splash
+  Flight/              flight timer
+  Travel/              distance and time to the pin or quest, in the info strip
+  Graphics/            grass, view distance, weather, FPS in the info strip (off by default)
   Social/              buff thanks, emote wheel
+Media/Procs/           bracket textures (512x1024 TGA, all Myles's art; clearcast/brainfreeze recoloured from his arcane) + burnmask/spark/ember/pip effects. Sources in dev/art/source; dev/art/process_art.py rebuilds the art and Modules/Procs/Art.lua (traced spines); dev/art/make_fx.py the effects
 Media/                 icons (TGA), fonts (Cabin; Almendra for titles only: old-style numbers, no minus sign; + licences)
 Media/Skin/            the look: frames, buttons, emblems. All made by dev/art/make_skin.py, don't edit by hand
 dev/test/              mock WoW API + scenario tests (not shipped)
+dev/install.ps1        copy into the game folder, check, and commit locally with -Commit <message file>
+dev/data/              builds data files from the game's tables (skill levels, buff ranks)
 .github/workflows/     release zip on push to main
 ```
 
@@ -75,16 +79,22 @@ There is no way to run WoW here, so changes are tested against a mock API, then 
 
 ```
 pip install lupa
-python3 dev/test/go.py
+python3 dev/test/go.py          everything, in full
+& dev\test\run.ps1             the same, only the counts and what failed (2.0.0: 484 ok, FAIL 0, 8 zero-error sections)
+python dev/test/drawall.py <folder> [scene ...]    pictures of many windows at once
 ```
 
 It loads every file in `ROZZAui.toc` on top of `dev/test/wow_mock.lua`, then runs the scenarios in `dev/test/run.lua` (bags, bank, tooltips, economy, Goldwright, disenchant, sniper, buffs, finder, farming, gold ledger, social and more). Good = no `FAIL` lines and `ERRORS: 0` at the end. Add a scenario to `run.lua` for anything new; extend `wow_mock.lua` when the mock is missing an API (`Methods.X` adds a frame method).
 
 To see the windows without the game: `python dev/test/draw.py <folder> [scene ...]` (needs pillow, numpy) lays out the real frames and paints them with the real textures and fonts, one PNG per scene in `dev/test/scenes.lua`, and lists words that are cut off or on top of each other. Do this after any layout change and look at the pictures.
 
+Tests run in Lua 5.4, the game is 5.1: use `string.format("%d"/"%g", ...)` for numbers handed to the game. Files have mixed line endings: keep each as it is.
+
 The mock is not the game. Anything secure (clicks, macros, buying, marking) has to be confirmed by Myles in game.
 
 ### In-game test checklist
+
+**Paused by Myles ("pause the testing"); with only two users they'd rather report problems as they play. Don't push it, tick off what they mention.** The one check still worth asking for some time: a brand new character with no saved settings.
 
 For Myles and Claude to go through together, the next time the game is running. Procs come first: since 1.12.0 they rest when nothing is happening, and the risk is one showing late or not at all. Tick off here with the date.
 
@@ -105,7 +115,7 @@ For Myles and Claude to go through together, the next time the game is running. 
 15. [ ] Fishing (1.19.0): equip a pole, stand at water, space casts, space at the splash reels in and the fish goes in the bag, space casts again. Space jumps while running, in a fight, and with the pole away. If not, `/rozza fishcheck` with the line out. While you fish the splash is loud and music is off; your volumes come back 10 seconds after the last cast and at once in a fight.
 16. [ ] Buff ranks (1.19.2): target a low-level friendly player (Buff your target on). The icon names a lower rank and it lands. If not, `/rozza buffcheck` with them targeted.
 17. [x] (right-click and Alt confirmed 2026-12-25; drag and vendor not reported) Scrolls (1.20.0, mage; turn "Right click mage scrolls" off): right-click a "Scroll: ..." in the bag and it is comprehended; left-click and drag still work on it, the tooltip doesn't flicker, and at a vendor right-click still sells. Hold Alt: only the scrolls stay lit. If not, `/rozza scrollcheck`.
-18. [ ] Graphics (1.21.0): turn Forever Graphics Enhancer off, turn Graphics on in Settings, /reload. The world looks as it did; sliders change it after a moment; FPS shows in the top bar; turning it off and /reload puts the old look back. If not, `/rozza gfxcheck`.
+18. [x] (Myles 2026-12-25: "looks pretty good", high 30s to 63 fps; turning it off again not reported) Graphics (1.21.0): turn Forever Graphics Enhancer off, turn Graphics on in Settings, /reload. The world looks as it did; sliders change it after a moment; FPS shows in the top bar; turning it off and /reload puts the old look back. If not, `/rozza gfxcheck`.
 
 ## 5. Forever quirks learned the hard way
 
@@ -125,6 +135,11 @@ For Myles and Claude to go through together, the next time the game is running. 
 - **Goldwright** (price source): global `Goldwright`; `Goldwright.House()` gives `{ side }`, `Goldwright.ItemData(id)[side]` gives `mv`, `min`, `units`, `avg7`, `boughtPerDay`, `soldPerDay`; `Goldwright.pack.snapshotAt` is the data time.
 - **Auctioneer**: `AucAdvanced.API.QueryImage({ itemId })` rows indexed by `AucAdvanced.Const` (`BUYOUT`, `COUNT`, `SELLER`, `ITEMID`), `GetMarketValue(link)`.
 
+- **Something laid over our windows.** The hub and bags are `SetToplevel`: the game raises such a window as a whole over anything else on its strata, whatever the frame level. Put an overlay on a higher strata (or make it the window's child). Don't count on `SetPassThroughButtons` / `SetPropagateMouseMotion`.
+- **Secure buttons** act on release with `useOnKeyDown=false`; nothing secure can move, show or change binding in a fight. PLAYER_REGEN_DISABLED comes just before the lock. A spell can aim at an item with `target-bag` / `target-slot`.
+- **The game's own settings (CVars)** always go through `R.Game:Hold/Release` (Core/Game.lua), so the player's come back.
+- **Objects in the world** can't be seen by addons; only the one the game picks as "softinteract" (Sparkle.lua, Fishing.lua).
+
 ## 6. What each module does (current state)
 
 | Module | Does | Status |
@@ -134,13 +149,16 @@ For Myles and Claude to go through together, the next time the game is running. 
 | Sniper | Every few seconds while watching: browse the AH, flag snipe-list items, vendor profit, disenchant profit (min profit, min return %, spend cap). Buy (gear 1 click; commodities Buy + Confirm), re-check after each buy and after failures (3 tries), timeouts at every step, tooltip tag "ROZZAsnipe: bought to VENDOR/DISENCHANT", background sound and chime-only while watching | working: panel, Checking speed, no dropped requests confirmed 2026-12-12 |
 | Bags | Single bag window by category, bank window, alts, mail tracking, stack/fill bank, junk selling, Buy tab | working |
 | Farm | Sessions with vendor / AH / craft values, gold looted, history | working |
-| Map nodes | Herb/ore pins | working |
+| Map nodes | Herb/ore pins; golden sparkle on the nearest node (options per character) | working (sparkle seen on ore; herbs not reported) |
 | Threat | Threat meter, DPS meter (2 decimals) | working (DPS confirmed 2026-12-12) |
 | Buffs | Missing class buffs for you, your group and your target, and picked consumables (click; class buffs also wheel/key) | working (target buffing confirmed 2026-12-12) |
 | Class tools (was Combat cues) | Wand on right-click, wand sound volume; mage scrolls | working (wand confirmed 2026-12-12, scrolls 2026-12-25) |
 | Procs | Proc alerts from your buffs and the game's spell glow, per class (page shows your class only). Every class has a file (1.4.0; names from guides, unchecked in game). Mage: Clearcasting, Heating Up, Fingers of Frost, Brain Freeze, Missile Barrage. Priest: Surge of Light, Clearcasting, SW:D kill icon | 1.2.0 adds flank brackets (art per proc, one per side, burn down / charges); mage procs and brackets untested in game; SW:D confirmed 2026-12-12 |
 | Target finder | `ROZZAfind` macro on the action bar: targets nearest match, `/tm !N`, drops dead targets, several names step through skull, cross, square... | working as intended, confirmed 2026-12-12 (tweak only if bugs turn up) |
-| Graphics | Grass, view distance, weather past the game's sliders; FPS in the info strip; off by default | built 1.21.0, not tried in game |
+| Graphics | Grass, view distance, weather past the game's sliders; FPS in the info strip; off by default | working (2026-12-25) |
+| Fishing | Space casts and reels in with a pole on; other sounds quiet, splash loud | working ("looks good so far", 1.19.1) |
+| Travel time | Distance and time to the map pin or selected quest, in the info strip | built 1.18.1, not reported |
+| Flight timer | Times flights, counts down the next time | working |
 | Social | Buff thanks (rate limits, per person, "thank everyone" mode, random emote, ignores warrior shouts), emote wheel on ` | working |
 
 ## 7. Licences of addons used for reference
@@ -156,12 +174,21 @@ For Myles and Claude to go through together, the next time the game is running. 
 
 ## 8. Open items
 
-1. Done 2026-12-12: Buffs and Target finder confirmed working.
-2. Done 2026-12-12: Sniper browse rate fine, no dropped requests; Checking fast enough.
-3. Buffs: confirm the reminder button casts on click (it uses `LeftButtonUp` + `useOnKeyDown=false`; addon secure buttons have been unreliable on Forever, see the finder).
-4. "Class extras" roadmap card is gone (0.11.0): group buffing and poisons are in Buffs, procs/SW:D/wand in Combat cues. Left from it: buff-based procs (e.g. Clearcasting, which has no spell glow). Myles (2026-12-12): the Holy Fire proc that makes the next Holy Nova free doesn't show; proc alerts as a whole moved to TODO-v1 section 3 (decide for 1.0 or later). 1.0 released 2026-12-12; Fishing, Graphics and proc alerts moved to 2.0.
-5. Done 2026-12-12: DPS meter shows real numbers (confirmed in game).
-6. Minimap pins for map nodes: Myles doesn't want them (2026-12-22). Don't offer them again.
+**Ideas for after 2.0** (none started; Myles decides)
+1. Warlock on Class tools: shards, demons, stones. Waiting for what Myles uses of WarlockKit.
+2. Fishing: automatic lure, catch log.
+3. Gear upgrades and what to keep (they have CheapUpgrades and KeepOrToss now).
+4. Graphics: Shadow Texture Size. Forever Graphics Enhancer had it at 2048, the game's normal looks to be 1024; Myles finds the softer look nice, so it stays out unless they ask.
+5. Not planned: action bars, healing frames, quest voices (Bartender, VuhDo and Spoken do those).
+
+**Built, not yet seen working in game**
+- Buffs: a lower rank for low-level targets (1.19.2; the 10-level rule is Classic's), target before food (1.20.6), elixir refused by a stronger buff (1.17.2).
+- Sparkle: on herbs, options per character (1.20.1). Untargeted heals with it on: the friend is testing.
+- Scrolls: left-click, drag and selling at a vendor (Myles tests with the next scroll). `/rozza scrollcheck` after a click tells whether the direct cast or the macro does it.
+- Travel time (1.18.1). Procs: most classes' buff names come from guides; `/rozza proccheck` with one up gives the real one.
+- Priest: Holy Purpose (1.20.7), the free Holy Nova. In the data only the talent Searing Light triggers it, though Holy Nova's tooltip promises 5% without. Myles has never seen it and doesn't mind.
+
+**Known, on their characters:** ForeverFishing was still on for the mage on 2026-12-25; it and our Fishing both want the space bar.
 
 ### Code review to-do (from the 0.10.12 review)
 
@@ -459,6 +486,8 @@ Still open, check in game:
 **1.16.2** (/reload): Myles: right-click to turn the camera failed about 40% of the time, wand setting off too.
 - Cause (since 1.13.0): `Move.Attach` turned the mouse on after the alert frames had turned it off, so the invisible proc row (220 x 64, just above the middle of the screen, always shown) swallowed every click there. Alerts are now `quiet = true` in `R:Movable` (procs, pips, skull, breath): no mouse, except while their test runs.
 - Bag glow lasts until you point at the item (Myles's choice): not cleared by closing the bags, kept in the character's record (`rec.fresh`). Turning the setting off and on clears them all.
+
+**2.0.0** (/reload): the version Myles calls v2. No change in the addon since 1.21.0; the test, draw and install scripts are in `dev/` now, and sections 1, 2 and 8 of this file are new.
 
 **1.21.0** (/reload): **Graphics** (`Modules/Graphics/Graphics.lua`, `defaultOff`, new emblem `ic_graphics` from make_skin.py; the "planned" card is gone from Settings). Eleven game settings held through `R.Game` (grass, view, sun shafts, weather, ripples); starts from Myles's own values in Forever Graphics Enhancer with terrain at 700. Left out: HDR, camera, sharpening, anti-aliasing (the game's menu has it), shadow texture size (that addon says it needs a graphics restart). Rests while `ForeverGraphicsEnhanced` is on and in instances (option). FPS slot in the info strip while the module is on (hidden in combat with the strip if "Hide bars in combat" is on). `/rozza gfxcheck` lists each setting: now, wanted, the player's own. That addon is read for facts only (no licence file): nothing copied.
 `R.Game` now remembers what each held setting read as once set (`put`): if the player changes it while it's held, theirs is what goes back (`G:Moved`). Applies to fishing and sparkle too.

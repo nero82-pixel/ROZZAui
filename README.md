@@ -6,7 +6,7 @@ One addon, many modules, for World of Warcraft: Forever (interface 16001).
 
 1. Download **ROZZAui.zip** from the [latest release](../../releases/latest). Do not use the green "Code > Download ZIP" button: it names the folder `ROZZAui-main`, and WoW will not load it.
 2. Extract it into `World of Warcraft/_forever_/Interface/AddOns/` so you end up with `AddOns/ROZZAui/ROZZAui.toc`.
-3. Restart the game. `/rozza` opens the main window.
+3. Start the game (or `/reload` if it's running). `/rozza` opens the main window.
 
 If you do use the source ZIP, rename the folder from `ROZZAui-main` to `ROZZAui`.
 
