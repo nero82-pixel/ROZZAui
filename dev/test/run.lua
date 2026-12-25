@@ -3649,5 +3649,86 @@ step("snipe list: gear over today's max isn't bought", function()
   S2.pending = nil; S2.Drop("60"); S2.RemoveFromList(60)
   AHx.PlaceBid, S2.IsCommodity = bid, isC
 end)
+do -- graphics (last: from here on its handlers are live)
+  local G, ST = R.modules.graphics, R.Strip
+  local g, s, ic, ii, on, fr = GetCVar, SetCVar, InCombatLockdown, IsInInstance, R.AddOnOn, GetFramerate
+  local DEF = { groundEffectDensity = "40", groundEffectDist = "160", groundEffectFade = "120", terrainLodDist = "450", horizonStart = "2000", lodObjectFadeScale = "110",
+    lodObjectCullSize = "16", wmoLodDist = "350", sunshafts = "1", weatherDensity = "2", rippleDetail = "1", useTargetFPS = "0", targetFPS = "60" }
+  local CV, fight, inside, rival, fps, sets = {}, false, nil, false, 53.4, 0
+  for k, v in pairs(DEF) do CV[k] = v end
+  local cap = {}
+  GetCVar = function(k) return CV[k] end
+  SetCVar = function(k, v) assert(not fight, "set in a fight"); sets = sets + 1; if cap[k] and tonumber(v) > cap[k] then v = tostring(cap[k]) end CV[k] = v; FIRE("CVAR_UPDATE", k, v) end
+  InCombatLockdown = function() return fight end
+  IsInInstance = function() return inside ~= nil, inside or "none" end
+  R.AddOnOn = function(n) if n == "ForeverGraphicsEnhanced" then return rival end return on(n) end
+  GetFramerate = function() return fps end
+  local function yours() for k, v in pairs(DEF) do assert(CV[k] == v, k .. " " .. tostring(CV[k])) end return true end
+  local function far() assert(CV.groundEffectDensity == "160" and CV.groundEffectDist == "320" and CV.groundEffectFade == "250" and CV.terrainLodDist == "700" and CV.horizonStart == "8000"
+    and CV.lodObjectFadeScale == "200" and CV.lodObjectCullSize == "14" and CV.wmoLodDist == "400" and CV.sunshafts == "2" and CV.weatherDensity == "3" and CV.rippleDetail == "2"); return true end
+  local function slot() for _, c in ipairs(ST.cells) do if c.slot and c.slot.id == "fps" then return c end end end
+  R.db.gameWas = nil
+  step("graphics: off until you turn it on, and touches nothing", function()
+    assert(R.db.enabled.graphics == nil and not R:IsEnabled("graphics") and not G.live and not slot())
+    FIRE("PLAYER_ENTERING_WORLD"); FLUSH(); assert(yours() and #R.planned == 0)
+    R.Hub:Open("graphics"); assert(R.Hub.current ~= "graphics"); SlashCmdList.ROZZAUI("gfxcheck")
+  end)
+  step("graphics: on, and back at logout", function()
+    R.db.enabled.graphics = true; R.db.enabled.infostrip = true; G:OnEnable(); FIRE("PLAYER_ENTERING_WORLD"); FLUSH(); assert(far())
+    FIRE("PLAYER_LOGOUT"); assert(yours() and not R.db.gameWas)
+    FIRE("PLAYER_ENTERING_WORLD"); FLUSH(); assert(far() and R.db.gameWas.terrainLodDist == "450")
+    SlashCmdList.ROZZAUI("gfxcheck")
+  end)
+  step("graphics: rests in a dungeon and beside the other addon", function()
+    inside = "party"; FIRE("PLAYER_ENTERING_WORLD"); FLUSH(); assert(yours() and G:Resting() == "instance")
+    G.db.rest = false; G:Apply(); assert(far()); G.db.rest = true
+    inside = "neighborhood"; G:Apply(); assert(far()); inside = nil
+    rival = true; G:Apply(); assert(yours()); local c, w = G:State(); assert(c == "warn" and w:find("Enhancer")); rival = false; G:Apply(); assert(far())
+  end)
+  step("graphics: a pick in a fight waits", function()
+    fight = true; G.db.grass = 200; G:Changed(); FLUSH(); assert(CV.groundEffectDensity == "160")
+    fight = false; FIRE("PLAYER_REGEN_ENABLED"); assert(CV.groundEffectDensity == "200"); G.db.grass = 160; G:Changed(); FLUSH(); assert(far())
+  end)
+  step("graphics: a slider moved many times is set once", function()
+    sets = 0; for v = 210, 300, 10 do G.db.reach = v; G:Changed() end; FLUSH(); assert(sets == 2 and CV.groundEffectDist == "300", sets)
+    G.db.reach = 320; G:Changed(); FLUSH(); assert(far())
+  end)
+  step("graphics: the game's own slider moved: ours on top, that one is yours", function()
+    CV.terrainLodDist = "650"; FIRE("CVAR_UPDATE", "terrainLodDist", "650"); FLUSH(); assert(far())
+    FIRE("PLAYER_LOGOUT"); assert(CV.terrainLodDist == "650"); CV.terrainLodDist = "450"; assert(yours())
+    FIRE("PLAYER_ENTERING_WORLD"); FLUSH(); assert(far())
+  end)
+  step("graphics: a value the game caps doesn't go round in circles", function()
+    cap.wmoLodDist = 380; CV.wmoLodDist = "350"; FIRE("CVAR_UPDATE", "wmoLodDist", "350"); FLUSH(); assert(CV.wmoLodDist == "380")
+    sets = 0; for _ = 1, 5 do FIRE("CVAR_UPDATE", "wmoLodDist", "380"); FLUSH() end; assert(sets == 0, sets)
+    FIRE("PLAYER_LOGOUT"); assert(yours(), "a capped one still goes back"); cap = {}; FIRE("PLAYER_ENTERING_WORLD"); FLUSH(); assert(far())
+  end)
+  step("graphics: page, presets, sliders", function()
+    R.Hub:Open("graphics"); assert(R.Hub.current == "graphics")
+    local function lit() local n = {}; for _, b in ipairs(G.pageButtons) do if b.tick:IsShown() then n[#n + 1] = b.preset.name end end return table.concat(n, ",") end
+    assert(lit() == "Far", lit())
+    for _, b in ipairs(G.pageButtons) do b.__scripts.OnClick(b); FLUSH(); assert(lit() == b.preset.name, lit()) end
+    assert(CV.groundEffectDensity == "256" and CV.lodObjectCullSize == "5" and CV.wmoLodDist == "1200")
+    for _, sl in ipairs(G.pageSliders) do -- every preset sits on a step of its slider
+      for _, p in ipairs(G.PRESETS) do assert(p[sl.key], sl.key) end
+    end
+    G.pageButtons[3].__scripts.OnClick(G.pageButtons[3]); FLUSH(); assert(far())
+    G.db.sun = 0; G:Changed(); FLUSH(); assert(CV.sunshafts == "0"); G.db.sun = 2; G:Changed(); FLUSH()
+    assert(G.nowCard.big:GetText():find("53")); G.nowCard.__scripts.OnUpdate(G.nowCard, 1)
+  end)
+  step("graphics: Target FPS warning", function()
+    CV.useTargetFPS = "1"; local c, w = G:State(); assert(c == "warn" and w:find("60")); fps = 61; assert(G:State() == "muted"); fps = 53.4; CV.useTargetFPS = "0"; assert(G:State() == "muted")
+  end)
+  step("graphics: FPS in the top bar", function()
+    ST:Update(true); local c = slot()
+    assert(c, "no slot: infostrip " .. tostring(R:IsEnabled("infostrip")) .. ", frame " .. tostring(ST.frame and ST.frame:IsShown()))
+    assert(c.shown and c.shown:find("53") and c:IsShown(), "shows " .. tostring(c.shown) .. ", strip " .. tostring(ST.frame:IsShown()) .. " combat " .. tostring(ST.combatHidden))
+    c.__scripts.OnEnter(c); c.__scripts.OnClick(c); assert(R.Hub.current == "graphics")
+    fps = 20; ST:Update(true); assert(c.shown:find("20")); G.db.fps = false; ST:Update(true); assert(c.shown == false); G.db.fps = true; fps = 53.4
+  end)
+  R.Game:Release("graphics"); R.db.enabled.graphics = nil
+  step("graphics: all back at the end", function() assert(yours()) end)
+  GetCVar, SetCVar, InCombatLockdown, IsInInstance, R.AddOnOn, GetFramerate = g, s, ic, ii, on, fr
+end
 print("ERRORS:", #ERRORS)
 for _, e in ipairs(ERRORS) do print("  ", e) end

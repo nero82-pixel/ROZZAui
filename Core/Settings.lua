@@ -126,6 +126,3 @@ function Settings:BuildPage(outer)
   foot:SetPoint("TOPLEFT", pad, cy - 36)
   scroll:SetContentHeight(-(cy - 36) + 30)
 end
-
--- Roadmap cards (not loaded, shown in Settings)
-R:Planned("Graphics", "graphics", "Extra graphics settings and presets in one panel.", "Forever Graphics Enhancer")

@@ -26,7 +26,8 @@ RECIPES[3] = { name = "Woven Bracers", out = 60, mats = { { 70, 3 }, { 71, 1 } }
 RECIPES[4] = { name = ITEMS[61][1], out = 61, mats = { { 70, 4 }, { 71, 1 }, { 72, 2 } } }
 
 local old = "Theodore Thunderhoof"
-ROZZAuiDB = { debug = true, modules = { bags = { chars = { [""] = { [old] = { class = "DRUID", bagCounts = { [50] = 4 } }, ["Nero Wildleaves"] = { class = "ROGUE", bagCounts = { [50] = 4 } } } } } } }
+GetFramerate = function() return 53.2 end
+ROZZAuiDB = { debug = true, enabled = { graphics = true }, modules = { bags = { chars = { [""] = { [old] = { class = "DRUID", bagCounts = { [50] = 4 } }, ["Nero Wildleaves"] = { class = "ROGUE", bagCounts = { [50] = 4 } } } } } } }
 local R = {}
 for line in io.open(ROOT .. "/ROZZAui.toc"):read("a"):gmatch("[^\r\n]+") do
   if not line:match("^#") and line:match("%.lua$") then assert(loadfile(ROOT .. "/" .. line:gsub("\\", "/")))("ROZZAui", R) end

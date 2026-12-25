@@ -47,7 +47,7 @@ function W.Art(parent, file, size, layer, sub)
 end
 
 -- One page's emblem (by module id); its plain icon if it has none
-local EMBLEM = { economy = 1, bags = 1, farm = 1, nodes = 1, threat = 1, buffs = 1, procs = 1, combat = 1, finder = 1, fishing = 1, flight = 1, social = 1, settings = 1 }
+local EMBLEM = { economy = 1, bags = 1, farm = 1, nodes = 1, threat = 1, buffs = 1, procs = 1, combat = 1, finder = 1, fishing = 1, flight = 1, graphics = 1, social = 1, settings = 1 }
 function W.Emblem(parent, m, size)
   if not EMBLEM[m.id] then return W.Icon(parent, m.icon or "settings", size * 0.7, "gold") end
   local t = parent:CreateTexture(nil, "ARTWORK")

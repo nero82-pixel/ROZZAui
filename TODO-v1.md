@@ -32,7 +32,7 @@ Turn on `/rozza debug` while testing so errors show.
 Not in 1.0. Fishing and Graphics show in Settings tagged "IN 2.0"; README lists what's left under "Coming in 2.0".
 
 - [ ] Fishing module (double-click cast, auto lure, catch log)
-- [ ] Graphics module (settings and presets in one panel)
+- [x] Graphics module: built in 1.21.0, not yet checked in game
 - [~] Proc alerts: started in 1.1.0 as the Procs module (mage first, SW:D moved in). Was: not yet checked in game. Missing: the Holy Fire proc that makes the next Holy Nova cost no mana doesn't show; alerts only come from the game's spell glow, and this one probably needs reading from your buffs instead (like Clearcasting)
 - Minimap pins for map nodes: dropped, Myles doesn't want them (2026-12-22)
 - [x] Sniper "follow DE value" auto-max: built in 1.15.0, not yet checked in game

@@ -26,15 +26,12 @@ If you do use the source ZIP, rename the folder from `ROZZAui-main` to `ROZZAui`
 | Class tools | Right-click an enemy to shoot your wand, wand sound volume. Mage: right-click an untranslated scroll in your bags to comprehend it, hold Alt to find them | MeffortSuite (wand) |
 | Target finder | Type names, press Find (from a macro on your bar) to target and mark the nearest match | |
 | Fishing | With a fishing pole equipped, space casts and space reels in; other sounds go quiet and the splash gets louder | ForeverFishing (one-key fishing) |
+| Graphics | Off until you turn it on. More grass, longer views and fuller weather than the game's own sliders go, with four starting points; your FPS in the info strip. Your own settings come back when it's off, and in dungeons | Forever Graphics Enhancer |
 | Flight timer | Times each flight path and counts down the next time you take it | |
 | Travel time | Distance and time to your map pin or selected quest, in the info strip | |
 | Info strip | Gold (all characters), session gain, bags, durability, AH scan age, with small health and mana globes either side | minimap buttons |
 
 `/rozza move` lets you drag every piece where you want it; `/rozza reset` puts them all back. `/rozza errors` lists anything that went wrong.
-
-### Coming in 2.0
-
-- Graphics: extra graphics settings and presets in one panel
 
 AH prices come from Auctioneer or Goldwright (both optional; pick one in Economy > Options). Disenchant estimates are adapted from [BlazeDisenchant](https://github.com/Blazeflack/BlazeDisenchant) (MIT, see `Modules/Economy/Disenchant-LICENSE.txt`). Each module can be turned off in Settings.
 

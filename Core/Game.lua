@@ -6,7 +6,7 @@
 -- nobody needs the setting any more, and at every logout, so two modules that
 -- want the same one can't undo each other and removing the addon leaves nothing.
 local _, R = ...
-local G = { wants = {} }
+local G = { wants = {}, put = {} } -- put: what each of ours read as once set (the game may cap it)
 R.Game = G
 
 local Get, Set = (C_CVar and C_CVar.GetCVar) or GetCVar, (C_CVar and C_CVar.SetCVar) or SetCVar
@@ -48,22 +48,32 @@ function G:Apply()
   end
   local was = R.db.gameWas or {}
   for k, v in pairs(was) do
-    if need[k] == nil and Put(k, v) then was[k] = nil end -- (one that wouldn't go back is tried again)
+    if need[k] == nil and Put(k, v) then was[k], self.put[k] = nil, nil end -- (one that wouldn't go back is tried again)
   end
   for k, v in pairs(need) do
     local now = self.Read(k)
     if now and not self.Enough(now, v, least[k]) then
-      if was[k] == nil then was[k] = now end
+      -- changed since we set it: by the player, so that's theirs now
+      if was[k] == nil or (self.put[k] and not Same(now, self.put[k])) then was[k] = now end
       Put(k, v)
+      self.put[k] = self.Read(k)
     end
   end
   R.db.gameWas = next(was) and was or nil
 end
 
+-- Has someone else changed any of these since we set them?
+function G:Moved(values)
+  for k in pairs(values) do
+    if self.put[k] and not Same(self.Read(k), self.put[k]) then return true end
+  end
+  return false
+end
+
 function G:GiveBack()
   local was = R.db.gameWas
   if not was then return end
-  for k, v in pairs(was) do if Put(k, v) then was[k] = nil end end
+  for k, v in pairs(was) do if Put(k, v) then was[k], self.put[k] = nil, nil end end
   if not next(was) then R.db.gameWas = nil end
 end
 

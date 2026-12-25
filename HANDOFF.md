@@ -18,7 +18,7 @@ C:\Program Files (x86)\World of Warcraft\_forever_\Interface\AddOns\ROZZAui\
 
 Earlier sessions ran in the cloud and couldn't reach his PC, so installs went via GitHub. A local session can copy changed files straight in (keep the folder layout from `ROZZAui.toc`).
 
-**Next up:** the 1.12.0 to 1.16.0 work (the audit Myles approved 2026-12-22, then the new look) needs checking in game: run the **In-game test checklist** (section 4) with Myles. Then 2.0: Fishing and Graphics. Minimap pins are NOT wanted. Fresh-character test still to do.
+**Next up:** the 1.12.0 to 1.16.0 work (the audit Myles approved 2026-12-22, then the new look) needs checking in game: run the **In-game test checklist** (section 4) with Myles. Then 2.0: Fishing (1.19.0) and Graphics (1.21.0) are built; Myles is thinking about warlock tools (what they use of WarlockKit) for Class tools. Minimap pins are NOT wanted. Fresh-character test still to do.
 
 Work from the repo. Buffs and the Target finder were confirmed in game 2026-12-12 (target buffing too).
 
@@ -105,6 +105,7 @@ For Myles and Claude to go through together, the next time the game is running. 
 15. [ ] Fishing (1.19.0): equip a pole, stand at water, space casts, space at the splash reels in and the fish goes in the bag, space casts again. Space jumps while running, in a fight, and with the pole away. If not, `/rozza fishcheck` with the line out. While you fish the splash is loud and music is off; your volumes come back 10 seconds after the last cast and at once in a fight.
 16. [ ] Buff ranks (1.19.2): target a low-level friendly player (Buff your target on). The icon names a lower rank and it lands. If not, `/rozza buffcheck` with them targeted.
 17. [x] (right-click and Alt confirmed 2026-12-25; drag and vendor not reported) Scrolls (1.20.0, mage; turn "Right click mage scrolls" off): right-click a "Scroll: ..." in the bag and it is comprehended; left-click and drag still work on it, the tooltip doesn't flicker, and at a vendor right-click still sells. Hold Alt: only the scrolls stay lit. If not, `/rozza scrollcheck`.
+18. [ ] Graphics (1.21.0): turn Forever Graphics Enhancer off, turn Graphics on in Settings, /reload. The world looks as it did; sliders change it after a moment; FPS shows in the top bar; turning it off and /reload puts the old look back. If not, `/rozza gfxcheck`.
 
 ## 5. Forever quirks learned the hard way
 
@@ -139,6 +140,7 @@ For Myles and Claude to go through together, the next time the game is running. 
 | Class tools (was Combat cues) | Wand on right-click, wand sound volume; mage scrolls | working (wand confirmed 2026-12-12, scrolls 2026-12-25) |
 | Procs | Proc alerts from your buffs and the game's spell glow, per class (page shows your class only). Every class has a file (1.4.0; names from guides, unchecked in game). Mage: Clearcasting, Heating Up, Fingers of Frost, Brain Freeze, Missile Barrage. Priest: Surge of Light, Clearcasting, SW:D kill icon | 1.2.0 adds flank brackets (art per proc, one per side, burn down / charges); mage procs and brackets untested in game; SW:D confirmed 2026-12-12 |
 | Target finder | `ROZZAfind` macro on the action bar: targets nearest match, `/tm !N`, drops dead targets, several names step through skull, cross, square... | working as intended, confirmed 2026-12-12 (tweak only if bugs turn up) |
+| Graphics | Grass, view distance, weather past the game's sliders; FPS in the info strip; off by default | built 1.21.0, not tried in game |
 | Social | Buff thanks (rate limits, per person, "thank everyone" mode, random emote, ignores warrior shouts), emote wheel on ` | working |
 
 ## 7. Licences of addons used for reference
@@ -457,6 +459,10 @@ Still open, check in game:
 **1.16.2** (/reload): Myles: right-click to turn the camera failed about 40% of the time, wand setting off too.
 - Cause (since 1.13.0): `Move.Attach` turned the mouse on after the alert frames had turned it off, so the invisible proc row (220 x 64, just above the middle of the screen, always shown) swallowed every click there. Alerts are now `quiet = true` in `R:Movable` (procs, pips, skull, breath): no mouse, except while their test runs.
 - Bag glow lasts until you point at the item (Myles's choice): not cleared by closing the bags, kept in the character's record (`rec.fresh`). Turning the setting off and on clears them all.
+
+**1.21.0** (/reload): **Graphics** (`Modules/Graphics/Graphics.lua`, `defaultOff`, new emblem `ic_graphics` from make_skin.py; the "planned" card is gone from Settings). Eleven game settings held through `R.Game` (grass, view, sun shafts, weather, ripples); starts from Myles's own values in Forever Graphics Enhancer with terrain at 700. Left out: HDR, camera, sharpening, anti-aliasing (the game's menu has it), shadow texture size (that addon says it needs a graphics restart). Rests while `ForeverGraphicsEnhanced` is on and in instances (option). FPS slot in the info strip while the module is on (hidden in combat with the strip if "Hide bars in combat" is on). `/rozza gfxcheck` lists each setting: now, wanted, the player's own. That addon is read for facts only (no licence file): nothing copied.
+`R.Game` now remembers what each held setting read as once set (`put`): if the player changes it while it's held, theirs is what goes back (`G:Moved`). Applies to fishing and sparkle too.
+Facts: the game's Resample Sharpness 0 is the strongest; Target FPS lowers graphics by itself when under it. Myles: 3440x1440, about 53 fps standing, 48 turning, with terrain 700.
 
 **1.20.7** (/reload): priest proc Holy Purpose (1284536: next Holy Nova free), found in the game's Spell table. Holy Nova's own tooltip: 5% each time Holy Fire deals damage, no talent needed; the talent Searing Light (14909) has the same proc in its text. Never seen in game by Myles.
 
