@@ -1,5 +1,6 @@
--- Combat cues: things that help in a fight, as opposed to Buffs (getting
--- ready for one). Proc alerts and Shadow Word: Death moved to Procs (1.1.0).
+-- Class tools ("Combat cues" before 1.20.0; the id is still combat): small
+-- things only some classes need. Proc alerts, Shadow Word: Death and the globes
+-- are in Procs, class buffs in Buffs. Mage scrolls: Scrolls.lua.
 --
 -- Wand: right-click an enemy to start shooting your wand instead of walking
 -- up to hit it, and turn sound effects down while the wand is going.
@@ -8,13 +9,14 @@ local T, W = R.T, R.W
 local IsSecret = R.IsSecret
 
 local M = R:NewModule("combat", {
-  name = "Combat cues",
+  name = "Class tools",
   icon = "combat",
   order = 36,
-  desc = "Right-click an enemy to shoot your wand, and turn the wand sound down.",
+  desc = "Right-click an enemy to shoot your wand, wand sound volume, and right-click to comprehend mage scrolls.",
   replaces = "MeffortSuite (right-click wand)",
   defaults = {
     wandClick = true, wandVolume = 100,
+    scrollClick = true, scrollAlt = true,
   },
 })
 
@@ -124,8 +126,18 @@ function M:BuildPage(outer)
   local scroll, page = W.Page(outer)
   local L = W.Cards(page, { db = function() return M.db end })
   local card, toggle, caps = L.card, L.toggle, L.caps
-  L.head("Combat cues", "Help in a fight: your wand on right-click. Proc alerts and Shadow Word: Death are on the Procs page.")
+  L.head("Class tools", "Small helpers for your class. Class buffs are on the Buffs page; proc alerts, Shadow Word: Death and the warlock globes are on the Procs page.")
 
+  local class = select(2, UnitClass("player"))
+  if class == "MAGE" then
+    caps("Scrolls")
+    toggle(card("Right-click to comprehend", "Right-click an untranslated scroll in your bags to cast Comprehend Scroll on it. Out of combat only."), "scrollClick", function() M:HideScroll() end)
+    toggle(card("Hold Alt to find scrolls", "Fades everything else in your ROZZAui bags while you hold Alt."), "scrollAlt")
+  end
+  if not (class == "MAGE" or class == "PRIEST" or class == "WARLOCK") then
+    W.Text(page, "Nothing here for your class yet.", 12, "muted"):SetPoint("TOPLEFT", 22, L.y)
+    return
+  end
   caps("Wand")
   toggle(card("Right-click shoots", "Right-click an enemy to start your wand. Elsewhere right-click works as normal."), "wandClick", function() M:ApplyWand() end)
   L.stepper(card("Wand sound", "Sound effects go down while you're shooting, back up when you stop."), { 0, 10, 25, 50, 75, 100 },
@@ -151,6 +163,7 @@ function M:OnEnable()
   R:OnUnit("player", "UNIT_INVENTORY_CHANGED", wand)
   R:On("PLAYER_REGEN_ENABLED", function() if M.wandPending then wand() end end)
   wand()
+  self:EnableScrolls()
 
-  R:Overlaps({ "MeffortSuite", "Wandcraft" }, "ROZZAui Combat cues covers it; disable it if you see doubles.")
+  R:Overlaps({ "MeffortSuite", "Wandcraft" }, "ROZZAui Class tools covers it; disable it if you see doubles.")
 end

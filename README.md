@@ -23,7 +23,7 @@ If you do use the source ZIP, rename the folder from `ROZZAui-main` to `ROZZAui`
 | Social | Thanks people who buff you (limits you set: per person, every N seconds, or "thank everyone" spaced out), emote wheel on the ` key | TFTB, EmoteForever |
 | Buffs | Missing-buff reminder for you, your group and your target (lower levels get a rank they can take), plus food, flasks, oils and poisons: click, key or mouse wheel to cast (out of combat only). Bold warning when water breathing is about to run out | BuffTap |
 | Procs | Proc alerts as glowing flank brackets either side of you (burning down as the proc runs out, splitting for charges), or big icons, from your buffs and spell glows, set up for every class, plus any short buff you add yourself. Priest: Shadow Word: Death kill icon with adjustable leeway | MageProcs |
-| Combat cues | Right-click an enemy to shoot your wand, wand sound volume | MeffortSuite (wand) |
+| Class tools | Right-click an enemy to shoot your wand, wand sound volume. Mage: right-click an untranslated scroll in your bags to comprehend it, hold Alt to find them | MeffortSuite (wand) |
 | Target finder | Type names, press Find (from a macro on your bar) to target and mark the nearest match | |
 | Fishing | With a fishing pole equipped, space casts and space reels in; other sounds go quiet and the splash gets louder | ForeverFishing (one-key fishing) |
 | Flight timer | Times each flight path and counts down the next time you take it | |

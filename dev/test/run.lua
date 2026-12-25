@@ -3530,6 +3530,58 @@ step("snipe list: max follows the disenchant value", function()
   -- a plain price still works as ever
   S2.AddToList(60, 30, nil, "de"); assert(S2.ListMax(60) == 30); S2.RemoveFromList(60)
 end)
+step("mage scrolls: right-click to comprehend, Alt to find", function()
+  local CT, B = R.modules.combat, R.Bags
+  local gii, inst, icl, alt = C_Container.GetContainerItemInfo, C_Item.GetItemInfoInstant, InCombatLockdown, IsAltKeyDown
+  local fight, held = false, false
+  InCombatLockdown = function() return fight end
+  IsAltKeyDown = function() return held end
+  local at = { [1] = 211780, [2] = 60, [3] = 999001 }
+  C_Container.GetContainerItemInfo = function(bag, slot) if bag == 0 then return at[slot] and { itemID = at[slot], stackCount = 1 } end return gii(bag, slot) end
+  C_Item.GetItemInfoInstant = function(id) if id == 999001 then return id, "", "", "", 237446, 0, 4 end return inst(id) end
+  assert(CT.IsScroll(211780) and CT.IsScroll(999001) and not CT.IsScroll(60) and not CT.IsScroll(nil), "which items")
+  local btn = assert(CT.scrollBtn, "made for a mage")
+  assert(CT.scrollThrough, "left clicks go through")
+  local windows = {}
+  for _, n in ipairs({ "MerchantFrame", "MailFrame", "TradeFrame", "AuctionHouseFrame", "BankFrame" }) do windows[n] = _G[n]; _G[n] = nil end
+  local wasBank = B.atBank; B.atBank = false
+  local cur
+  local bag = NEWOBJ("Frame"); bag.GetID = function() return 0 end
+  local cell = NEWOBJ("Button", nil, bag); cell.GetParent = function() return bag end; cell.IsVisible = function() return true end; cell.GetID = function() return cur end
+  local lines
+  local tt = { GetOwner = function() return cell end, AddLine = function(_, s) lines[#lines + 1] = s end, Show = function() end }
+  local function point(slot) lines = {}; cur = slot; CT:OverItem(tt, 0, slot); return btn:IsShown() and btn.over == cell end
+  KNOWN[1296017] = nil; assert(not point(1), "not learned: nothing")
+  KNOWN[1296017] = true
+  assert(point(1) and #lines == 1, "over the scroll")
+  assert(btn:GetAttribute("*type2") == "spell" and btn:GetAttribute("*spell2") == 1296017 and btn:GetAttribute("target-bag") == 0 and btn:GetAttribute("target-slot") == 1)
+  at[1] = nil; FIRE("BAG_UPDATE_DELAYED"); assert(not btn:IsShown(), "used up"); at[1] = 211780
+  assert(point(1)); FIRE("PLAYER_REGEN_DISABLED"); assert(not btn:IsShown(), "gone before a fight")
+  fight = true; assert(not point(1), "not in a fight"); fight = false; FIRE("PLAYER_REGEN_ENABLED")
+  assert(not point(2), "another item")
+  assert(point(3), "a scroll added later"); CT:HideScroll()
+  B.atBank = true; assert(not point(1), "at the bank"); B.atBank = false
+  MerchantFrame = { IsShown = function() return true end }
+  assert(not point(1), "at a vendor: right-click sells"); MerchantFrame = nil
+  cell.GetParent = function() return { GetID = function() return 3 end } end; cell.GetBagID = function() return 4 end
+  assert(not point(1), "not that bag's button"); cell.GetParent = function() return bag end
+  CT.db.scrollClick = false; assert(not point(1), "off"); CT.db.scrollClick = true
+  -- Alt
+  local cells, shown = B.cells, B.IsShown
+  local a, b = NEWOBJ("Button"), NEWOBJ("Button")
+  B.cells = { { btn = a, e = { id = 211780, name = "Scroll" } }, { btn = b, e = { id = 60, name = "Other" } } }
+  B.IsShown = function() return true end
+  local typed = B.search:GetText(); B.search:SetText("")
+  held = true; FIRE("MODIFIER_STATE_CHANGED", "LALT", 1); assert(a:GetAlpha() == 1 and b:GetAlpha() < 0.5, "others fade")
+  held = false; FIRE("MODIFIER_STATE_CHANGED", "LALT", 0); assert(not B.only, "let go"); assert(b:GetAlpha() == 1, "back; search: " .. tostring(typed))
+  held = true; B.cells = { B.cells[2] }; FIRE("MODIFIER_STATE_CHANGED", "LALT", 1); assert(b:GetAlpha() == 1, "no scrolls: nothing fades")
+  held = false; B.search:SetText(typed); B.cells, B.IsShown = cells, shown
+  assert(#CT:ScrollWhy() >= 6); SlashCmdList.ROZZAUI("scrollcheck")
+  for _, c in ipairs({ "WARRIOR", "PRIEST", "MAGE" }) do PCLASS = c; R.Hub.pages.combat = nil; R.Hub:Open("combat") end
+  C_Container.GetContainerItemInfo, C_Item.GetItemInfoInstant, InCombatLockdown, IsAltKeyDown = gii, inst, icl, alt
+  KNOWN[1296017] = nil; B.atBank = wasBank
+  for n, f in pairs(windows) do _G[n] = f end
+end)
 step("snipe tab: a share typed in, and the row's button", function()
   local S2 = R.Sniper
   R.Hub.pages.economy = nil; R.Hub:Open("economy"); R.Hub.pages.economy.bar:Select(4)

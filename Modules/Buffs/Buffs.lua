@@ -1,5 +1,5 @@
 -- Buffs: missing-buff reminder with one-tap buffing. (Proc alerts and the
--- Shadow Word: Death icon are in Combat cues.)
+-- Shadow Word: Death icon are in Procs.)
 --
 -- Reminder: out of combat, checks your class's self buffs (armor, intellect,
 -- fortitude, shields, weapon imbues...). The next one missing, or running out,
@@ -126,7 +126,7 @@ local GetSpellInfo = function(s)
   local name, _, icon, _, _, _, id = _G.GetSpellInfo(s)
   return name, icon, id
 end
-M.SpellInfo = GetSpellInfo -- name, icon, id (Combat cues uses it too)
+M.SpellInfo = GetSpellInfo -- name, icon, id (Class tools uses it too)
 
 -- Do you know this spell (any rank)? Returns name, icon.
 function M.Known(name)

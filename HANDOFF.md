@@ -52,7 +52,7 @@ Modules/
   Nodes/               herb/ore map pins; Sparkle (glow on the nearest node, art from dev/art/make_sparkle.py)
   Threat/              threat meter, tiny DPS meter
   Buffs/               missing-buff reminder (secure button): self, group, nearby; consumables, poisons
-  Combat/              Combat cues: wand right-click + wand sound
+  Combat/              Class tools (id combat): wand right-click + wand sound; Scrolls.lua = mage scrolls
   Procs/               Procs: flank brackets + alert row, buff + glow watching, per-class sections (Mage.lua; Death.lua = priest SW:D)
 Media/Procs/           bracket textures (512x1024 TGA, all Myles's art; clearcast/brainfreeze recoloured from his arcane) + burnmask/spark/ember/pip effects. Sources in dev/art/source; dev/art/process_art.py rebuilds the art and Modules/Procs/Art.lua (traced spines); dev/art/make_fx.py the effects
   Finder/              target finder (ROZZAfind macro)
@@ -104,6 +104,7 @@ For Myles and Claude to go through together, the next time the game is running. 
 14. [ ] Travel time (1.18.1): set a map pin, then try a selected quest. The top bar shows how far it is; run towards it and after a few seconds the time shows too. The slot goes when nothing is tracked. If it doesn't show, `/rozza travelcheck`.
 15. [ ] Fishing (1.19.0): equip a pole, stand at water, space casts, space at the splash reels in and the fish goes in the bag, space casts again. Space jumps while running, in a fight, and with the pole away. If not, `/rozza fishcheck` with the line out. While you fish the splash is loud and music is off; your volumes come back 10 seconds after the last cast and at once in a fight.
 16. [ ] Buff ranks (1.19.2): target a low-level friendly player (Buff your target on). The icon names a lower rank and it lands. If not, `/rozza buffcheck` with them targeted.
+17. [ ] Scrolls (1.20.0, mage; turn "Right click mage scrolls" off): right-click a "Scroll: ..." in the bag and it is comprehended; left-click and drag still work on it, the tooltip doesn't flicker, and at a vendor right-click still sells. Hold Alt: only the scrolls stay lit. If not, `/rozza scrollcheck`.
 
 ## 5. Forever quirks learned the hard way
 
@@ -135,7 +136,7 @@ For Myles and Claude to go through together, the next time the game is running. 
 | Map nodes | Herb/ore pins | working |
 | Threat | Threat meter, DPS meter (2 decimals) | working (DPS confirmed 2026-12-12) |
 | Buffs | Missing class buffs for you, your group and your target, and picked consumables (click; class buffs also wheel/key) | working (target buffing confirmed 2026-12-12) |
-| Combat cues | Wand on right-click, wand sound volume | working (confirmed 2026-12-12) |
+| Class tools (was Combat cues) | Wand on right-click, wand sound volume; mage scrolls | wand working (confirmed 2026-12-12); scrolls not tried in game |
 | Procs | Proc alerts from your buffs and the game's spell glow, per class (page shows your class only). Every class has a file (1.4.0; names from guides, unchecked in game). Mage: Clearcasting, Heating Up, Fingers of Frost, Brain Freeze, Missile Barrage. Priest: Surge of Light, Clearcasting, SW:D kill icon | 1.2.0 adds flank brackets (art per proc, one per side, burn down / charges); mage procs and brackets untested in game; SW:D confirmed 2026-12-12 |
 | Target finder | `ROZZAfind` macro on the action bar: targets nearest match, `/tm !N`, drops dead targets, several names step through skull, cross, square... | working as intended, confirmed 2026-12-12 (tweak only if bugs turn up) |
 | Social | Buff thanks (rate limits, per person, "thank everyone" mode, random emote, ignores warrior shouts), emote wheel on ` | working |
@@ -456,6 +457,8 @@ Still open, check in game:
 **1.16.2** (/reload): Myles: right-click to turn the camera failed about 40% of the time, wand setting off too.
 - Cause (since 1.13.0): `Move.Attach` turned the mouse on after the alert frames had turned it off, so the invisible proc row (220 x 64, just above the middle of the screen, always shown) swallowed every click there. Alerts are now `quiet = true` in `R:Movable` (procs, pips, skull, breath): no mouse, except while their test runs.
 - Bag glow lasts until you point at the item (Myles's choice): not cleared by closing the bags, kept in the character's record (`rec.fresh`). Turning the setting off and on clears them all.
+
+**1.20.0** (full restart: new file): "Combat cues" is now **Class tools** (module id still `combat`, settings kept). New `Combat/Scrolls.lua`, Myles's request after seeing the addon "Right click mage scrolls" (only its description was read). Mage: pointing at an untranslated scroll in a bag (post-hook on `GameTooltip:SetBagItem`, so Blizzard's bags work too) lays an invisible secure button over it that takes the right button only: casts Comprehend Scroll (1296017) with `target-bag`/`target-slot`. Not in combat, nor while a vendor, mail, trade, bank or auction window is open. Alt held fades the rest of the ROZZAui bag (`Win:Spotlight`). Scrolls: the 17 items needing skill 3012, or icon 237446 + item class 0/4. Not tried in game: `/rozza scrollcheck`. Idea open: move the warlock globes here from Procs.
 
 **1.19.2** (/reload after 1.19.1): Myles: buffs weren't downranking for low-level targets. They were cast by name, which is always the highest rank. `Buffs.lua` `M.RANKS` lists every rank's ID and level (from the game's data, `dev/data/show_buff_ranks.py`); `M:RankFor` picks the highest known rank learned at most 10 levels above the target, cast by ID; your highest is still cast by name. "Target is too low level" after our click (`M:TooLow`, `M.low`) drops one more rank with no wait. Group versions only when everyone who needs it can take them. The icon says "(rank 2)"; `/rozza buffcheck` shows the target's level and rank. The 10-level rule is Classic's, not confirmed on Forever, nor is any of this in game yet.
 

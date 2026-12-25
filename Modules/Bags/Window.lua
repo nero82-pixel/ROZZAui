@@ -684,8 +684,15 @@ function Win:ApplySearch()
   local q = self.search and self.search:GetText():lower() or ""
   for _, cell in ipairs(self.cells or {}) do
     local match = q == "" or (cell.e.name or ""):lower():find(q, 1, true) ~= nil
+    if self.only then match = self.only(cell.e.id) end
     cell.btn:SetAlpha(match and 1 or 0.2)
   end
+end
+
+-- Fade everything this doesn't say yes to (item ID -> true); nil: back to normal
+function Win:Spotlight(only)
+  self.only = only
+  self:ApplySearch()
 end
 
 ---------------------------------------------------------------------------
