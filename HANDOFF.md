@@ -104,7 +104,7 @@ For Myles and Claude to go through together, the next time the game is running. 
 14. [ ] Travel time (1.18.1): set a map pin, then try a selected quest. The top bar shows how far it is; run towards it and after a few seconds the time shows too. The slot goes when nothing is tracked. If it doesn't show, `/rozza travelcheck`.
 15. [ ] Fishing (1.19.0): equip a pole, stand at water, space casts, space at the splash reels in and the fish goes in the bag, space casts again. Space jumps while running, in a fight, and with the pole away. If not, `/rozza fishcheck` with the line out. While you fish the splash is loud and music is off; your volumes come back 10 seconds after the last cast and at once in a fight.
 16. [ ] Buff ranks (1.19.2): target a low-level friendly player (Buff your target on). The icon names a lower rank and it lands. If not, `/rozza buffcheck` with them targeted.
-17. [ ] Scrolls (1.20.0, mage; turn "Right click mage scrolls" off): right-click a "Scroll: ..." in the bag and it is comprehended; left-click and drag still work on it, the tooltip doesn't flicker, and at a vendor right-click still sells. Hold Alt: only the scrolls stay lit. If not, `/rozza scrollcheck`.
+17. [x] (right-click and Alt confirmed 2026-12-25; drag and vendor not reported) Scrolls (1.20.0, mage; turn "Right click mage scrolls" off): right-click a "Scroll: ..." in the bag and it is comprehended; left-click and drag still work on it, the tooltip doesn't flicker, and at a vendor right-click still sells. Hold Alt: only the scrolls stay lit. If not, `/rozza scrollcheck`.
 
 ## 5. Forever quirks learned the hard way
 
@@ -136,7 +136,7 @@ For Myles and Claude to go through together, the next time the game is running. 
 | Map nodes | Herb/ore pins | working |
 | Threat | Threat meter, DPS meter (2 decimals) | working (DPS confirmed 2026-12-12) |
 | Buffs | Missing class buffs for you, your group and your target, and picked consumables (click; class buffs also wheel/key) | working (target buffing confirmed 2026-12-12) |
-| Class tools (was Combat cues) | Wand on right-click, wand sound volume; mage scrolls | wand working (confirmed 2026-12-12); scrolls not tried in game |
+| Class tools (was Combat cues) | Wand on right-click, wand sound volume; mage scrolls | working (wand confirmed 2026-12-12, scrolls 2026-12-25) |
 | Procs | Proc alerts from your buffs and the game's spell glow, per class (page shows your class only). Every class has a file (1.4.0; names from guides, unchecked in game). Mage: Clearcasting, Heating Up, Fingers of Frost, Brain Freeze, Missile Barrage. Priest: Surge of Light, Clearcasting, SW:D kill icon | 1.2.0 adds flank brackets (art per proc, one per side, burn down / charges); mage procs and brackets untested in game; SW:D confirmed 2026-12-12 |
 | Target finder | `ROZZAfind` macro on the action bar: targets nearest match, `/tm !N`, drops dead targets, several names step through skull, cross, square... | working as intended, confirmed 2026-12-12 (tweak only if bugs turn up) |
 | Social | Buff thanks (rate limits, per person, "thank everyone" mode, random emote, ignores warrior shouts), emote wheel on ` | working |
@@ -457,6 +457,8 @@ Still open, check in game:
 **1.16.2** (/reload): Myles: right-click to turn the camera failed about 40% of the time, wand setting off too.
 - Cause (since 1.13.0): `Move.Attach` turned the mouse on after the alert frames had turned it off, so the invisible proc row (220 x 64, just above the middle of the screen, always shown) swallowed every click there. Alerts are now `quiet = true` in `R:Movable` (procs, pips, skull, breath): no mouse, except while their test runs.
 - Bag glow lasts until you point at the item (Myles's choice): not cleared by closing the bags, kept in the character's record (`rec.fresh`). Turning the setting off and on clears them all.
+
+**1.20.5** (/reload): right-click on scrolls confirmed in game (Myles, 2026-12-25), so 1.20.3's log is out again. Not known whether the direct cast or the macro did it, so both stay (`/rozza scrollcheck` right after a click tells). Myles leaves Swatter on for all characters: Lua errors are in WTF\Account\...\SavedVariables\!Swatter.lua after a /reload.
 
 **1.20.4** (/reload): found from the 1.20.3 log: the scroll button was shown, mouse on, HIGH level 60 over the item's HIGH level 10, yet the mouse stayed on the item. The bag window is `SetToplevel`, and the game raises such a window as a whole over other frames on the same strata, whatever their level. The button now sits on DIALOG. General rule: anything laid over our windows needs a higher strata (or to be the window's child), not a higher level. The cast itself is still not seen working; the log stays until it is.
 
