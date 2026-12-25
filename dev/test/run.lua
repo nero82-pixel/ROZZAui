@@ -1697,9 +1697,9 @@ do -- fishing
   step("fishing page", function() R.Hub:Open("fishing"); assert(R.Hub.current == "fishing") end)
   step("fishing and sparkle share the game's settings", function()
     local N = R.modules.nodes
-    equip(6256); N.db.sparkHerbs = true; N:SparkleChanged(); assert(CV.SoftTargetInteractRange == "40")
+    equip(6256); N:Spark().sparkHerbs = true; N:SparkleChanged(); assert(CV.SoftTargetInteractRange == "40")
     equip(777); assert(CV.SoftTargetInteract == "3" and CV.SoftTargetIconGameObject == "1" and CV.autoLootDefault == "0", "the sparkle still has its own")
-    equip(6256); N.db.sparkHerbs = false; N:SparkleChanged(); assert(CV.SoftTargetInteract == "3" and CV.SoftTargetIconGameObject == "0")
+    equip(6256); N:Spark().sparkHerbs = false; N:SparkleChanged(); assert(CV.SoftTargetInteract == "3" and CV.SoftTargetIconGameObject == "0")
     FIRE("PLAYER_LOGOUT"); assert(yours() and not R.db.gameWas)
     FIRE("PLAYER_ENTERING_WORLD"); FLUSH(); assert(CV.SoftTargetInteract == "3", "back after a reload")
     equip(777); assert(yours() and not R.db.gameWas and not KEYS.SPACE)
@@ -2526,15 +2526,27 @@ do -- the sparkle
   local plate, plate2 = CreateFrame("Frame"), CreateFrame("Frame")
   step("sparkle: off, it touches nothing", function() FIRE("PLAYER_ENTERING_WORLD"); FLUSH(); near(1618, "Peacebloom", plate); assert(yours() and not N.sparkOn and not N.spark) end)
   step("sparkle: on a herb", function()
-    N.db.sparkHerbs = true; N:SparkleChanged()
+    N:Spark().sparkHerbs = true; N:SparkleChanged()
     assert(CV.SoftTargetIconGameObject == "1" and CV.nameplateGameObjectMaxDistance == "40" and CV.SoftTargetInteract == "3" and CV.SoftTargetNameplateInteract == "1" and R.db.gameWas.SoftTargetInteract == "1")
     assert(N.sparkOn == plate and N.spark:IsShown() and N.spark:GetParent() == plate)
+  end)
+  step("sparkle: options are per character, starting from the account's", function()
+    local mine, old = R.char.sparkle, N.db.sparkHerbs
+    N.db.sparkHerbs, N.db.sparkSize = true, 210
+    R.char.sparkle = nil -- another character's first time
+    assert(N:Spark().sparkHerbs == true and N:Spark().sparkSize == 210, "starts from the account")
+    N:Spark().sparkHerbs = false; N:Spark().sparkSize = 100
+    assert(not N:SparkleOn() and N.db.sparkHerbs == true, "off for them only")
+    local other = R.char.sparkle
+    R.char.sparkle = nil; assert(N:SparkleOn() and N:Spark().sparkSize == 210, "a third is not touched")
+    R.char.sparkle = other; assert(not N:SparkleOn() and N:Spark().sparkSize == 100, "and it stays off")
+    R.char.sparkle = mine; N.db.sparkHerbs, N.db.sparkSize = old, 160
   end)
   step("sparkle: moves on, ignores other things", function()
     near(2041, nil, plate2); assert(N.sparkOn == plate2, "by number, name hidden")
     near(555, "Mailbox", plate); assert(not N.sparkOn and not N.spark:IsShown())
     near(1731, "Copper Vein", plate); assert(not N.sparkOn, "ore is off")
-    N.db.sparkOre = true; N:SparkleChanged(); assert(N.sparkOn == plate)
+    N:Spark().sparkOre = true; N:SparkleChanged(); assert(N.sparkOn == plate)
     near(99901, "Strange Vein", plate); assert(N.sparkOn == plate, "by name")
     near(nil); assert(not N.sparkOn)
   end)
@@ -2555,26 +2567,26 @@ do -- the sparkle
     issecretvalue = was; assert(ok, err); assert(not N.sparkOn)
   end)
   step("sparkle: size, test, check", function()
-    N.db.sparkSize = 200; N:SizeSparkle(); assert(N.spark:GetWidth() == 200); N.db.sparkSize = 160
+    N:Spark().sparkSize = 200; N:SizeSparkle(); assert(N.spark:GetWidth() == 200); N:Spark().sparkSize = 160
     N:TestSparkle(); assert(N.sparkOn == UIParent); near(nil); assert(N.sparkOn, "the test stays"); FLUSH(); assert(not N.sparkOn)
     SlashCmdList.ROZZAUI("sparklecheck")
   end)
   step("sparkle: your settings come back", function()
     FIRE("PLAYER_LOGOUT"); assert(yours() and not R.db.gameWas)
     FIRE("PLAYER_ENTERING_WORLD"); FLUSH(); assert(CV.SoftTargetInteract == "3" and R.db.gameWas.SoftTargetInteractRange == "10")
-    fight = true; N.db.sparkHerbs, N.db.sparkOre = false, false; N:SparkleChanged(); assert(CV.SoftTargetInteract == "3", "not in a fight")
+    fight = true; N:Spark().sparkHerbs, N:Spark().sparkOre = false, false; N:SparkleChanged(); assert(CV.SoftTargetInteract == "3", "not in a fight")
     fight = false; FIRE("PLAYER_REGEN_ENABLED"); assert(yours() and not R.db.gameWas)
   end)
   step("sparkle: a longer distance of yours stays", function()
-    CV.nameplateGameObjectMaxDistance = "60"; N.db.sparkHerbs = true; N:SparkleChanged()
+    CV.nameplateGameObjectMaxDistance = "60"; N:Spark().sparkHerbs = true; N:SparkleChanged()
     assert(CV.nameplateGameObjectMaxDistance == "60" and R.db.gameWas.nameplateGameObjectMaxDistance == nil)
-    N.db.sparkHerbs = false; N:SparkleChanged(); assert(CV.nameplateGameObjectMaxDistance == "60")
+    N:Spark().sparkHerbs = false; N:SparkleChanged(); assert(CV.nameplateGameObjectMaxDistance == "60")
     CV.nameplateGameObjectMaxDistance = "20"; assert(yours())
   end)
   step("sparkle: waits for GatherGlow", function()
     R.AddOnOn = function(n) return n == "GatherGlow" end
-    N.db.sparkHerbs = true; N:SparkleChanged(); near(1618, "Peacebloom", plate)
-    local shown = N.sparkOn; R.AddOnOn = on; N.db.sparkHerbs = false
+    N:Spark().sparkHerbs = true; N:SparkleChanged(); near(1618, "Peacebloom", plate)
+    local shown = N.sparkOn; R.AddOnOn = on; N:Spark().sparkHerbs = false
     assert(yours() and not shown)
   end)
   GetCVar, SetCVar, UnitGUID, UnitName, C_NamePlate, InCombatLockdown, R.AddOnOn = g, s, guid, name, np, ic, on

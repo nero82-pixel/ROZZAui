@@ -42,6 +42,18 @@ local KIND = { [1731] = "ore", [1732] = "ore", [1733] = "ore", [1734] = "ore", [
   [2040] = "ore", [2047] = "ore", [324] = "ore", [175404] = "ore" }
 for _, id in pairs(HERBS) do KIND[id] = "herb" end
 
+-- Its options are per character (one gathers, another doesn't), in
+-- ROZZAuiCharDB. A character starts from the old account-wide ones. What has
+-- been learned about nodes (M.db.learned) stays shared.
+local OPTIONS = { "sparkHerbs", "sparkOre", "sparkSize", "sparkBright", "sparkHeight" }
+function M:Spark()
+  local c = R.char
+  if type(c) ~= "table" then return self.db end
+  if type(c.sparkle) ~= "table" then c.sparkle = {} end
+  for _, k in ipairs(OPTIONS) do if c.sparkle[k] == nil then c.sparkle[k] = self.db[k] end end
+  return c.sparkle
+end
+
 local function Plain(v) return type(v) == "string" and v ~= "" and not IsSecret(v) and v or nil end
 local function ObjectID(guid)
   return tonumber(guid and guid:match("^GameObject%-%d+%-%d+%-%d+%-%d+%-(%d+)%-") or nil)
@@ -137,9 +149,9 @@ end
 function M:SizeSparkle()
   local f = self.spark
   if not f then return end
-  local s = self.db.sparkSize
+  local s = self:Spark().sparkSize
   f:SetSize(s, s)
-  f:SetAlpha(self.db.sparkBright / 100)
+  f:SetAlpha(self:Spark().sparkBright / 100)
   f.halo:SetSize(s, s); f.rays:SetSize(s * 1.25, s * 1.25); f.core:SetSize(s * 0.62, s * 0.62)
   for i, g in ipairs(GLINTS) do
     local t = f.glints[i]
@@ -157,7 +169,7 @@ function M:HangSparkle(on) -- on: a nameplate, or UIParent for the test
   local f = self:BuildSparkle()
   if f:GetParent() ~= on then f:SetParent(on) end
   f:ClearAllPoints()
-  f:SetPoint("CENTER", on, "CENTER", 0, on == UIParent and 0 or self.db.sparkHeight)
+  f:SetPoint("CENTER", on, "CENTER", 0, on == UIParent and 0 or self:Spark().sparkHeight)
   self.sparkOn = on
   f:Show()
 end
@@ -175,7 +187,7 @@ local function Plate(unit)
 end
 
 function M:SparkleOn()
-  if not (self.db.sparkHerbs or self.db.sparkOre) then return false end
+  if not (self:Spark().sparkHerbs or self:Spark().sparkOre) then return false end
   for _, n in ipairs(RIVALS) do if R.AddOnOn(n) then return false, n end end
   return true
 end
@@ -184,7 +196,7 @@ function M:LookNear()
   if self.sparkTest then return end
   self.sparkWait = nil
   local kind = self:SparkleOn() and self:Near()
-  if not (kind and self.db[kind == "herb" and "sparkHerbs" or "sparkOre"]) then return self:DropSparkle() end
+  if not (kind and self:Spark()[kind == "herb" and "sparkHerbs" or "sparkOre"]) then return self:DropSparkle() end
   local plate = Plate("softinteract")
   if plate then self:HangSparkle(plate) else self:DropSparkle(); self.sparkWait = true end -- its nameplate is on the way
 end
@@ -219,7 +231,7 @@ end
 function M:WhySparkle()
   local on, rival = self:SparkleOn()
   R:Print("sparkle: " .. (on and "on" or rival and "waiting, " .. rival .. " is on" or "off")
-    .. "  |  herbs " .. (self.db.sparkHerbs and "yes" or "no") .. ", ore " .. (self.db.sparkOre and "yes" or "no"))
+    .. "  |  herbs " .. (self:Spark().sparkHerbs and "yes" or "no") .. ", ore " .. (self:Spark().sparkOre and "yes" or "no"))
   local kind, id, name = self:Near()
   R:Print("the game's pick: " .. (id and ((name or "name hidden") .. ", object " .. id .. ", " .. (kind or "not a herb or ore I know")) or "nothing, or not an object"))
   local ok, locked = pcall(function() return C_NamePlate.GetNamePlateForUnit("softinteract", true) end)
@@ -241,13 +253,13 @@ end
 ---------------------------------------------------------------------------
 function M:BuildSparkleOptions(outer)
   local scroll, page = W.Page(outer)
-  local L = W.Cards(page, { db = function() return M.db end })
-  L.head("Sparkle", "A golden sparkle on the herb or ore you're near. The game only points out one at a time, the nearest, and only when you're fairly close.")
+  local L = W.Cards(page, { db = function() return M:Spark() end })
+  L.head("Sparkle", "A golden sparkle on the herb or ore you're near, one at a time and only when you're fairly close. These options are for this character only.")
   L.toggle(L.card("Herbs", "Sparkle on herbs."), "sparkHerbs", function() M:SparkleChanged() end)
   L.toggle(L.card("Ore", "Sparkle on ore veins and deposits."), "sparkOre", function() M:SparkleChanged() end)
   L.caps("Look")
   local function slider(label, text, key, min, max, step, unit)
-    W.Slider(L.card(label, text, 240), function() return M.db[key] end, function(v) M.db[key] = v; M:SizeSparkle() end,
+    W.Slider(L.card(label, text, 240), function() return M:Spark()[key] end, function(v) M:Spark()[key] = v; M:SizeSparkle() end,
       min, max, step, function(v) return v .. unit end):SetPoint("RIGHT", -12, 0)
   end
   slider("Size", "How big it is on screen.", "sparkSize", 60, 320, 10, "")
