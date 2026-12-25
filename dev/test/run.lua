@@ -1592,6 +1592,74 @@ step("flight timer: learns a route, then counts down", function()
   assert(R.char.flight == nil)
   FL.Now = function() return time() end; TAXI = {}
 end)
+step("link: two ROZZAuis in a group", function()
+  local L, FL, N, ST = R.modules.link, R.modules.flight, R.modules.nodes, R.Strip
+  local gt, grp, cnt, ex, guid, con, ci, xp, xm, me, rnd, nodes, ft, pr = GetTime, IsInGroup, GetNumGroupMembers, UnitExists, UnitGUID, UnitIsConnected, C_ChatInfo, UnitXP, UnitXPMax, UnitName, IsInRaid, N.db.nodes, R.db.flightTimes, R.Print
+  local now, grouped, partner, said, SENT, answer = 9000, false, true, {}, {}, 0
+  GetTime = function() return now end
+  R.Print = function(_, s) said[#said + 1] = s end
+  IsInRaid = function() return false end
+  IsInGroup = function(c) return c == nil and grouped end
+  GetNumGroupMembers = function() return grouped and 2 or 0 end
+  UnitExists = function(u) return u == "player" or (u == "party1" and grouped and partner) end
+  UnitGUID = function(u) return u == "party1" and "Player-6923-0B0B" or "Player-6797-0ABC" end
+  UnitIsConnected = function() return true end
+  UnitXP = function() return 437 end; UnitXPMax = function() return 1000 end
+  C_ChatInfo = { SendAddonMessage = function(p, m, c) if answer == 0 then SENT[#SENT + 1] = m; assert(#m <= 255 and c == "PARTY" and p == "ROZZAui") end return answer end }
+  local function pump(n) for _ = 1, n or 1 do now = now + 1.1; L:Pump() end end
+  local function hear(m, c) FIRE("CHAT_MSG_ADDON", "ROZZAui", m, c or "PARTY", "Bob") end
+  local function plain(s) return s and (s:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
+  local function strip() ST:Update(true); for i, s in ipairs(ST.slots) do if s.id == "link" then return plain(ST.cells[i].shown), ST.cells[i] end end end
+  N.db.nodes = { [1429] = { { x = 0.42, y = 0.61, name = "Peacebloom", kind = "herb", count = 3, last = 1 } } }
+  for i = 1, 60 do table.insert(N.db.nodes[1429], { x = i / 100, y = 0.1, name = "Copper Vein", kind = "ore", count = 1, last = 1 }) end
+  R.db.flightTimes = { ["Tarren Mill, Hillsbrad > Southshore, Hillsbrad"] = { secs = 75, at = 5 } }
+  L.db.got, L.peers, L.queue, L.linked, L.size = {}, {}, {}, {}, 0
+  local id = L:Id()
+  pump(3); assert(#SENT == 0 and strip() == false, "alone: silent, no slot")
+  -- join: a hello by itself, and only one
+  grouped = true; FIRE("GROUP_ROSTER_UPDATE"); FIRE("GROUP_ROSTER_UPDATE"); pump(3)
+  print("  hello:", SENT[1]); assert(#SENT == 1 and SENT[1]:find("^S~" .. id .. "~1~") and SENT[1]:find("~43~"), "hello with 43%")
+  hear(SENT[1]); assert(not next(L.peers), "our own echo is ignored")
+  hear("S~b0b0b0b0~0~Player-6923-0B0B~Bob Stone~MAGE~32~43~~~~", "WHISPER"); assert(not next(L.peers), "whispers are ignored")
+  hear("S~b0b0b0b0~0~Player-6923-0B0B~Bob Stone~MAGE~32~43~~~~")
+  local a, cell = strip(); print("  strip:", a, "| chat:", plain(said[1])); assert(a == "Bob 43%" and cell:IsShown())
+  local thin = cell.w
+  pump(2); assert(SENT[2]:find("^S~" .. id .. "~0~") and SENT[3] == "R~" .. id .. "~b0b0b0b0~0", "answers, then asks for what we lack")
+  -- flying: a route nobody knows, then one we know and they don't
+  hear("S~b0b0b0b0~0~Player-6923-0B0B~Bob Stone~MAGE~32~43~Undercity, Tirisfal~Tarren Mill, Hillsbrad~10~")
+  a = strip(); print("  strip:", a); assert(a == "Bob 43%   flying Undercity to Tarren Mill  ETA: unknown", a)
+  local wide = cell.w; assert(wide > thin)
+  hear("S~b0b0b0b0~0~Player-6923-0B0B~Bob Stone~MAGE~32~43~Tarren Mill, Hillsbrad~Southshore, Hillsbrad~10~")
+  a = strip(); print("  strip:", a); assert(a:find("ETA: 1:05$"), a)
+  now = now + 20; a = strip(); assert(a:find("ETA: 0:45$"), a)
+  now = now + 60; a = strip(); assert(a:find("landing$"), a)
+  hear("S~b0b0b0b0~0~Player-6923-0B0B~Bob Stone~MAGE~33~2~~~~"); a = strip(); assert(a == "Bob 2%" and cell.w < wide, "landed, and the slot shrinks")
+  -- they ask for ours: everything, in order, in messages that fit
+  SENT = {}; hear("R~b0b0b0b0~" .. id .. "~0"); pump(12)
+  local data = {}; for _, m in ipairs(SENT) do if m:find("^[TNE]") then data[#data + 1] = m end end
+  local last = data[#data]; print("  shared in", #data, "messages, last:", last)
+  assert(last:match("^E~%x+~b0b0b0b0~%d+~(%d+)$") == tostring(#data - 1))
+  -- the other side: empty saved data, hearing just that
+  N.db.nodes, R.db.flightTimes = {}, {}
+  L.peers.b0b0b0b0.count = 0
+  for _, m in ipairs(data) do hear((m:gsub(id, "TT"):gsub("b0b0b0b0", id):gsub("TT", "b0b0b0b0"))) end
+  assert(#N.db.nodes[1429] == 61 and FL:Known("Tarren Mill, Hillsbrad", "Southshore, Hillsbrad") == 75)
+  assert(L.db.got.b0b0b0b0 and said[#said]:find("got 1 flight time and 61 herb and ore spots"), said[#said])
+  for _, n in ipairs(N.db.nodes[1429]) do if n.kind == "herb" then assert(math.abs(n.x - 0.42) < 0.0002 and n.shared == "Bob Stone") end end
+  SENT, L.queue = {}, {}; L:SendAll("b0b0b0b0", 0); assert(#L.queue == 1 and L.queue[1]:find("~0$"), "what they gave us isn't sent back")
+  -- some went missing: asked for again, and not taken as complete
+  L.queue, L.db.got = {}, {}; hear("E~b0b0b0b0~" .. id .. "~500~4"); assert(L.queue[1]:find("^R~") and not L.db.got.b0b0b0b0)
+  -- found while linked goes over at once; a throttled one is kept
+  L.queue, L.tell, L.said = {}, nil, now; POSX, POSY = 0.9, 0.9; N:Record("ore", "Tin Vein"); assert(L.queue[1]:find("^N~" .. id .. "~%*~1429~o~Tin Vein~89998999$") or L.queue[1]:find("Tin Vein"), L.queue[1])
+  answer = 3; pump(); assert(#L.queue == 1); answer = 11; pump(); assert(#L.queue == 1); answer = 0; pump(); assert(#L.queue == 0)
+  -- nonsense does no harm
+  for _, m in ipairs({ "", "S", "N~b0b0b0b0~*", "N~b0b0b0b0~*~x~h~A~1", "T~b0b0b0b0~*~a > b~zz", "E~b0b0b0b0~" .. id, "Q~b0b0b0b0~*", "R~cccc~" .. id .. "~0" }) do hear(m) end
+  SlashCmdList.ROZZAUI("linkcheck")
+  partner = false; pump(); assert(not next(L.peers) and strip() == false, "they left")
+  grouped = false; FIRE("GROUP_ROSTER_UPDATE"); assert(#L.queue == 0)
+  POSX, POSY = nil, nil
+  GetTime, IsInGroup, GetNumGroupMembers, UnitExists, UnitGUID, UnitIsConnected, C_ChatInfo, UnitXP, UnitXPMax, UnitName, IsInRaid, N.db.nodes, R.db.flightTimes, R.Print = gt, grp, cnt, ex, guid, con, ci, xp, xm, me, rnd, nodes, ft, pr
+end)
 step("travel time: pin and quest in the info strip", function()
   local TR, ST = R.modules.travel, R.Strip
   local gt, cmap, sup, ql, vec = GetTime, C_Map, C_SuperTrack, C_QuestLog, CreateVector2D

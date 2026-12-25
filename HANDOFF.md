@@ -25,7 +25,7 @@ Version at handoff: **2.0.0** (2026-12-25), tested, installed on Myles's PC and 
 
 **When something doesn't work in game**
 - Myles keeps the **Swatter** addon on for all characters. Its errors are in `WTF\Account\<account>\SavedVariables\!Swatter.lua`, ROZZAui's own in `ROZZAui.lua` beside it (`["errors"]`). The game writes them only at `/reload` or logout, so ask for a `/reload` first.
-- Ask for a screenshot of the matching check: `/rozza buffcheck`, `proccheck`, `proctrace`, `mailcheck`, `sparklecheck`, `travelcheck`, `fishcheck`, `scrollcheck`, `gfxcheck`.
+- Ask for a screenshot of the matching check: `/rozza buffcheck`, `proccheck`, `proctrace`, `mailcheck`, `sparklecheck`, `travelcheck`, `linkcheck`, `fishcheck`, `scrollcheck`, `gfxcheck`.
 - If that doesn't settle it, log each step into `R.char` for one version and read it from the file. That found the scroll bug in one try, after a guess had failed.
 - Game facts: the client's own UI code is at `https://raw.githubusercontent.com/Gethe/wow-ui-source/forever/Interface/AddOns/...`; its data tables at `https://wago.tools/db2/<Table>/csv?build=1.60.1.71542&filter[Column]=value` (Spell, SpellName, SpellEffect, GlobalStrings...).
 
@@ -56,6 +56,7 @@ Modules/
   Fishing/             space casts and reels in, louder splash
   Flight/              flight timer
   Travel/              distance and time to the pin or quest, in the info strip
+  Link/                two ROZZAuis in a group: XP and flight in the info strip, flight times and nodes shared
   Graphics/            grass, view distance, weather, FPS in the info strip (off by default)
   Social/              buff thanks, emote wheel
 Media/Procs/           bracket textures (512x1024 TGA, all Myles's art; clearcast/brainfreeze recoloured from his arcane) + burnmask/spark/ember/pip effects. Sources in dev/art/source; dev/art/process_art.py rebuilds the art and Modules/Procs/Art.lua (traced spines); dev/art/make_fx.py the effects
@@ -158,6 +159,7 @@ For Myles and Claude to go through together, the next time the game is running. 
 | Graphics | Grass, view distance, weather past the game's sliders; FPS in the info strip; off by default | working (2026-12-25) |
 | Fishing | Space casts and reels in with a pole on; other sounds quiet, splash loud | working ("looks good so far", 1.19.1) |
 | Travel time | Distance and time to the map pin or selected quest, in the info strip | built 1.18.1, not reported |
+| Link | On joining a group, links by itself: the friend's XP% and flight with ETA in the info strip; flight times and nodes shared | built 2.1.0, not seen in game |
 | Flight timer | Times flights, counts down the next time | working |
 | Social | Buff thanks (rate limits, per person, "thank everyone" mode, random emote, ignores warrior shouts), emote wheel on ` | working |
 
@@ -182,6 +184,7 @@ For Myles and Claude to go through together, the next time the game is running. 
 5. Not planned: action bars, healing frames, quest voices (Bartender, VuhDo and Spoken do those).
 
 **Built, not yet seen working in game**
+- Link (2.1.0): needs both of them on 2.1.0 or later, so a push first. `/rozza linkcheck` on both sides if nothing shows.
 - Buffs: a lower rank for low-level targets (1.19.2; the 10-level rule is Classic's), target before food (1.20.6), elixir refused by a stronger buff (1.17.2).
 - Sparkle: on herbs, options per character (1.20.1). Untargeted heals with it on: the friend is testing.
 - Scrolls: left-click, drag and selling at a vendor (Myles tests with the next scroll). `/rozza scrollcheck` after a click tells whether the direct cast or the macro does it.
@@ -486,6 +489,12 @@ Still open, check in game:
 **1.16.2** (/reload): Myles: right-click to turn the camera failed about 40% of the time, wand setting off too.
 - Cause (since 1.13.0): `Move.Attach` turned the mouse on after the alert frames had turned it off, so the invisible proc row (220 x 64, just above the middle of the screen, always shown) swallowed every click there. Alerts are now `quiet = true` in `R:Movable` (procs, pips, skull, breath): no mouse, except while their test runs.
 - Bag glow lasts until you point at the item (Myles's choice): not cleared by closing the bags, kept in the character's record (`rec.fresh`). Turning the setting off and on clears them all.
+
+**2.1.0** (/reload): **Link** (`Modules/Link/Link.lua`), Myles's request: his and his friend's ROZZAui talk while grouped, with no button. Hidden addon messages (prefix `ROZZAui`) on the group channel; the message kinds are listed at the top of the file.
+- Joining a group or loading in while in one says hello; any ROZZAui in the group answers. Not limited to the one friend. Info strip slot: "Bob 43%" (level at the cap), plus "flying X to Y  ETA: 1:05" ("unknown" when neither has timed the route). Hidden with the strip in combat if "Hide bars in combat" is on.
+- Each side asks for what the other learned since last time (`db.got[id]`; `db.id` marks one install, the same on all characters), and anything new found while linked goes over at once. One message per 1.1 s, so the first share of a lot of nodes takes a minute or two. Shared ones carry `shared = name`: they are not passed on, never replace your own, and a node's becomes yours when you gather it. Forgetting a zone's nodes doesn't bring the friend's back later (only what's new is asked for).
+- From Forever's API docs: `C_ChatInfo.SendAddonMessage` works on groups and returns a result (3 and 8 too fast, 11 blocked); `InChatMessagingLockdown()` says when messages are blocked, and then they wait. `UnitXP` isn't marked secret. How it behaves in game is not confirmed.
+- `Strip.lua`: `hold` can be any value; when it changes the slot may shrink once. Other link ideas offered, not asked for yet: shared crafting book, wanted list, "meet me here" pin, shared sniper, combined farming.
 
 **2.0.0** (/reload): the version Myles calls v2. No change in the addon since 1.21.0; the test, draw and install scripts are in `dev/` now, and sections 1, 2 and 8 of this file are new.
 

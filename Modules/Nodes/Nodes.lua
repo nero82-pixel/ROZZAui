@@ -60,13 +60,26 @@ function M:Record(kind, name)
       n.count = (n.count or 1) + 1
       n.x = n.x + (x - n.x) / n.count
       n.y = n.y + (y - n.y) / n.count
-      n.last = time()
+      n.last, n.shared = time(), nil
       self:Refresh()
       return
     end
   end
-  table.insert(list, { x = x, y = y, name = name, kind = kind, count = 1, last = time() })
+  local n = { x = x, y = y, name = name, kind = kind, count = 1, last = time(), added = time() }
+  table.insert(list, n)
   self:Refresh()
+  R:Fire("NODE_FOUND", mapID, n)
+end
+
+-- A spot a friend found (Link). True if it's new to us; call Refresh after the last one
+function M:AddShared(mapID, kind, name, x, y, from)
+  local list = self.db.nodes[mapID] or {}
+  for _, n in ipairs(list) do
+    if n.name == name and math.abs(n.x - x) < MERGE and math.abs(n.y - y) < MERGE then return false end
+  end
+  self.db.nodes[mapID] = list
+  table.insert(list, { x = x, y = y, name = name, kind = kind, count = 0, last = time(), added = time(), shared = from })
+  return true
 end
 
 function M:Forget(mapID, node)
@@ -119,7 +132,8 @@ function M:Pin(i)
     GameTooltip:AddLine(n.kind == "herb" and "Herb" or "Ore", 0.6, 0.6, 0.6)
     local mins = math.floor((time() - (n.last or time())) / 60)
     local age = mins < 60 and (mins .. "m") or (mins < 1440 and (math.floor(mins / 60) .. "h") or (math.floor(mins / 1440) .. "d"))
-    GameTooltip:AddLine("Gathered " .. (n.count or 1) .. (n.count == 1 and " time" or " times") .. ", last " .. age .. " ago", 0.79, 0.8, 0.83)
+    if n.shared then GameTooltip:AddLine("Found by " .. n.shared .. ", shared " .. age .. " ago", 0.79, 0.8, 0.83)
+    else GameTooltip:AddLine("Gathered " .. (n.count or 1) .. (n.count == 1 and " time" or " times") .. ", last " .. age .. " ago", 0.79, 0.8, 0.83) end
     GameTooltip:AddLine("Shift-right-click to remove", 0.5, 0.5, 0.5)
     GameTooltip:Show()
   end)

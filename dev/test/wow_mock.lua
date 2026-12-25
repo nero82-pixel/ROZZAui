@@ -336,7 +336,7 @@ WorldMapFrame.ScrollContainer.Child.__w = 1000; WorldMapFrame.ScrollContainer.Ch
 function WorldMapFrame.GetMapID() return 1429 end
 function WorldMapFrame.ScrollContainer.GetCanvasScale() return 2 end
 EMOTES = {}
-C_ChatInfo = { PerformEmote = function(t, target) EMOTES[#EMOTES + 1] = t .. "@" .. tostring(target) end }
+C_ChatInfo = { RegisterAddonMessagePrefix = function() return 0 end, PerformEmote = function(t, target) EMOTES[#EMOTES + 1] = t .. "@" .. tostring(target) end }
 C_Secrets = { ShouldAurasBeSecret = function() return false end }
 C_UnitAuras = { GetAuraCasterGUID = function() return "Player-6925-BEEF" end }
 function UnitNameFromGUID() return "Kindly Stranger" end

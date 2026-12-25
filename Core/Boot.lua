@@ -74,6 +74,8 @@ SlashCmdList.ROZZAUI = function(msg)
     R.modules.nodes:WhySparkle()
   elseif msg == "travelcheck" and R.modules.travel then
     R.modules.travel:Why()
+  elseif msg == "linkcheck" and R.modules.link and R.modules.link.db then
+    R.modules.link:Why()
   elseif msg == "scrollcheck" and R.modules.combat and R.modules.combat.ScrollWhy then
     R.modules.combat:ScrollWhy()
   elseif msg == "fishcheck" and R.modules.fishing and R.modules.fishing.owner then
@@ -95,6 +97,6 @@ SlashCmdList.ROZZAUI = function(msg)
     end
   else
     R:Print("/rozza  open  |  /rozza settings  |  /rozza economy (or any page)  |  /rozza move  |  /rozza reset (positions)  |  /rozza errors")
-    R:Print("to look into a problem: /rozza buffcheck  |  proccheck  |  proctrace  |  mailcheck  |  sparklecheck  |  travelcheck  |  fishcheck  |  scrollcheck  |  gfxcheck  |  debug")
+    R:Print("to look into a problem: /rozza buffcheck  |  proccheck  |  proctrace  |  mailcheck  |  sparklecheck  |  travelcheck  |  linkcheck  |  fishcheck  |  scrollcheck  |  gfxcheck  |  debug")
   end
 end

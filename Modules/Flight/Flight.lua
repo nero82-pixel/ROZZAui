@@ -88,6 +88,7 @@ function M:Tick()
   if not f.start then
     if onTaxi then
       f.start = M.Now() -- wheels up
+      R:Fire("FLIGHT_CHANGED")
     elseif M.Now() - (f.picked or 0) > 15 then
       R.char.flight = nil; self:Stop() -- never took off
       return
@@ -103,10 +104,14 @@ function M:Landed()
   local f = R.char.flight
   R.char.flight = nil
   self:Stop()
+  R:Fire("FLIGHT_CHANGED")
   if not (f and f.start and f.from and f.to) then return end
   local secs = M.Now() - f.start
   if secs < 5 or secs > 3600 then return end -- not a real flight time
-  Times()[M.Key(f.from, f.to)] = { secs = secs, at = time() }
+  local key = M.Key(f.from, f.to)
+  local new = not Times()[key]
+  Times()[key] = { secs = secs, at = time() } -- shared = who gave it, on ones from Link
+  if new then R:Fire("FLIGHT_LEARNED", key, secs) end
 end
 
 ---------------------------------------------------------------------------
