@@ -3,8 +3,7 @@
 -- text is asked for every second; every = n asks every n seconds instead, and
 -- R.Strip:Dirty(id) at the next second (for something an event tells you about).
 -- A text of false hides the slot. hold = true: it only gets wider while it shows,
--- so a number changing every second doesn't jiggle the whole strip. Any other value
--- does the same until it changes: then the slot may shrink once.
+-- so a number changing every second doesn't jiggle the whole strip.
 local _, R = ...
 local T, W = R.T, R.W
 local Strip = { slots = {} }
@@ -118,8 +117,7 @@ function Strip:Update(all)
           cell:SetShown(txt and true or false)
           cell.text:SetText(txt or "")
           local w = txt and cell.text:GetStringWidth() + 20 or 0
-          if slot.hold and txt and cell.held == slot.hold then w = math.max(w, cell.w or 0) end
-          cell.held = txt and slot.hold
+          if slot.hold and txt then w = math.max(w, cell.w or 0) end
           if w ~= cell.w then cell.w = w; cell:SetWidth(w); moved = true end
         end
       end

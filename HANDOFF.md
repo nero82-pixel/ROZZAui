@@ -56,7 +56,7 @@ Modules/
   Fishing/             space casts and reels in, louder splash
   Flight/              flight timer
   Travel/              distance and time to the pin or quest, in the info strip
-  Link/                two ROZZAuis in a group: XP and flight in the info strip, flight times and nodes shared
+  Link/                two ROZZAuis in a group: XP and flight on a bar under the info strip, flight times and nodes shared
   Graphics/            grass, view distance, weather, FPS in the info strip (off by default)
   Social/              buff thanks, emote wheel
 Media/Procs/           bracket textures (512x1024 TGA, all Myles's art; clearcast/brainfreeze recoloured from his arcane) + burnmask/spark/ember/pip effects. Sources in dev/art/source; dev/art/process_art.py rebuilds the art and Modules/Procs/Art.lua (traced spines); dev/art/make_fx.py the effects
@@ -159,7 +159,7 @@ For Myles and Claude to go through together, the next time the game is running. 
 | Graphics | Grass, view distance, weather past the game's sliders; FPS in the info strip; off by default | working (2026-12-25) |
 | Fishing | Space casts and reels in with a pole on; other sounds quiet, splash loud | working ("looks good so far", 1.19.1) |
 | Travel time | Distance and time to the map pin or selected quest, in the info strip | built 1.18.1, not reported |
-| Link | On joining a group, links by itself: the friend's XP% and flight with ETA in the info strip; flight times and nodes shared | built 2.1.0, not seen in game |
+| Link | On joining a group, links by itself: the friend's XP% (red in a fight) and flight with ETA on a bar under the info strip; flight times and nodes shared | built 2.1.0, not seen in game |
 | Flight timer | Times flights, counts down the next time | working |
 | Social | Buff thanks (rate limits, per person, "thank everyone" mode, random emote, ignores warrior shouts), emote wheel on ` | working |
 
@@ -490,11 +490,13 @@ Still open, check in game:
 - Cause (since 1.13.0): `Move.Attach` turned the mouse on after the alert frames had turned it off, so the invisible proc row (220 x 64, just above the middle of the screen, always shown) swallowed every click there. Alerts are now `quiet = true` in `R:Movable` (procs, pips, skull, breath): no mouse, except while their test runs.
 - Bag glow lasts until you point at the item (Myles's choice): not cleared by closing the bags, kept in the character's record (`rec.fresh`). Turning the setting off and on clears them all.
 
+**2.1.1** (/reload): Myles found the top bar too crowded: Link now has its own small bar under the info strip (`M:BuildBar` / `M:Draw`), only while linked. It's a child of the strip, so it moves, scales and hides with it (above it when the strip is at the bottom of the screen). The friend's XP is red while they fight: they send it (last field of `S`), and `UnitAffectingCombat` on their unit counts too. `Strip.lua` is back as it was in 2.0.0. Not seen in game yet.
+
 **2.1.0** (/reload): **Link** (`Modules/Link/Link.lua`), Myles's request: his and his friend's ROZZAui talk while grouped, with no button. Hidden addon messages (prefix `ROZZAui`) on the group channel; the message kinds are listed at the top of the file.
 - Joining a group or loading in while in one says hello; any ROZZAui in the group answers. Not limited to the one friend. Info strip slot: "Bob 43%" (level at the cap), plus "flying X to Y  ETA: 1:05" ("unknown" when neither has timed the route). Hidden with the strip in combat if "Hide bars in combat" is on.
 - Each side asks for what the other learned since last time (`db.got[id]`; `db.id` marks one install, the same on all characters), and anything new found while linked goes over at once. One message per 1.1 s, so the first share of a lot of nodes takes a minute or two. Shared ones carry `shared = name`: they are not passed on, never replace your own, and a node's becomes yours when you gather it. Forgetting a zone's nodes doesn't bring the friend's back later (only what's new is asked for).
 - From Forever's API docs: `C_ChatInfo.SendAddonMessage` works on groups and returns a result (3 and 8 too fast, 11 blocked); `InChatMessagingLockdown()` says when messages are blocked, and then they wait. `UnitXP` isn't marked secret. How it behaves in game is not confirmed.
-- `Strip.lua`: `hold` can be any value; when it changes the slot may shrink once. Other link ideas offered, not asked for yet: shared crafting book, wanted list, "meet me here" pin, shared sniper, combined farming.
+- Other link ideas offered, not asked for yet: shared crafting book, wanted list, "meet me here" pin, shared sniper, combined farming.
 
 **2.0.0** (/reload): the version Myles calls v2. No change in the addon since 1.21.0; the test, draw and install scripts are in `dev/` now, and sections 1, 2 and 8 of this file are new.
 

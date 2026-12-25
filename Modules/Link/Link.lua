@@ -2,26 +2,27 @@
 --
 -- Nothing to press. Joining a group (or loading in while in one) says hello on
 -- the group's hidden addon channel; a ROZZAui that hears it answers, and from
--- then on each knows the other's XP and flight, for the info strip. They also
+-- then on each knows the other's XP, flight and whether they're in a fight, shown on
+-- a small bar of its own under the info strip while you're linked. They also
 -- fill in what the other is missing: flight times and herb and ore spots. What
 -- was shared stays when the group ends.
 --
 -- Messages are short plain texts, fields split by "~", the first two always the
 -- kind and the sender's id:
---   S id ask guid name class level xp from to gone known   how you're doing
+--   S id ask guid name class level xp from to gone known fight   how you're doing
 --   R id to since          send me what you've learned since then (your clock)
 --   T id to key secs ...   flight times
 --   N id to map kind name spots   nodes, eight digits a spot
 --   E id to stamp n        that was all of it, n messages
 -- to is one ROZZAui's id, or * for all.
 local _, R = ...
-local T = R.T
+local T, W = R.T, R.W
 
 local M = R:NewModule("link", {
   name = "Link",
   icon = "social",
   order = 47,
-  desc = "Links by itself with a friend who has ROZZAui when you group up: their XP and flight in the info strip, flight times and map nodes shared.",
+  desc = "Links by itself with a friend who has ROZZAui when you group up: their XP and flight on a bar under the info strip, flight times and map nodes shared.",
   defaults = { got = {} }, -- got[id] = how far we have their flight times and nodes
 })
 
@@ -100,6 +101,7 @@ function M:Pump()
   if not (self.tell or self.queue[1]) then return end
   local status = self.tell
   local how, why = Post(status and self:Status() or self.queue[1], channel)
+  self.sent = now
   self.last = how .. (why and (" (" .. why .. ")") or "")
   if how == "wait" then return end
   if status then self.tell, self.ask, self.said = nil, nil, now else table.remove(self.queue, 1) end
@@ -124,28 +126,46 @@ function M:Status()
   end
   return table.concat({ "S", self:Id(), self.ask and "1" or "0", Clean(Ask(UnitGUID, "player")),
     Clean(type(who) == "string" and who or Ask(UnitName, "player")), Clean(class), Ask(UnitLevel, "player") or "", pct,
-    from, to, gone, known }, "~")
+    from, to, gone, known, self.fight and "1" or "0" }, "~")
 end
 
 function M:Hello() self.tell, self.ask = true, true end
-function M:Tell() if next(self.peers) then self.tell = true end end
+-- now = don't wait for the next turn, if the last message is long enough ago
+function M:Tell(now)
+  if not next(self.peers) then return end
+  self.tell = true
+  if now and GetTime() - (self.sent or 0) >= PACE then self:Pump() end
+end
 
 ---------------------------------------------------------------------------
 -- Who's there
 ---------------------------------------------------------------------------
--- Is that character still in your group and online? Yes when the game won't say
-function M:Here(guid)
-  if guid == "" then return true end
+-- That character's unit in your group; second result: the game won't say who's who
+function M:Unit(guid)
+  if guid == "" then return nil, true end
   local raid = Ask(IsInRaid)
   for i = 1, raid and 40 or 4 do
     local unit = (raid and "raid" or "party") .. i
     if Ask(UnitExists, unit) then
       local g = Ask(UnitGUID, unit)
-      if not g then return true end
-      if g == guid then return Ask(UnitIsConnected, unit) ~= false end
+      if not g then return nil, true end
+      if g == guid then return unit end
     end
   end
-  return false
+end
+
+-- Still in your group and online? Yes when the game won't say
+function M:Here(guid)
+  local unit, unsure = self:Unit(guid)
+  if not unit then return unsure or false end
+  return Ask(UnitIsConnected, unit) ~= false
+end
+
+-- Fighting? They tell us, and near you the game knows it too
+function M:Fighting(p)
+  if p.fight then return true end
+  local unit = self:Unit(p.guid)
+  return unit and Ask(UnitAffectingCombat, unit) and true or false
 end
 
 function M:Drop(id)
@@ -242,6 +262,7 @@ function On.S(id, f)
   p = p or { flights = 0, nodes = 0 }
   p.heard, p.guid, p.name, p.class = GetTime(), f[4] or "", Clean(f[5]), f[6]
   p.level, p.xp = tonumber(f[7]), tonumber(f[8])
+  p.fight = f[13] == "1"
   local gone = tonumber(f[11])
   if gone and Clean(f[10]) ~= "" then
     p.flight = { from = Clean(f[9]), to = Clean(f[10]), start = GetTime() - gone, known = tonumber(f[12]) }
@@ -257,7 +278,7 @@ function On.S(id, f)
     end
     M:Want(id)
   end
-  R.Strip:Dirty("link")
+  M:Draw()
 end
 
 function On.R(_, f, id) M:SendAll(id, tonumber(f[4]) or 0) end
@@ -310,8 +331,9 @@ function M:Hear(text)
 end
 
 ---------------------------------------------------------------------------
--- Info strip
+-- The bar under the info strip
 ---------------------------------------------------------------------------
+local FIGHT = "|cffff4a3c"
 -- First name in class colour; full = all of it
 function M.Name(p, full)
   local name = full and p.name or p.name:match("^%S+") or "?"
@@ -331,7 +353,8 @@ function M.ETA(fl)
 end
 
 function M.Doing(p)
-  local s = M.Name(p) .. " " .. T.Hex("text", p.xp and (p.xp .. "%") or p.level and ("level " .. p.level) or "")
+  local xp = p.xp and (p.xp .. "%") or p.level and ("level " .. p.level) or ""
+  local s = M.Name(p) .. " " .. (M:Fighting(p) and (FIGHT .. xp .. "|r") or T.Hex("text", xp))
   local fl = p.flight
   if fl then
     s = s .. T.Hex("muted", "   flying ") .. T.Hex("text", (fl.from ~= "" and (Town(fl.from) .. " to ") or "to ") .. Town(fl.to))
@@ -347,14 +370,57 @@ local function Sorted()
   return l
 end
 
+-- What it says, and what it's about: while that stays the same the bar only gets
+-- wider, so a countdown doesn't jiggle it
 function M:Text()
-  local s, flying = {}, "on"
+  local s, about = {}, ""
   for _, p in ipairs(Sorted()) do
     s[#s + 1] = M.Doing(p)
-    if p.flight then flying = flying .. p.name .. p.flight.to end
+    about = about .. p.name .. (p.flight and p.flight.to or "") .. "~"
   end
-  if self.slot then self.slot.hold = flying end -- landed: the slot may shrink again
-  return s[1] and table.concat(s, "   ") or false
+  return s[1] and table.concat(s, "      ") or false, about
+end
+
+local HEIGHT, EDGE, GAP = 27, 16, 2
+
+-- A child of the info strip: moves, scales and hides with it
+function M:BuildBar()
+  local strip = R.Strip.frame
+  if self.bar or not strip then return end
+  local b = W.Frame(strip, 100, HEIGHT, "plate", "line")
+  b:EnableMouse(true)
+  b:RegisterForDrag("LeftButton")
+  b:SetScript("OnDragStart", function() strip:GetScript("OnDragStart")(strip) end)
+  b:SetScript("OnDragStop", function() strip:GetScript("OnDragStop")(strip) end)
+  b:SetScript("OnEnter", function(s)
+    local lines = {}
+    W.Tip(s, M:Tooltip(lines), lines, "ANCHOR_BOTTOM")
+  end)
+  b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  b.text = W.Text(b, "", 12, "soft", nil, "CENTER"); b.text:SetPoint("CENTER")
+  b:Hide()
+  self.bar = b
+end
+
+function M:Draw()
+  local text, about = self:Text()
+  if not text then if self.bar then self.bar:Hide() end return end
+  self:BuildBar()
+  local b = self.bar
+  if not b then return end
+  b.text:SetText(text)
+  local w = b.text:GetStringWidth() + EDGE * 2
+  if b.about == about and b:IsShown() then w = math.max(w, b.wide or 0) end
+  b.about = about
+  if w ~= b.wide then b.wide = w; b:SetWidth(w) end
+  -- above it instead when the strip has been dragged to the bottom of the screen
+  local low = (R.Strip.frame:GetBottom() or 999) < HEIGHT + GAP
+  if b.low ~= low then
+    b.low = low
+    b:ClearAllPoints()
+    if low then b:SetPoint("BOTTOM", R.Strip.frame, "TOP", 0, GAP) else b:SetPoint("TOP", R.Strip.frame, "BOTTOM", 0, -GAP) end
+  end
+  b:Show()
 end
 
 function M:Tooltip(lines)
@@ -395,6 +461,9 @@ function M:OnEnable()
   end)
   R:On("GROUP_ROSTER_UPDATE", function() M:Roster() end)
   R:On("PLAYER_ENTERING_WORLD", function() R:After(2, function() if M:Channel() then M:Hello() end end) end)
+  self.fight = Ask(UnitAffectingCombat, "player") and true or false
+  R:On("PLAYER_REGEN_DISABLED", function() M.fight = true; M:Tell(true) end)
+  R:On("PLAYER_REGEN_ENABLED", function() M.fight = false; M:Tell(true) end)
   R:On("PLAYER_XP_UPDATE", function() M:Tell() end)
   R:On("PLAYER_LEVEL_UP", function() R:After(1, function() M:Tell() end) end)
   R:Listen("FLIGHT_CHANGED", function() M:Tell() end)
@@ -409,10 +478,5 @@ function M:OnEnable()
     if out[1] then table.insert(M.queue, 1, out[1]) end
   end)
   R:Every(PACE, function() M:Pump() end)
-  if R:IsEnabled("infostrip") then
-    self.slot = { order = 45, hold = "on",
-      text = function() return M:Text() end,
-      tooltip = function(lines) return M:Tooltip(lines) end }
-    R.Strip:AddSlot("link", self.slot)
-  end
+  R:Every(1, function() M:Draw() end)
 end

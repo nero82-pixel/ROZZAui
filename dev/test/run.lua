@@ -1609,7 +1609,10 @@ step("link: two ROZZAuis in a group", function()
   local function pump(n) for _ = 1, n or 1 do now = now + 1.1; L:Pump() end end
   local function hear(m, c) FIRE("CHAT_MSG_ADDON", "ROZZAui", m, c or "PARTY", "Bob") end
   local function plain(s) return s and (s:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
-  local function strip() ST:Update(true); for i, s in ipairs(ST.slots) do if s.id == "link" then return plain(ST.cells[i].shown), ST.cells[i] end end end
+  local function strip() L:Draw(); local b = L.bar; if not (b and b:IsShown()) then return false end return plain(b.text:GetText()), b end
+  local uac, fighting = UnitAffectingCombat, false
+  UnitAffectingCombat = function() return fighting end
+  L.fight, L.sent = false, nil
   N.db.nodes = { [1429] = { { x = 0.42, y = 0.61, name = "Peacebloom", kind = "herb", count = 3, last = 1 } } }
   for i = 1, 60 do table.insert(N.db.nodes[1429], { x = i / 100, y = 0.1, name = "Copper Vein", kind = "ore", count = 1, last = 1 }) end
   R.db.flightTimes = { ["Tarren Mill, Hillsbrad > Southshore, Hillsbrad"] = { secs = 75, at = 5 } }
@@ -1623,17 +1626,25 @@ step("link: two ROZZAuis in a group", function()
   hear("S~b0b0b0b0~0~Player-6923-0B0B~Bob Stone~MAGE~32~43~~~~", "WHISPER"); assert(not next(L.peers), "whispers are ignored")
   hear("S~b0b0b0b0~0~Player-6923-0B0B~Bob Stone~MAGE~32~43~~~~")
   local a, cell = strip(); print("  strip:", a, "| chat:", plain(said[1])); assert(a == "Bob 43%" and cell:IsShown())
-  local thin = cell.w
+  local thin = cell.wide
+  for _, s in ipairs(ST.slots) do assert(s.id ~= "link", "not on the main bar") end
   pump(2); assert(SENT[2]:find("^S~" .. id .. "~0~") and SENT[3] == "R~" .. id .. "~b0b0b0b0~0", "answers, then asks for what we lack")
   -- flying: a route nobody knows, then one we know and they don't
   hear("S~b0b0b0b0~0~Player-6923-0B0B~Bob Stone~MAGE~32~43~Undercity, Tirisfal~Tarren Mill, Hillsbrad~10~")
   a = strip(); print("  strip:", a); assert(a == "Bob 43%   flying Undercity to Tarren Mill  ETA: unknown", a)
-  local wide = cell.w; assert(wide > thin)
+  local wide = cell.wide; assert(wide > thin)
   hear("S~b0b0b0b0~0~Player-6923-0B0B~Bob Stone~MAGE~32~43~Tarren Mill, Hillsbrad~Southshore, Hillsbrad~10~")
   a = strip(); print("  strip:", a); assert(a:find("ETA: 1:05$"), a)
   now = now + 20; a = strip(); assert(a:find("ETA: 0:45$"), a)
   now = now + 60; a = strip(); assert(a:find("landing$"), a)
-  hear("S~b0b0b0b0~0~Player-6923-0B0B~Bob Stone~MAGE~33~2~~~~"); a = strip(); assert(a == "Bob 2%" and cell.w < wide, "landed, and the slot shrinks")
+  hear("S~b0b0b0b0~0~Player-6923-0B0B~Bob Stone~MAGE~33~2~~~~"); a = strip(); assert(a == "Bob 2%" and cell.wide < wide, "landed, and the slot shrinks")
+  -- a fight: red when they say so, or when the game shows it; ours goes over at once
+  local function red() L:Draw(); return L.bar.text:GetText():find("|cffff4a3c2%%|r") ~= nil end
+  assert(not red()); hear("S~b0b0b0b0~0~Player-6923-0B0B~Bob Stone~MAGE~33~2~~~~~1"); assert(red(), "told")
+  hear("S~b0b0b0b0~0~Player-6923-0B0B~Bob Stone~MAGE~33~2~~~~~0"); assert(not red()); fighting = true; assert(red(), "seen"); fighting = false; assert(not red())
+  SENT, L.tell, L.said = {}, nil, now; now = now + 2
+  FIRE("PLAYER_REGEN_DISABLED"); assert(#SENT == 1 and SENT[1]:find("~1$"), "straight away")
+  FIRE("PLAYER_REGEN_ENABLED"); assert(#SENT == 1, "not too fast"); pump(); assert(SENT[2]:find("~0$"))
   -- they ask for ours: everything, in order, in messages that fit
   SENT = {}; hear("R~b0b0b0b0~" .. id .. "~0"); pump(12)
   local data = {}; for _, m in ipairs(SENT) do if m:find("^[TNE]") then data[#data + 1] = m end end
@@ -1657,7 +1668,7 @@ step("link: two ROZZAuis in a group", function()
   SlashCmdList.ROZZAUI("linkcheck")
   partner = false; pump(); assert(not next(L.peers) and strip() == false, "they left")
   grouped = false; FIRE("GROUP_ROSTER_UPDATE"); assert(#L.queue == 0)
-  POSX, POSY = nil, nil
+  POSX, POSY = nil, nil; UnitAffectingCombat = uac
   GetTime, IsInGroup, GetNumGroupMembers, UnitExists, UnitGUID, UnitIsConnected, C_ChatInfo, UnitXP, UnitXPMax, UnitName, IsInRaid, N.db.nodes, R.db.flightTimes, R.Print = gt, grp, cnt, ex, guid, con, ci, xp, xm, me, rnd, nodes, ft, pr
 end)
 step("travel time: pin and quest in the info strip", function()
