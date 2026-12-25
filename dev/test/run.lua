@@ -3553,21 +3553,32 @@ step("mage scrolls: right-click to comprehend, Alt to find", function()
   C_Item.GetItemInfoInstant = function(id) if id == 999001 then return id, "", "", "", 237446, 0, 4 end return inst(id) end
   assert(CT.IsScroll(211780) and CT.IsScroll(999001) and not CT.IsScroll(60) and not CT.IsScroll(nil), "which items")
   local btn = assert(CT.scrollBtn, "made for a mage")
-  assert(CT.scrollThrough, "left clicks go through")
   local windows = {}
   for _, n in ipairs({ "MerchantFrame", "MailFrame", "TradeFrame", "AuctionHouseFrame", "BankFrame" }) do windows[n] = _G[n]; _G[n] = nil end
   local wasBank = B.atBank; B.atBank = false
   local cur
   local bag = NEWOBJ("Frame"); bag.GetID = function() return 0 end
   local cell = NEWOBJ("Button", nil, bag); cell.GetParent = function() return bag end; cell.IsVisible = function() return true end; cell.GetID = function() return cur end
-  local lines
-  local tt = { GetOwner = function() return cell end, AddLine = function(_, s) lines[#lines + 1] = s end, Show = function() end }
-  local function point(slot) lines = {}; cur = slot; CT:OverItem(tt, 0, slot); return btn:IsShown() and btn.over == cell end
-  KNOWN[1296017] = nil; assert(not point(1), "not learned: nothing")
-  KNOWN[1296017] = true
-  assert(point(1) and #lines == 1, "over the scroll")
+  local did = {}
+  for _, s in ipairs({ "OnClick", "OnDragStart", "OnReceiveDrag", "OnEnter", "OnLeave" }) do cell:SetScript(s, function(_, x) did[#did + 1] = s .. (type(x) == "string" and ":" .. x or "") end) end
+  local function point(slot) if btn.over then CT:HideScroll() end cur = slot; CT:OverItem(cell); return btn:IsShown() and btn.over == cell end
+  local function run(s, ...) local fn = btn:GetScript(s); if fn then fn(btn, ...) end end
+  assert(point(1), "over the scroll")
   assert(btn:GetAttribute("*type2") == "spell" and btn:GetAttribute("*spell2") == 1296017 and btn:GetAttribute("target-bag") == 0 and btn:GetAttribute("target-slot") == 1)
-  at[1] = nil; FIRE("BAG_UPDATE_DELAYED"); assert(not btn:IsShown(), "used up"); at[1] = 211780
+  -- everything but the right button goes to the item
+  run("OnEnter"); run("OnDragStart"); run("OnReceiveDrag"); run("PreClick", "LeftButton"); run("PostClick", "LeftButton")
+  assert(table.concat(did, " ") == "OnEnter OnDragStart:LeftButton OnReceiveDrag OnClick:LeftButton", table.concat(did, " "))
+  did = {}; run("OnLeave"); assert(did[1] == "OnLeave" and not btn:IsShown(), "gone when you point elsewhere")
+  -- a click that works, one the game answers at once, and one that does nothing
+  point(1); run("PreClick", "RightButton"); run("PostClick", "RightButton"); assert(#did == 1, "the item doesn't hear a right click")
+  FIRE("UNIT_SPELLCAST_START", "player"); FLUSH(); assert(CT.scrollLast == "direct: casting" and not CT.scrollMacro, CT.scrollLast)
+  point(1); run("PreClick", "RightButton"); FIRE("UI_ERROR_MESSAGE", 1, "Not enough mana"); run("PostClick", "RightButton"); FLUSH()
+  assert(CT.scrollLast == "direct: the game said: Not enough mana" and not CT.scrollMacro, CT.scrollLast)
+  point(1); run("PreClick", "RightButton"); run("PostClick", "RightButton"); FLUSH()
+  assert(CT.scrollMacro and CT.scrollLast:find("nothing happened"), CT.scrollLast)
+  point(1); assert(btn:GetAttribute("*type2") == "macro" and btn:GetAttribute("*macrotext2") == "/cast Comprehend Scroll\n/use 0 1", "the other way")
+  CT.scrollMacro = nil
+  point(1); at[1] = nil; FIRE("BAG_UPDATE_DELAYED"); assert(not btn:IsShown(), "used up"); at[1] = 211780
   assert(point(1)); FIRE("PLAYER_REGEN_DISABLED"); assert(not btn:IsShown(), "gone before a fight")
   fight = true; assert(not point(1), "not in a fight"); fight = false; FIRE("PLAYER_REGEN_ENABLED")
   assert(not point(2), "another item")
@@ -3575,8 +3586,6 @@ step("mage scrolls: right-click to comprehend, Alt to find", function()
   B.atBank = true; assert(not point(1), "at the bank"); B.atBank = false
   MerchantFrame = { IsShown = function() return true end }
   assert(not point(1), "at a vendor: right-click sells"); MerchantFrame = nil
-  cell.GetParent = function() return { GetID = function() return 3 end } end; cell.GetBagID = function() return 4 end
-  assert(not point(1), "not that bag's button"); cell.GetParent = function() return bag end
   CT.db.scrollClick = false; assert(not point(1), "off"); CT.db.scrollClick = true
   -- Alt
   local cells, shown = B.cells, B.IsShown
@@ -3591,7 +3600,7 @@ step("mage scrolls: right-click to comprehend, Alt to find", function()
   assert(#CT:ScrollWhy() >= 6); SlashCmdList.ROZZAUI("scrollcheck")
   for _, c in ipairs({ "WARRIOR", "PRIEST", "MAGE" }) do PCLASS = c; R.Hub.pages.combat = nil; R.Hub:Open("combat") end
   C_Container.GetContainerItemInfo, C_Item.GetItemInfoInstant, InCombatLockdown, IsAltKeyDown = gii, inst, icl, alt
-  KNOWN[1296017] = nil; B.atBank = wasBank
+  B.atBank = wasBank
   for n, f in pairs(windows) do _G[n] = f end
 end)
 step("snipe tab: a share typed in, and the row's button", function()

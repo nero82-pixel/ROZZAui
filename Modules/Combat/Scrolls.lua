@@ -2,10 +2,12 @@
 -- Comprehend Scroll on it, and hold Alt to pick those scrolls out in the bag.
 --
 -- Casting needs a secure button, and a bag button can't be made into one. So
--- while you point at a scroll, an invisible secure button lies over it that
--- takes the right button only: left clicks, drags and pointing go through to
--- the item. It is gone in combat, and wherever right-click already does
--- something (vendor, mail, trade, bank, auction house).
+-- while you point at a scroll, an invisible secure button lies over it. It
+-- hands left clicks, drags and the tooltip on to the item itself: letting them
+-- fall through (SetPassThroughButtons, SetPropagateMouseMotion) isn't allowed on
+-- every frame, and 1.20.0, which relied on it, did nothing in game. It is gone
+-- in combat, and wherever right-click already does something (vendor, mail,
+-- trade, bank, auction house). ROZZAui's own bags only.
 local _, R = ...
 local T = R.T
 local IsSecret = R.IsSecret
@@ -26,12 +28,6 @@ function M.IsScroll(id)
     SCROLLS[id] = icon == ICON and class == 0 and sub == 4
   end
   return SCROLLS[id]
-end
-
-local function Known(id) return (IsPlayerSpell and IsPlayerSpell(id)) or (IsSpellKnown and IsSpellKnown(id)) or false end
-function M:ComprehendSpell()
-  if Known(COMPREHEND) then return COMPREHEND end
-  return (M.Known("Comprehend Scroll"))
 end
 
 -- Right-click means something else while one of these is open
@@ -55,47 +51,100 @@ function M:HideScroll()
   b:Hide(); b:ClearAllPoints()
 end
 
+-- Do to the item what was done to the button lying over it
+local function Pass(b, script, ...)
+  local o = b.over
+  local fn = o and o:GetScript(script)
+  if fn then
+    local ok, err = pcall(fn, o, ...)
+    if not ok then R:Error("scrolls", err) end
+  end
+end
+
+-- Two ways to aim the spell at the scroll. If a click comes to nothing (no
+-- cast, no error from the game) the other one is used from then on.
+local function Aim(b)
+  if M.scrollMacro then
+    b:SetAttribute("*type2", "macro")
+    b:SetAttribute("*macrotext2", "/cast Comprehend Scroll\n/use " .. b.bag .. " " .. b.slot)
+  else
+    b:SetAttribute("*type2", "spell")
+    b:SetAttribute("*spell2", COMPREHEND)
+  end
+  b:SetAttribute("target-bag", b.bag)
+  b:SetAttribute("target-slot", b.slot)
+end
+
+local function Note(s) M.scrollLast = s end
+function M:ScrollNews(what)
+  local c = self.scrollClicked
+  if not c or c.done then return end
+  c.done = true
+  Note((c.macro and "macro" or "direct") .. ": " .. what)
+end
+local function Clicked()
+  local c = { macro = M.scrollMacro }
+  local early = M.scrollEarly -- the game can answer during the click itself
+  M.scrollClicked, M.scrollEarly = c, nil
+  if early then M:ScrollNews(early) end
+  R:After(1.5, function()
+    if M.scrollClicked ~= c then return end
+    M.scrollClicked = nil
+    if c.done then return end
+    Note((c.macro and "macro" or "direct") .. ": nothing happened" .. (SpellIsTargeting and SpellIsTargeting() and ", spell left on the cursor" or ""))
+    if not c.macro then
+      M.scrollMacro = true
+      if M.scrollBtn.over and not InCombatLockdown() then Aim(M.scrollBtn) end
+      R:Print(T.Hex("warn", "the game didn't cast Comprehend Scroll.") .. " Right-click it once more: this time another way is used.")
+    else
+      R:Print(T.Hex("warn", "the game didn't cast Comprehend Scroll.") .. " Please send a picture of /rozza scrollcheck.")
+    end
+  end)
+end
+
 function M:BuildScroll()
   if self.scrollBtn or InCombatLockdown() then return end
   local b = CreateFrame("Button", "ROZZAuiScrollButton", UIParent, "SecureActionButtonTemplate")
   b:Hide()
-  b:RegisterForClicks("RightButtonUp")
+  b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+  b:RegisterForDrag("LeftButton")
   b:SetAttribute("useOnKeyDown", false)
-  b:SetAttribute("*type2", "spell")
-  -- without these it would swallow left clicks and the tooltip: then don't use it
-  self.scrollThrough = pcall(function()
-    b:SetPassThroughButtons("LeftButton", "MiddleButton", "Button4", "Button5")
-    b:SetPropagateMouseMotion(true)
+  b:SetScript("OnEnter", function(s) Pass(s, "OnEnter") end)
+  b:SetScript("OnLeave", function(s) Pass(s, "OnLeave"); M:HideScroll() end)
+  b:SetScript("OnDragStart", function(s) Pass(s, "OnDragStart", "LeftButton") end)
+  b:SetScript("OnReceiveDrag", function(s) Pass(s, "OnReceiveDrag") end)
+  b:HookScript("PreClick", function(_, button) if button == "RightButton" then M.scrollClicked, M.scrollEarly, M.scrollPress = nil, nil, true end end)
+  b:HookScript("PostClick", function(s, button)
+    if button == "RightButton" then M.scrollPress = nil; Clicked() else Pass(s, "OnClick", button, false) end
   end)
   b:SetScript("OnUpdate", function(s)
     if InCombatLockdown() then return end
-    if not s.over or not s.over:IsVisible() or not s:IsMouseOver() or Busy() then M:HideScroll() end
+    if not s.over or not s.over:IsVisible() or Busy() then M:HideScroll() end
   end)
   self.scrollBtn = b
 end
 
--- The tooltip of a bag item is up: is it a scroll we can read?
-function M:OverItem(tt, bag, slot)
-  if not self.db.scrollClick or InCombatLockdown() or not self.scrollBtn or not self.scrollThrough then return end
-  if type(bag) ~= "number" or type(slot) ~= "number" or not ScrollAt(bag, slot) or Busy() then return end
-  local spell = self:ComprehendSpell()
-  if not spell then return end
-  -- only over the bag button itself (other things show bag tooltips too)
-  local o = tt:GetOwner()
-  if not o or not o.GetID or o:GetID() ~= slot then return end
-  local p = o:GetParent()
-  if not ((p and p.GetID and p:GetID() == bag) or (o.GetBagID and o:GetBagID() == bag)) then return end
+-- You point at one of our bag buttons (Bags/Window.lua): is it a scroll?
+function M:OverItem(o)
   local b = self.scrollBtn
-  if b.over ~= o or b.bag ~= bag or b.slot ~= slot then
+  if not b or not self.db.scrollClick or InCombatLockdown() then return end
+  local bag, slot = o:GetParent():GetID(), o:GetID()
+  if not ScrollAt(bag, slot) or Busy() then return end
+  if not (b:IsShown() and b.over == o) then
     b.over, b.bag, b.slot = o, bag, slot
-    b:SetAttribute("*spell2", spell)
-    b:SetAttribute("target-bag", bag)
-    b:SetAttribute("target-slot", slot)
+    Aim(b)
     b:ClearAllPoints(); b:SetAllPoints(o)
     b:SetFrameStrata(o:GetFrameStrata() or "HIGH")
-    b:SetFrameLevel((o:GetFrameLevel() or 1) + 20)
+    b:SetFrameLevel(math.min(9000, (o:GetFrameLevel() or 1) + 50))
     b:Show()
   end
+  self:ScrollHint(GameTooltip, bag, slot)
+end
+
+function M:ScrollHint(tt, bag, slot)
+  local b = self.scrollBtn
+  if not (b and b:IsShown() and b.over and b.bag == bag and b.slot == slot and tt:GetOwner() == b.over) or M.scrollHinted then return end
+  M.scrollHinted = true
   tt:AddLine(T.Hex("gold", "Right-click to comprehend"))
   tt:Show()
 end
@@ -123,9 +172,11 @@ function M:ScrollWhy()
   local class = select(2, UnitClass("player"))
   say("class: " .. tostring(class) .. (class == "MAGE" and "" or " (scrolls are for mages)"))
   say("right-click: " .. (self.db.scrollClick and "on" or "OFF") .. ", Alt: " .. (self.db.scrollAlt and "on" or "OFF"))
-  say("Comprehend Scroll: " .. (self:ComprehendSpell() and "known" or "NOT KNOWN"))
-  say("button: " .. (not self.scrollBtn and "not made" or self.scrollThrough and "ready" or "can't let left clicks through, so it isn't used")
-    .. (InCombatLockdown() and ", in combat" or "") .. (Busy() and (", waiting: " .. Busy()) or ""))
+  local known = (IsPlayerSpell and IsPlayerSpell(COMPREHEND)) or (IsSpellKnown and IsSpellKnown(COMPREHEND))
+  say("Comprehend Scroll: " .. (known and "known" or "the game says NOT KNOWN"))
+  say("button: " .. (not self.scrollBtn and "NOT MADE" or "ready") .. (InCombatLockdown() and ", in combat" or "")
+    .. (Busy() and (", waiting: " .. Busy()) or "") .. ", aims " .. (self.scrollMacro and "by macro" or "directly"))
+  say("last right-click: " .. (self.scrollLast or "none caught"))
   local n = 0
   for _, bag in ipairs(R.BagData.BAGS) do
     for slot = 1, (C_Container.GetContainerNumSlots(bag) or 0) do
@@ -140,12 +191,20 @@ end
 function M:EnableScrolls()
   if select(2, UnitClass("player")) ~= "MAGE" then return end
   self:BuildScroll()
+  -- the game fills the tooltip again several times a second: put the line back
   if GameTooltip.SetBagItem then
     hooksecurefunc(GameTooltip, "SetBagItem", function(tt, bag, slot)
-      local ok, err = pcall(M.OverItem, M, tt, bag, slot)
-      if not ok then R:Error("scrolls", err) end
+      M.scrollHinted = nil
+      M:ScrollHint(tt, bag, slot)
     end)
   end
+  local function news(what)
+    if M.scrollPress then M.scrollEarly = M.scrollEarly or what else M:ScrollNews(what) end
+  end
+  for ev, what in pairs({ UNIT_SPELLCAST_SENT = "cast sent", UNIT_SPELLCAST_START = "casting", UNIT_SPELLCAST_SUCCEEDED = "cast", UNIT_SPELLCAST_FAILED = "the cast failed" }) do
+    R:OnUnit("player", ev, function() news(what) end)
+  end
+  R:On("UI_ERROR_MESSAGE", function(_, msg) news("the game said: " .. (type(msg) == "string" and not IsSecret(msg) and msg or "an error")) end)
   R:On("PLAYER_REGEN_DISABLED", function() M:HideScroll() end) -- just before the lock
   R:On("PLAYER_REGEN_ENABLED", function() M:BuildScroll() end) -- logged in fighting
   R:On("BAG_UPDATE_DELAYED", function()

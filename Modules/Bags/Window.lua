@@ -44,6 +44,8 @@ local function SkinButton(b)
   SetGlow(b, false)
   b:HookScript("OnEnter", function(s)
     if s.rid then D.Seen(s.rid); R.Bags:MarkNew() end
+    local ct = R.modules.combat -- mage scrolls (Combat/Scrolls.lua)
+    if ct and ct.scrollBtn then ct:OverItem(s) end
   end)
   local nt = b.GetNormalTexture and b:GetNormalTexture()
   if nt then nt:SetAlpha(0) end
