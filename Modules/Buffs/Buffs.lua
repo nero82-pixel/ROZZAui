@@ -659,9 +659,10 @@ function M:Next()
   end
   local g = self.db.group and self:NextGroup(refresh)
   if g then return g end
-  local c = self.NextConsumable and self:NextConsumable(refresh)
-  if c then return c end
-  return self:NextNearby(refresh)
+  -- your target before food and items: they may walk off, the food won't
+  local n = self:NextNearby(refresh)
+  if n then return n end
+  return self.NextConsumable and self:NextConsumable(refresh) or nil
 end
 
 -- After a click that should buff someone else, say in chat what happened:
@@ -909,7 +910,7 @@ function M:BuildPage(outer)
     caps("Other players")
     toggle(card("Buff your group", "Party and raid members in range, after your own buffs. Lower levels get a rank they can take."), "group")
     toggle(card("Use the group version", "When 3 or more in one group need it and you have the reagent."), "groupSpells")
-    toggle(card("Buff your target", "A friendly player you target who isn't in your group, while above " .. (M.db.nearbyMana or 50) .. "% mana."), "nearby")
+    toggle(card("Buff your target", "A friendly player you target who isn't in your group, before food and items, while above " .. (M.db.nearbyMana or 50) .. "% mana."), "nearby")
   end
 
   if M.BuildConsumables then M:BuildConsumables(card, caps) end

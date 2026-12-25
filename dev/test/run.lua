@@ -909,6 +909,16 @@ do
       end
     end end end
   end)
+  step("your target comes before food and items", function()
+    local nc = BU.NextConsumable
+    BU.db.nearby = true
+    BU.NextConsumable = function() return { spell = "Food", item = 81 } end
+    UAURAS.target = {}; BU:NewTarget(); BU.seen, BU.has, BU.tried = {}, {}, {}
+    local n = BU:Next(); assert(n and n.nearby, "the target first")
+    UAURAS.target["Arcane Intellect"] = GetTime() + 1700
+    n = BU:Next(); assert(n and n.item == 81, "then the food")
+    BU.db.nearby = false; BU.NextConsumable = nc; UAURAS.target = {}; BU:NewTarget(); BU.has = {}
+  end)
   step("group page", function() R.Hub.pages.buffs = nil; R.Hub:Open("buffs") end)
   BU.db.nearby = false; BU.tried = {}
   IsInGroup, GetNumSubgroupMembers, UnitExists, UnitName, UnitGUID = oIG, oSub, oUE, oUN, oGUID
