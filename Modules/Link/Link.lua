@@ -1,4 +1,4 @@
--- Link: two ROZZAuis in the same group find each other and talk.
+-- ROZZAlink (module id "link"): two ROZZAuis in the same group find each other and talk.
 --
 -- Nothing to press. Joining a group (or loading in while in one) says hello on
 -- the group's hidden addon channel; a ROZZAui that hears it answers, and from
@@ -15,11 +15,20 @@
 --   N id to map kind name spots   nodes, eight digits a spot
 --   E id to stamp n        that was all of it, n messages
 -- to is one ROZZAui's id, or * for all.
+--
+-- The two of them are often on different versions, and must still link. So:
+--   * never change what a field or kind means, their order, or PREFIX
+--   * new field: at the end of its message, and do without it when it's missing
+--   * something new to share: a new kind (older ones skip kinds they don't know),
+--     not counted in E's n, which is T and N only
+-- The "link: other versions" test holds the 2.1.0 messages. Never edit those.
 local _, R = ...
 local T, W = R.T, R.W
 
+local NAME = "ROZZAlink\226\132\162" -- with a trademark sign
+
 local M = R:NewModule("link", {
-  name = "Link",
+  name = NAME,
   icon = "social",
   order = 47,
   desc = "Links by itself with a friend who has ROZZAui when you group up: their XP and flight on a bar under the info strip, flight times and map nodes shared.",
@@ -274,7 +283,7 @@ function On.S(id, f)
   if new then
     if not M.linked[id] then
       M.linked[id] = true
-      R:Print("linked with " .. M.Name(p) .. ".")
+      R:Print(NAME .. " connected with " .. M.Name(p) .. ".")
     end
     M:Want(id)
   end
@@ -312,7 +321,7 @@ function On.E(p, f, id)
   if p.count ~= n then M:Want(id) return end -- some went missing
   M.db.got[id], p.wait = stamp, nil
   if p.flights + p.nodes > 0 then
-    R:Print(string.format("got %d flight %s and %d herb and ore %s from %s.", p.flights, p.flights == 1 and "time" or "times",
+    R:Print(string.format("%s got %d flight %s and %d herb and ore %s from %s.", NAME, p.flights, p.flights == 1 and "time" or "times",
       p.nodes, p.nodes == 1 and "spot" or "spots", M.Name(p)))
   end
   p.flights, p.nodes = 0, 0
@@ -429,13 +438,13 @@ function M:Tooltip(lines)
     if p.flight then table.insert(lines, (p.flight.from ~= "" and (p.flight.from .. " to ") or "To ") .. p.flight.to) end
   end
   table.insert(lines, T.Hex("dim", "Flight times and herb and ore spots are shared while you're grouped."))
-  return "Linked"
+  return NAME
 end
 
 -- /rozza linkcheck
 function M:Why()
   local C = C_ChatInfo or {}
-  R:Print("link: group channel " .. (self:Channel() or "none (not in a group)") .. ", messages blocked now: " .. tostring(Ask(C.InChatMessagingLockdown) or false)
+  R:Print(NAME .. ": group channel " .. (self:Channel() or "none (not in a group)") .. ", messages blocked now: " .. tostring(Ask(C.InChatMessagingLockdown) or false)
     .. ", listening: " .. tostring(Ask(C.IsAddonMessagePrefixRegistered, PREFIX) or false))
   R:Print("last send: " .. (self.last or "nothing sent yet") .. ", waiting to send: " .. #self.queue .. ", last heard: "
     .. (self.heard and string.format("%d seconds ago", GetTime() - self.heard) or "nothing"))

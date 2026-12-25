@@ -24,18 +24,14 @@ function Settings:BuildPage(outer)
   local cols, gap = 3, 10
   local width = page:GetWidth()
   local cw = math.floor((width - pad * 2 - gap * (cols - 1)) / cols)
-  local ch = 118
   local items = {}
   for _, m in ipairs(R.moduleList) do table.insert(items, { mod = m }) end
   for _, p in ipairs(R.planned) do table.insert(items, { plan = p }) end
 
-  local lastY
+  local cards = {}
   for i, it in ipairs(items) do
-    local col, row = (i - 1) % cols, math.floor((i - 1) / cols)
-    local c = Card(page, cw, ch)
-    local y = -74 - row * (ch + gap)
-    c:SetPoint("TOPLEFT", pad + col * (cw + gap), y)
-    lastY = y - ch
+    local c = Card(page, cw, 118)
+    cards[i] = c
     local m, p = it.mod, it.plan
     local info = m or p
     local icon = m and W.Emblem(c, m, 22) or W.Icon(c, info.icon or "settings", 14, "dim")
@@ -44,13 +40,14 @@ function Settings:BuildPage(outer)
     name:SetPoint("LEFT", c, "TOPLEFT", 40, -20); name:SetPoint("RIGHT", c, "TOPRIGHT", -56, -20)
     local desc = W.Text(c, info.desc or "", 11, m and "soft" or "muted")
     desc:SetPoint("TOPLEFT", 12, -37)
-    desc:SetPoint("TOPRIGHT", -12, -37)
+    desc:SetWidth(cw - 24)
     desc:SetWordWrap(true)
     desc:SetJustifyV("TOP")
-    desc:SetHeight(44)
     local rep = W.Text(c, info.replaces and ("Replaces: " .. info.replaces) or "", 10, "muted")
     rep:SetPoint("BOTTOMLEFT", 12, 10)
-    rep:SetPoint("BOTTOMRIGHT", -12, 10)
+    rep:SetWidth(cw - 24)
+    rep:SetWordWrap(true)
+    c.desc, c.rep = desc, info.replaces and rep
     if m then
       local tg = W.Toggle(c, function() return R:IsEnabled(m.id) end, function(v) R:SetEnabled(m.id, v) end)
       tg:SetPoint("TOPRIGHT", -9, -9)
@@ -61,13 +58,15 @@ function Settings:BuildPage(outer)
   end
 
   -- appearance
-  local ay = (lastY or -74) - 20
-  local ah = W.Text(page, "Appearance", 17, "goldSoft", "title")
+  local low = CreateFrame("Frame", nil, page)
+  low:SetSize(width, 10)
+  local ay = 0
+  local ah = W.Text(low, "Appearance", 17, "goldSoft", "title")
   ah:SetPoint("TOPLEFT", pad, ay)
   local aw = math.floor((width - pad * 2 - gap * 3) / 4)
 
   local function box(i, label)
-    local b = Card(page, aw, 58)
+    local b = Card(low, aw, 58)
     b:SetPoint("TOPLEFT", pad + (i - 1) * (aw + gap), ay - 28)
     local l = W.Text(b, label, 11, "muted")
     l:SetPoint("TOPLEFT", 10, -9)
@@ -106,23 +105,50 @@ function Settings:BuildPage(outer)
 
   -- keep separate
   local ky = ay - 28 - 58 - 22
-  local kh = W.Text(page, "Keep as separate addons", 17, "goldSoft", "title")
+  local kh = W.Text(low, "Keep as separate addons", 17, "goldSoft", "title")
   kh:SetPoint("TOPLEFT", pad, ky)
   local x, cy = pad, ky - 28
   for _, name in ipairs(KEEP) do
-    local chip = W.Chip(page, name)
+    local chip = W.Chip(low, name)
     if x > pad and x + chip:GetWidth() > width - pad then x, cy = pad, cy - 28 end
     chip:SetPoint("TOPLEFT", x, cy)
     chip:EnableMouse(false)
     x = x + chip:GetWidth() + 8
   end
 
-  local move = W.Button(page, "Move everything", "primary", function() R.Move.Start() end)
-  move:SetPoint("TOPRIGHT", page, "TOPLEFT", width - pad, ay + 6)
+  local move = W.Button(low, "Move everything", "primary", function() R.Move.Start() end)
+  move:SetPoint("TOPRIGHT", low, "TOPLEFT", width - pad, ay + 6)
   move:SetScript("OnEnter", function(s) W.Tip(s, "Move everything", { "Shows a box for each alert, meter and bar, so you can drag them all in one go." }) end)
   move:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
-  local foot = W.Text(page, "/rozza opens this window, /rozza move moves things.  Shift-drag also moves the dock and the info strip.  v" .. R.version, 10, "muted")
+  local foot = W.Text(low, "/rozza opens this window, /rozza move moves things.  Shift-drag also moves the dock and the info strip.  v" .. R.version, 10, "muted")
   foot:SetPoint("TOPLEFT", pad, cy - 36)
-  scroll:SetContentHeight(-(cy - 36) + 30)
+
+  -- A row is as tall as its longest text needs. Measured again whenever the page
+  -- shows: a font can finish loading late, and then the lines break elsewhere
+  local function lay()
+    local y = -74
+    for first = 1, #cards, cols do
+      local tall = 0
+      for i = first, math.min(first + cols - 1, #cards) do
+        local c = cards[i]
+        tall = math.max(tall, 37 + c.desc:GetStringHeight() + (c.rep and c.rep:GetStringHeight() + 9 or 0) + 13)
+      end
+      tall = math.ceil(tall)
+      for i = first, math.min(first + cols - 1, #cards) do
+        cards[i]:SetHeight(tall)
+        cards[i]:ClearAllPoints()
+        cards[i]:SetPoint("TOPLEFT", pad + (i - first) * (cw + gap), y)
+      end
+      y = y - tall - gap
+    end
+    y = y + gap - 20
+    low:ClearAllPoints()
+    low:SetPoint("TOPLEFT", 0, y)
+    scroll:SetContentHeight(-y - (cy - 36) + 30)
+  end
+  self.cards = cards
+  lay()
+  R:After(0, lay)
+  outer:HookScript("OnShow", function() lay(); R:After(0, lay) end)
 end

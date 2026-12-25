@@ -490,6 +490,9 @@ Still open, check in game:
 - Cause (since 1.13.0): `Move.Attach` turned the mouse on after the alert frames had turned it off, so the invisible proc row (220 x 64, just above the middle of the screen, always shown) swallowed every click there. Alerts are now `quiet = true` in `R:Movable` (procs, pips, skull, breath): no mouse, except while their test runs.
 - Bag glow lasts until you point at the item (Myles's choice): not cleared by closing the bags, kept in the character's record (`rec.fresh`). Turning the setting off and on clears them all.
 
+**2.1.2** (/reload): Settings cards grow to fit their text, row by row (`lay` in `Core/Settings.lua`, measured again each time the page shows); before, long ones were cut off in game, where text runs wider than in our drawings. Link is called ROZZAlink™ wherever the player sees it (module id, files and message prefix are still link / ROZZAui).
+**Myles's rule: the link must keep working when he and his friend are on different versions.** The rules are at the top of `Link.lua`; the test "link: other versions" holds the released messages and only ever gets new ones added.
+
 **2.1.1** (/reload): Myles found the top bar too crowded: Link now has its own small bar under the info strip (`M:BuildBar` / `M:Draw`), only while linked. It's a child of the strip, so it moves, scales and hides with it (above it when the strip is at the bottom of the screen). The friend's XP is red while they fight: they send it (last field of `S`), and `UnitAffectingCombat` on their unit counts too. `Strip.lua` is back as it was in 2.0.0. Not seen in game yet.
 
 **2.1.0** (/reload): **Link** (`Modules/Link/Link.lua`), Myles's request: his and his friend's ROZZAui talk while grouped, with no button. Hidden addon messages (prefix `ROZZAui`) on the group channel; the message kinds are listed at the top of the file.

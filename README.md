@@ -29,7 +29,7 @@ If you do use the source ZIP, rename the folder from `ROZZAui-main` to `ROZZAui`
 | Graphics | Off until you turn it on. More grass, longer views and fuller weather than the game's own sliders go, with four starting points; your FPS in the info strip. Your own settings come back when it's off, and in dungeons | Forever Graphics Enhancer |
 | Flight timer | Times each flight path and counts down the next time you take it | |
 | Travel time | Distance and time to your map pin or selected quest, in the info strip | |
-| Link | Links by itself with a friend who has ROZZAui when you group up: their XP (red while they fight) and flight with ETA on a small bar under the info strip; flight times and herb and ore spots shared both ways | |
+| ROZZAlink™ | Links by itself with a friend who has ROZZAui when you group up: their XP (red while they fight) and flight with ETA on a small bar under the info strip; flight times and herb and ore spots shared both ways | |
 | Info strip | Gold (all characters), session gain, bags, durability, AH scan age, with small health and mana globes either side | minimap buttons |
 
 `/rozza move` lets you drag every piece where you want it; `/rozza reset` puts them all back. `/rozza errors` lists anything that went wrong.

@@ -1671,6 +1671,37 @@ step("link: two ROZZAuis in a group", function()
   POSX, POSY = nil, nil; UnitAffectingCombat = uac
   GetTime, IsInGroup, GetNumGroupMembers, UnitExists, UnitGUID, UnitIsConnected, C_ChatInfo, UnitXP, UnitXPMax, UnitName, IsInRaid, N.db.nodes, R.db.flightTimes, R.Print = gt, grp, cnt, ex, guid, con, ci, xp, xm, me, rnd, nodes, ft, pr
 end)
+-- Real messages from released versions: add new ones, never change these. Link has to
+-- understand every version's, and send what the oldest understands
+step("link: other versions", function()
+  local L, FL, N = R.modules.link, R.modules.flight, R.modules.nodes
+  local gt, grp, nodes, ft, pr, here = GetTime, IsInGroup, N.db.nodes, R.db.flightTimes, R.Print, L.Here
+  local now = 20000
+  GetTime = function() return now end; IsInGroup = function(c) return c == nil end; R.Print = function() end; L.Here = function() return true end
+  local id = L:Id()
+  local function hear(m) FIRE("CHAT_MSG_ADDON", "ROZZAui", (m:gsub("ME", id)), "PARTY", "Bob") end
+  local function fresh() L.peers, L.queue, L.db.got, N.db.nodes, R.db.flightTimes = {}, {}, {}, {}, {} end
+  local V210 = { "S~b0b0b0b0~1~Player-6923-0B0B~Bob Stone~MAGE~32~43~Undercity, Tirisfal~Tarren Mill, Hillsbrad~10~95",
+    "T~b0b0b0b0~ME~Undercity, Tirisfal > Tarren Mill, Hillsbrad~95", "N~b0b0b0b0~ME~1429~h~Peacebloom~4200610050005000", "E~b0b0b0b0~ME~1798196428~2" }
+  local function check(what)
+    local p = L.peers.b0b0b0b0
+    assert(p and p.xp == 43 and p.level == 32 and p.flight.known == 95, what .. ": status")
+    assert(FL:Known("Undercity, Tirisfal", "Tarren Mill, Hillsbrad") == 95 and #N.db.nodes[1429] == 2, what .. ": shared")
+    assert(L.db.got.b0b0b0b0 == 1798196428, what .. ": complete")
+  end
+  fresh(); for _, m in ipairs(V210) do hear(m) end; check("2.1.0")
+  assert(not L.peers.b0b0b0b0.fight, "2.1.0 doesn't say if it's in a fight")
+  -- a newer one: more fields at the end, and kinds we've never heard of in between
+  fresh(); for i, m in ipairs(V210) do hear(m .. (i == 1 and "~1~new~things" or "~new")); hear("Z~b0b0b0b0~ME~something") end; check("newer")
+  -- what we send: the first fields as 2.1.0 reads them
+  L.ask = nil; local f = {}; for x in (L:Status() .. "~"):gmatch("(.-)~") do f[#f + 1] = x end
+  assert(#f >= 12 and f[1] == "S" and f[2] == id and f[3] == "0" and f[4]:find("^Player%-") and tonumber(f[7]), "our status")
+  N.db.nodes = { [1429] = { { x = 0.42, y = 0.61, name = "Peacebloom", kind = "herb" } } }; R.db.flightTimes = { ["A > B"] = { secs = 75, at = 5 } }
+  L.queue = {}; hear("R~b0b0b0b0~ME~0")
+  assert(L.queue[1] == "T~" .. id .. "~b0b0b0b0~A > B~75" and L.queue[2] == "N~" .. id .. "~b0b0b0b0~1429~h~Peacebloom~42006099" and L.queue[3]:find("^E~%x+~b0b0b0b0~%d+~2$"), table.concat(L.queue, " "))
+  L.peers, L.queue, L.tell = {}, {}, nil; L:Draw()
+  GetTime, IsInGroup, N.db.nodes, R.db.flightTimes, R.Print, L.Here = gt, grp, nodes, ft, pr, here
+end)
 step("travel time: pin and quest in the info strip", function()
   local TR, ST = R.modules.travel, R.Strip
   local gt, cmap, sup, ql, vec = GetTime, C_Map, C_SuperTrack, C_QuestLog, CreateVector2D
