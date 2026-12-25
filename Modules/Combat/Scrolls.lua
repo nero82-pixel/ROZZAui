@@ -44,9 +44,33 @@ local function ScrollAt(bag, slot)
   return info and M.IsScroll(info.itemID) and info or nil
 end
 
-function M:HideScroll()
+-- What happened, step by step, for /rozza scrollcheck. Saved with the character
+-- (the last 40), so it can be read from the file after a /reload.
+local function Trace(...)
+  local out = {}
+  for i = 1, select("#", ...) do
+    local v = select(i, ...)
+    out[i] = IsSecret(v) and "hidden" or tostring(v)
+  end
+  local log = R.char.scrollLog
+  if type(log) ~= "table" then log = {}; R.char.scrollLog = log end
+  local s = table.concat(out, " ")
+  if M.traced == s then return end -- once is enough
+  M.traced = s
+  log[#log + 1] = ("%.1f "):format(GetTime()) .. s
+  if #log > 40 then table.remove(log, 1) end
+end
+local function Under() -- what the mouse is on
+  local t = GetMouseFoci and GetMouseFoci() or { GetMouseFocus and GetMouseFocus() }
+  local out = {}
+  for _, f in ipairs(t or {}) do out[#out + 1] = tostring(f.GetDebugName and f:GetDebugName() or f:GetName()) end
+  return #out > 0 and table.concat(out, ",") or "nothing"
+end
+
+function M:HideScroll(why)
   local b = self.scrollBtn
   if not b or InCombatLockdown() then return end
+  if b.over then Trace("hide:", why or "?") end
   b.over = nil
   b:Hide(); b:ClearAllPoints()
 end
@@ -75,7 +99,7 @@ local function Aim(b)
   b:SetAttribute("target-slot", b.slot)
 end
 
-local function Note(s) M.scrollLast = s end
+local function Note(s) M.scrollLast = s; Trace("result:", s) end
 function M:ScrollNews(what)
   local c = self.scrollClicked
   if not c or c.done then return end
@@ -108,28 +132,39 @@ function M:BuildScroll()
   b:Hide()
   b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
   b:RegisterForDrag("LeftButton")
+  b:EnableMouse(true)
   b:SetAttribute("useOnKeyDown", false)
-  b:SetScript("OnEnter", function(s) Pass(s, "OnEnter") end)
-  b:SetScript("OnLeave", function(s) Pass(s, "OnLeave"); M:HideScroll() end)
+  b:SetScript("OnEnter", function(s) Trace("button: mouse on it"); Pass(s, "OnEnter") end)
+  b:SetScript("OnLeave", function(s) Trace("button: mouse left it"); Pass(s, "OnLeave"); M:HideScroll("left") end)
   b:SetScript("OnDragStart", function(s) Pass(s, "OnDragStart", "LeftButton") end)
   b:SetScript("OnReceiveDrag", function(s) Pass(s, "OnReceiveDrag") end)
-  b:HookScript("PreClick", function(_, button) if button == "RightButton" then M.scrollClicked, M.scrollEarly, M.scrollPress = nil, nil, true end end)
+  b:HookScript("PreClick", function(_, button) Trace("button: click", button); if button == "RightButton" then M.scrollClicked, M.scrollEarly, M.scrollPress = nil, nil, true end end)
   b:HookScript("PostClick", function(s, button)
     if button == "RightButton" then M.scrollPress = nil; Clicked() else Pass(s, "OnClick", button, false) end
   end)
   b:SetScript("OnUpdate", function(s)
     if InCombatLockdown() then return end
-    if not s.over or not s.over:IsVisible() or Busy() then M:HideScroll() end
+    if not s.over or not s.over:IsVisible() or Busy() then M:HideScroll(Busy() or "bag closed") end
   end)
   self.scrollBtn = b
 end
 
 -- You point at one of our bag buttons (Bags/Window.lua): is it a scroll?
 function M:OverItem(o)
+  local ok, err = pcall(self.PlaceOver, self, o)
+  if not ok then Trace("ERROR", err); R:Error("scrolls", err) end
+end
+function M:PlaceOver(o)
   local b = self.scrollBtn
   if not b or not self.db.scrollClick or InCombatLockdown() then return end
   local bag, slot = o:GetParent():GetID(), o:GetID()
-  if not ScrollAt(bag, slot) or Busy() then return end
+  if not ScrollAt(bag, slot) then return end
+  if not o.rozzaHeard then
+    o.rozzaHeard = true
+    o:HookScript("OnClick", function(_, button) Trace("the ITEM got a click:", button, "| mouse on", Under()) end)
+  end
+  Trace("pointing at bag", bag, "slot", slot, Busy() or "")
+  if Busy() then return end
   if not (b:IsShown() and b.over == o) then
     b.over, b.bag, b.slot = o, bag, slot
     Aim(b)
@@ -137,6 +172,9 @@ function M:OverItem(o)
     b:SetFrameStrata(o:GetFrameStrata() or "HIGH")
     b:SetFrameLevel(math.min(9000, (o:GetFrameLevel() or 1) + 50))
     b:Show()
+    Trace("placed: shown", b:IsShown(), "visible", b:IsVisible(), "mouse", b:IsMouseEnabled(), b:GetFrameStrata(), b:GetFrameLevel(), "item", o:GetFrameStrata(), o:GetFrameLevel(),
+      "size", math.floor(b:GetWidth() or 0), math.floor(b:GetHeight() or 0))
+    R:After(0.3, function() if b.over == o then Trace("mouse now on:", Under()) end end)
   end
   self:ScrollHint(GameTooltip, bag, slot)
 end
@@ -177,6 +215,8 @@ function M:ScrollWhy()
   say("button: " .. (not self.scrollBtn and "NOT MADE" or "ready") .. (InCombatLockdown() and ", in combat" or "")
     .. (Busy() and (", waiting: " .. Busy()) or "") .. ", aims " .. (self.scrollMacro and "by macro" or "directly"))
   say("last right-click: " .. (self.scrollLast or "none caught"))
+  local log = R.char.scrollLog or {}
+  for i = math.max(1, #log - 7), #log do say("  " .. log[i]) end
   local n = 0
   for _, bag in ipairs(R.BagData.BAGS) do
     for slot = 1, (C_Container.GetContainerNumSlots(bag) or 0) do
