@@ -68,6 +68,8 @@ SlashCmdList.ROZZAUI = function(msg)
     R:Print("proc trace " .. (m.trace and "on: fight something and watch for lines starting trace. /rozza proctrace again to stop." or "off"))
   elseif msg == "buffcheck" and R.modules.buffs and R.modules.buffs.Why then
     R.modules.buffs:Why()
+  elseif msg == "cleansecheck" and R.modules.buffs and R.modules.buffs.db then
+    R.modules.buffs:WhyCleanse()
   elseif msg == "mailcheck" and R.BagMail and R.BagMail.Why then
     R.BagMail:Why()
   elseif msg == "sparklecheck" and R.modules.nodes and R.modules.nodes.db then
@@ -97,6 +99,6 @@ SlashCmdList.ROZZAUI = function(msg)
     end
   else
     R:Print("/rozza  open  |  /rozza settings  |  /rozza economy (or any page)  |  /rozza move  |  /rozza reset (positions)  |  /rozza errors")
-    R:Print("to look into a problem: /rozza buffcheck  |  proccheck  |  proctrace  |  mailcheck  |  sparklecheck  |  travelcheck  |  linkcheck  |  fishcheck  |  scrollcheck  |  gfxcheck  |  debug")
+    R:Print("to look into a problem: /rozza buffcheck  |  cleansecheck  |  proccheck  |  proctrace  |  mailcheck  |  sparklecheck  |  travelcheck  |  linkcheck  |  fishcheck  |  scrollcheck  |  gfxcheck  |  debug")
   end
 end

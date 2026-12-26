@@ -101,6 +101,12 @@ scene("finder", function() if R.Hub.frame then R.Hub.frame:Hide() end; M.finder:
 scene("flight", function() R.char.flight = { from = "Stormwind, Elwynn", to = "Booty Bay, Stranglethorn", start = time() - 80 }; R.db.flightTimes = { [M.flight.Key("Stormwind, Elwynn", "Booty Bay, Stranglethorn")] = { secs = 214 } }; M.flight:Show(); return { M.flight.bar } end)
 scene("flight_first", function() R.db.flightTimes = {}; M.flight:Show(); return { M.flight.bar } end)
 scene("consumables", function() M.buffs:Picker(UIParent, M.buffs.CONS[1], function() end); return { M.buffs.picker } end)
+scene("cleanse", function()
+  PCLASS = "PRIEST"; for n, id in pairs({ ["Dispel Magic"] = 527, ["Cure Disease"] = 528 }) do SPELLS[n] = { id, 135900 }; KNOWN[id] = true end
+  if R.Hub.frame then R.Hub.frame:Hide() end
+  M.buffs:Mine().cleanse = true; M.buffs:TestCleanse(); PCLASS = "MAGE"
+  return { M.buffs.cleanseRoot }
+end)
 scene("suggest", function() local B = R.BagMail; local f = B:BuildSuggest(); f:ClearAllPoints(); f:SetPoint("CENTER"); B.list = {}; for i = 1, 30 do B.list[i] = { name = "Friendly Person" .. i, note = i % 3 == 0 and "your character" or "friend", online = i % 2 == 0 } end; B:Draw(); return { f } end)
 scene("procs", function() M.procs:Test(); return { M.procs.frame, M.procs.holder } end)
 scene("wheel", function() M.social:BuildWheel(); M.social:OpenWheel(); return { M.social.wheel } end)

@@ -365,6 +365,21 @@ function UnregisterStateDriver(f, state) f.__driver = nil end
 function SetOverrideBindingClick(owner, prio, key, btn, mb) BINDS[key] = btn end
 local _clear = ClearOverrideBindings
 function ClearOverrideBindings(owner) BINDS = {}; if _clear then _clear(owner) end end
+-- the game's own debuff drawing: frames are made straight away, as out of combat
+function CreateColor(r, g, b, a) return { r = r, g = g, b = b, a = a } end
+Enum.CustomAuraButtonDispelTypeTextureStyle = { PreserveAsset = 3 }
+function Methods.AddAuraSlot(s, key, filter, o)
+  s.__slots = s.__slots or {}
+  assert(not s.__slots[key], "slot added twice")
+  local ab = newObj("Button", nil, s)
+  s.__slots[key] = { frame = ab, filter = filter, candidates = o.candidateFilters, on = true }
+  o.initializeFrame(ab)
+end
+function Methods.SetAuraSlotCandidateFilters(s, key, f) s.__slots[key].candidates = f end
+function Methods.GetAuraSlotFrame(s, key) return s.__slots[key].frame end
+function Methods.SetAuraSlotEnabled(s, key, on) s.__slots[key].on = on end
+function Methods.SetUnit(s, u) s.__unit = u end
+function GetRaidRosterInfo(i) return nil end
 -- spells you know; setting one tells the addon, as the game would
 do
   local have = {}

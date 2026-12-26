@@ -25,7 +25,7 @@ Version at handoff: **2.0.0** (2026-12-25), tested, installed on Myles's PC and 
 
 **When something doesn't work in game**
 - Myles keeps the **Swatter** addon on for all characters. Its errors are in `WTF\Account\<account>\SavedVariables\!Swatter.lua`, ROZZAui's own in `ROZZAui.lua` beside it (`["errors"]`). The game writes them only at `/reload` or logout, so ask for a `/reload` first.
-- Ask for a screenshot of the matching check: `/rozza buffcheck`, `proccheck`, `proctrace`, `mailcheck`, `sparklecheck`, `travelcheck`, `linkcheck`, `fishcheck`, `scrollcheck`, `gfxcheck`.
+- Ask for a screenshot of the matching check: `/rozza buffcheck`, `proccheck`, `proctrace`, `mailcheck`, `sparklecheck`, `travelcheck`, `linkcheck`, `cleansecheck`, `fishcheck`, `scrollcheck`, `gfxcheck`.
 - If that doesn't settle it, log each step into `R.char` for one version and read it from the file. That found the scroll bug in one try, after a guess had failed.
 - Game facts: the client's own UI code is at `https://raw.githubusercontent.com/Gethe/wow-ui-source/forever/Interface/AddOns/...`; its data tables at `https://wago.tools/db2/<Table>/csv?build=1.60.1.71542&filter[Column]=value` (Spell, SpellName, SpellEffect, GlobalStrings...).
 
@@ -49,7 +49,7 @@ Modules/
   Farm/                farming sessions and history
   Nodes/               herb/ore map pins; Sparkle (glow on the nearest node, art from dev/art/make_sparkle.py)
   Threat/              threat meter, tiny DPS meter
-  Buffs/               missing-buff reminder (secure button): self, group, nearby; consumables, poisons
+  Buffs/               missing-buff reminder (secure button): self, group, nearby; consumables, poisons; Cleanse.lua = the cleanse grid
   Combat/              Class tools (id combat): wand right-click + wand sound; Scrolls.lua = mage scrolls
   Procs/               Procs: flank brackets + alert row, buff + glow watching, per-class sections (Mage.lua; Death.lua = priest SW:D)
   Finder/              target finder (ROZZAfind macro)
@@ -184,6 +184,7 @@ For Myles and Claude to go through together, the next time the game is running. 
 5. Not planned: action bars, healing frames, quest voices (Bartender, VuhDo and Spoken do those).
 
 **Built, not yet seen working in game**
+- Cleanse grid (2.2.0): the click in combat, and the game drawing the debuffs. `/rozza cleansecheck`.
 - Buffs: a lower rank for low-level targets (1.19.2; the 10-level rule is Classic's), target before food (1.20.6), elixir refused by a stronger buff (1.17.2).
 - Sparkle: on herbs, options per character (1.20.1). Untargeted heals with it on: the friend is testing.
 - Scrolls: left-click, drag and selling at a vendor (Myles tests with the next scroll). `/rozza scrollcheck` after a click tells whether the direct cast or the macro does it.
@@ -488,6 +489,11 @@ Still open, check in game:
 **1.16.2** (/reload): Myles: right-click to turn the camera failed about 40% of the time, wand setting off too.
 - Cause (since 1.13.0): `Move.Attach` turned the mouse on after the alert frames had turned it off, so the invisible proc row (220 x 64, just above the middle of the screen, always shown) swallowed every click there. Alerts are now `quiet = true` in `R:Movable` (procs, pips, skull, breath): no mouse, except while their test runs.
 - Bag glow lasts until you point at the item (Myles's choice): not cleared by closing the bags, kept in the character's record (`rec.fresh`). Turning the setting off and on clears them all.
+
+**2.2.0** (/reload): **Cleanse grid** (`Modules/Buffs/Cleanse.lua`), Myles's request, after BuffTap's "cleanse from the grid". A frame for everyone in the party or raid; clicking one casts your debuff removal on them, in combat too. Off until turned on, per character (`M:Mine().cleanse`, `.cleanseAlways`); size and spot are account-wide.
+- Druid, mage, paladin, priest and shaman. Two spells: one on the left button, one on the right, because in combat the game won't say which kind of debuff someone has, so nothing can choose for you. The click always casts, debuff or not.
+- The debuffs are drawn by the game: an `AuraContainer` (`CustomAuraContainerTemplate`) with `AddAuraSlot(key, "HARMFUL", { candidateFilters = { includeDispelTypes, excludeSpellIDs }, initializeFrame })`. Only its enums are in Forever's API docs; the calls were learned from BuffTap (MPL-2.0, read for facts, nothing copied). If they fail, the frames still cleanse and `/rozza cleansecheck` says why.
+- Everything secure is set up out of combat; frames show and hide through state drivers. All 40 raid numbers have a place, so someone joining mid-fight can't overlap. Mutating Injection isn't drawn. Not confirmed in game.
 
 **2.1.2** (/reload): Settings cards grow to fit their text, row by row (`lay` in `Core/Settings.lua`, measured again each time the page shows); before, long ones were cut off in game, where text runs wider than in our drawings. Link is called ROZZAlink™ wherever the player sees it (module id, files and message prefix are still link / ROZZAui).
 **Myles's rule: the link must keep working when he and his friend are on different versions.** The rules are at the top of `Link.lua`; the test "link: other versions" holds the released messages and only ever gets new ones added.

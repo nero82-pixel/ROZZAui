@@ -9,6 +9,7 @@
 -- a friendly player you target while you're above half mana. Nothing is cast
 -- without your click or key press, and nothing happens in combat: auras can't
 -- be read there on Forever, and the wheel goes back to zooming the camera.
+-- (Removing debuffs in combat is the cleanse grid, Cleanse.lua.)
 local _, R = ...
 local T, W = R.T, R.W
 local IsSecret = R.IsSecret
@@ -24,7 +25,7 @@ local M = R:NewModule("buffs", {
     group = true, groupSpells = true, nearby = false, nearbyMana = 50,
     size = 44, pos = {}, off = {},
     consumables = true, consInstances = false, cons = {}, auraFor = {},
-    breath = true, breathSound = true,
+    breath = true, breathSound = true, cleansePos = {}, cleanseSize = 100,
   },
 })
 
@@ -913,6 +914,7 @@ function M:BuildPage(outer)
     toggle(card("Buff your target", "A friendly player you target who isn't in your group, before food and items, while above " .. (M.db.nearbyMana or 50) .. "% mana."), "nearby")
   end
 
+  if M.BuildCleanseOptions then M:BuildCleanseOptions(L) end
   if M.BuildConsumables then M:BuildConsumables(card, caps) end
   if M.BuildBreathOptions then M:BuildBreathOptions(card, caps, toggle) end
   caps("Reminder")
@@ -934,6 +936,7 @@ end
 function M:OnEnable()
   self:BuildButton()
   if self.EnableBreath then self:EnableBreath() end
+  if self.EnableCleanse then self:EnableCleanse() end
   local function soon()
     if M.pending then return end
     M.pending = true
