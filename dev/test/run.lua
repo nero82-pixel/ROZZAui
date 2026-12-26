@@ -614,92 +614,82 @@ do
   reset()
   GetTime, InCombatLockdown, PAURAS, C_Secrets.ShouldAurasBeSecret, PlaySound, IsSwimming, BU.AuraLeft = gt, icl, auras, sec, ps, nil, look
 end
-print("---- BUFFS: cleanse grid ----")
+print("---- BUFFS: cure warning ----")
 do
-  local cls, mine, icl, raid, roster, exists, grp = PCLASS, R.char.buffs, InCombatLockdown, IsInRaid, GetRaidRosterInfo, UnitExists, IsInGroup
-  local fight, inRaid, subs = false, false, {}
+  local cls, mine, icl, pf, party = PCLASS, R.char.buffs, InCombatLockdown, PlayerFrame, PartyFrame
+  local fight = false
   local learned = {}
   local function learn(name, id) SPELLS[name] = { id, 135900 }; KNOWN[id] = true; learned[name] = id end
   local function forget(name) if learned[name] then KNOWN[learned[name]] = false; SPELLS[name] = nil; learned[name] = nil end end
+  local function host(unit) local f = CreateFrame("Button", nil, UIParent); f.unit = unit; f.GetObjectType = function() return "Button" end; return f end
   R.char.buffs = { off = {}, pick = {} }
   InCombatLockdown = function() return fight end
-  IsInRaid = function() return inRaid end
-  GetRaidRosterInfo = function(i) if subs[i] then return "P" .. i, 0, subs[i] end end
-  UnitExists = function(u) local i = tostring(u):match("^raid(%d+)$"); if i then return subs[tonumber(i)] ~= nil end return exists(u) end
-  local function cell(u) return BU.cells[u] end
-  local function slot(u, b) local s = cell(u).auras.__slots["ROZZA_CLEANSE_" .. b]; return s and s.on and s or nil end
-  local function kinds(u, b) local o = {}; for k in pairs(slot(u, b).candidates.includeDispelTypes) do o[#o + 1] = k end table.sort(o); return table.concat(o, " ") end
-  step("cleanse grid: off until you turn it on, nothing made", function()
-    PCLASS = "PRIEST"; learn("Dispel Magic", 527); BU:CleanseSync(); assert(not BU.cleanseRoot and not next(BU.cells))
+  PlayerFrame = host("player"); PlayerFrame.portrait = PlayerFrame:CreateTexture()
+  PartyFrame = {}
+  for i = 1, 4 do local f = host(); f.unitToken = "party" .. i; f.Portrait = f:CreateTexture(); PartyFrame["MemberFrame" .. i] = f end
+  local tank = PartyFrame.MemberFrame1
+  local function slot(f, i) local s = BU.signs[f].__slots["ROZZA_CURE_" .. i]; return s and s.on and s or nil end
+  local function kinds(f, i) local o = {}; for k in pairs(slot(f, i).candidates.includeDispelTypes) do o[#o + 1] = k end table.sort(o); return table.concat(o, " ") end
+  step("cure warning: no cure, nothing made on the game's frames", function()
+    PCLASS = "WARRIOR"; BU:CureSync(); assert(not next(BU.signs))
+    PCLASS = "PRIEST"; BU:CureSync(); assert(not next(BU.signs), "not learned yet")
   end)
-  step("cleanse grid: party, one spell on the left button", function()
-    BU:Mine().cleanse = true; FIRE("SPELLS_CHANGED")
-    assert(BU.cleanseRoot.__driver == "[group,combat] show; hide", BU.cleanseRoot.__driver)
-    local c = cell("party1")
-    assert(c:GetAttribute("unit") == "party1" and c:GetAttribute("*type1") == "spell" and c:GetAttribute("*spell1") == "Dispel Magic" and c:GetAttribute("*type2") == nil)
-    assert(c:GetAttribute("useOnKeyDown") == false and c.auras.__unit == "party1")
-    assert(kinds("party1", 1) == "Magic" and not slot("party1", 2) and slot("party1", 1).filter == "HARMFUL")
-    assert(slot("party1", 1).candidates.excludeSpellIDs[28169], "Mutating Injection isn't offered")
-    assert(cell("player").__driver == "[group:raid] hide; show" and c.__driver == "[group:raid] hide; [@party1,exists] show; hide")
-    assert(not cell("raid1") and not BU.cleanseBlind, BU.cleanseBlind)
-    assert(c.v.__mouse == false and c.auras.__mouse == false and slot("party1", 1).frame.__mouse == false and BU.cleanseRoot.__mouse == false, "only the frame takes clicks")
+  step("cure warning: a sign on you and the party, only for what you can remove", function()
+    learn("Dispel Magic", 527); FIRE("SPELLS_CHANGED")
+    local c = BU.signs[tank]
+    assert(c and BU.signs[PlayerFrame] and c.__unit == "party1" and BU.signs[PlayerFrame].__unit == "player")
+    assert(kinds(tank, 1) == "Magic" and not slot(tank, 2) and slot(tank, 1).filter == "HARMFUL")
+    assert(slot(tank, 1).candidates.excludeSpellIDs[28169], "Mutating Injection isn't offered")
+    assert(c.portrait == tank.Portrait)
+    assert(c.__mouse == false and slot(tank, 1).frame.__mouse == false, "takes no clicks")
+    assert(not tank.__attr and not PlayerFrame.__attr, "the game's frames keep their own clicks")
   end)
-  step("cleanse grid: a second spell goes on the right button, better ones replace", function()
-    learn("Cure Disease", 528); FIRE("SPELLS_CHANGED")
-    assert(cell("party2"):GetAttribute("*spell2") == "Cure Disease" and kinds("party2", 2) == "Disease")
-    assert(cell("party2").looks[1].letter:GetText() == "L" and cell("party2").looks[2].letter:GetText() == "R")
-    learn("Abolish Disease", 552); FIRE("SPELLS_CHANGED"); assert(cell("party2"):GetAttribute("*spell2") == "Abolish Disease")
+  step("cure warning: a second cure gets its own sign", function()
+    learn("Cure Disease", 528); FIRE("SPELLS_CHANGED"); assert(kinds(tank, 2) == "Disease" and kinds(tank, 1) == "Magic")
   end)
-  step("cleanse grid: nothing secure changes in a fight, it catches up after", function()
-    fight = true; learn("Dispel Magic", 527); forget("Abolish Disease"); FIRE("SPELLS_CHANGED"); FIRE("GROUP_ROSTER_UPDATE")
-    assert(cell("party2"):GetAttribute("*spell2") == "Abolish Disease")
-    BU:TestCleanse(); assert(not BU.cleanseTest)
-    fight = false; FIRE("PLAYER_REGEN_ENABLED"); assert(cell("party2"):GetAttribute("*spell2") == "Cure Disease")
+  step("cure warning: nothing is set up in a fight, it catches up after", function()
+    local late = host("party2"); CompactPartyFrameMember3 = late
+    fight = true; FIRE("GROUP_ROSTER_UPDATE"); FLUSH(); assert(not BU.signs[late])
+    fight = false; FIRE("PLAYER_REGEN_ENABLED"); assert(BU.signs[late] and BU.signs[late].__unit == "party2" and not BU.signs[late].portrait)
   end)
-  step("cleanse grid: raid places never overlap, a column per group", function()
-    for i = 1, 5 do subs[i] = 1 end
-    for i = 6, 9 do subs[i] = 3 end
-    subs[10] = 3; subs[11] = 3 -- six in one group for a moment, while people are moved
-    local at, cols = BU.RaidPlaces()
-    local seen = {}
-    for i = 1, 40 do assert(at[i] and at[i] >= 1 and at[i] <= 40 and not seen[at[i]], "raid" .. i); seen[at[i]] = true end
-    assert(cols == 2 and at[1] == 1 and at[5] == 5 and at[6] == 6 and at[10] == 10)
+  step("cure warning: raid-style frame handed to someone else mid-fight", function()
+    local f = CompactPartyFrameMember3
+    fight = true; f.unit = "party4"; BU:CureMoved(f); assert(BU.signs[f].__unit == "party4")
+    f.unit = "nameplate3"; BU:CureMoved(f); assert(BU.signs[f].unit == nil)
+    fight = false; FIRE("PLAYER_REGEN_ENABLED"); assert(not BU.signs[f]:IsShown(), "not a group member: no sign")
+    CompactPartyFrameMember3 = nil
   end)
-  step("cleanse grid: in a raid", function()
-    inRaid = true; FIRE("GROUP_ROSTER_UPDATE")
-    assert(cell("raid40") and cell("raid11").__driver == "[@raid11,exists] show; hide" and cell("raid11"):GetAttribute("*spell1") == "Dispel Magic")
-    assert(BU.cleanseRoot:GetWidth() == 2 * 99 - 3, BU.cleanseRoot:GetWidth())
-    inRaid = false; FIRE("GROUP_ROSTER_UPDATE"); assert(BU.cleanseRoot:GetWidth() == 96)
+  step("cure warning: raid frames too", function()
+    CompactRaidGroup2Member5, CompactRaidFrame7 = host("raid10"), host("raid7")
+    FIRE("GROUP_ROSTER_UPDATE"); FLUSH()
+    assert(BU.signs[CompactRaidGroup2Member5].__unit == "raid10" and BU.signs[CompactRaidFrame7].__unit == "raid7")
+    CompactRaidGroup2Member5, CompactRaidFrame7 = nil, nil
   end)
-  step("cleanse grid: test shows a party, a fight ends it", function()
-    BU:TestCleanse(); assert(BU.cleanseTest and BU.cleanseRoot:IsShown() and cell("party4"):IsShown() and not cell("raid1"):IsShown())
-    assert(cell("party1").fake:IsShown() and cell("party3").fake:IsShown() and not BU.cleanseRoot.__driver)
-    FIRE("PLAYER_REGEN_DISABLED"); assert(not BU.cleanseTest and not cell("party1").fake:IsShown() and BU.cleanseRoot.__driver and cell("raid1").__driver)
-    FIRE("PLAYER_REGEN_ENABLED"); FLUSH()
+  step("cure warning: test shows it, a fight ends it", function()
+    BU:TestCure(); local f = BU.signs[tank].fake; assert(f[1]:IsShown() and f[2]:IsShown())
+    FIRE("PLAYER_REGEN_DISABLED"); assert(not f[1]:IsShown() and not BU.cureTest); FLUSH()
   end)
-  step("cleanse grid: always on, size, check, and off again", function()
-    BU:Mine().cleanseAlways = true; BU:CleanseSync(); assert(BU.cleanseRoot.__driver == "[group] show; hide")
-    assert(table.concat(BU:WhyCleanse(), "\n"):find("left click: Dispel Magic", 1, true))
-    BU:Mine().cleanse = false; BU:CleanseSync(); assert(not BU.cleanseRoot.__driver and not BU.cleanseRoot:IsShown())
+  step("cure warning: check, and off again", function()
+    local s = table.concat(BU:WhyCure(), "\n"); assert(s:find("Dispel Magic: Magic", 1, true) and s:find("party1", 1, true), s)
+    BU:Mine().cureWarn = false; BU:CureSync(); assert(not BU.signs[tank]:IsShown())
+    BU:Mine().cureWarn = nil; BU:CureSync(); assert(BU.signs[tank]:IsShown())
   end)
-  step("cleanse grid: paladin, all kinds on one button; other classes nothing", function()
-    BU:Mine().cleanse = true; PCLASS = "PALADIN"; learn("Purify", 1152); FIRE("SPELLS_CHANGED")
-    assert(kinds("party1", 1) == "Disease Poison" and not slot("party1", 2) and cell("party1"):GetAttribute("*type2") == nil)
-    learn("Cleanse", 4987); FIRE("SPELLS_CHANGED"); assert(kinds("party1", 1) == "Disease Magic Poison" and cell("party1").looks[1].letter:GetText() == "")
-    PCLASS = "WARRIOR"; FIRE("SPELLS_CHANGED"); assert(not BU.cleanseRoot.__driver)
+  step("cure warning: paladin, all kinds in one sign", function()
+    PCLASS = "PALADIN"; learn("Purify", 1152); FIRE("SPELLS_CHANGED"); assert(kinds(tank, 1) == "Disease Poison" and not slot(tank, 2))
+    learn("Cleanse", 4987); FIRE("SPELLS_CHANGED"); assert(kinds(tank, 1) == "Disease Magic Poison")
   end)
-  step("cleanse grid: the game can't draw the debuffs: clicks still work", function()
-    local cf, had, errs = CreateFrame, BU.cells, #R.errors
-    BU.cells, BU.cleanseSig, PCLASS = {}, nil, "PRIEST"
+  step("cure warning: the game refuses: one error, nothing left behind", function()
+    local cf, had, errs = CreateFrame, BU.signs, #R.errors
+    BU.signs = {}
     CreateFrame = function(kind, ...) if kind == "AuraContainer" then error("unknown frame type") end return cf(kind, ...) end
-    BU:CleanseSync(); CreateFrame = cf
-    assert(BU.cleanseBlind and cell("party1"):GetAttribute("*spell1") == "Dispel Magic" and BU.cleanseRoot.__driver)
-    BU.cells, BU.cleanseSig, BU.cleanseBlind = had, nil, nil
-    while #R.errors > errs do table.remove(R.errors) end
+    BU:CureSync(); BU:CureSync(); CreateFrame = cf
+    assert(BU.cureBroken and not next(BU.signs) and #R.errors == errs + 1)
+    BU.signs, BU.cureBroken = had, nil
+    table.remove(R.errors)
   end)
-  BU:Mine().cleanse = false; BU:CleanseSync()
-  for name in pairs(learned) do forget(name) end
-  PCLASS, R.char.buffs, InCombatLockdown, IsInRaid, GetRaidRosterInfo, UnitExists = cls, mine, icl, raid, roster, exists
+  PCLASS = "WARRIOR"; BU:CureSync()
+  for _, n in ipairs({ "Dispel Magic", "Cure Disease", "Purify", "Cleanse" }) do forget(n) end
+  PCLASS, R.char.buffs, InCombatLockdown, PlayerFrame, PartyFrame = cls, mine, icl, pf, party
 end
 print("---- BUFFS: Battle Shout (warrior) ----")
 do
@@ -3540,7 +3530,7 @@ do
   local function undo(f) for _, k in ipairs({ "GetScale", "GetEffectiveScale", "SetPoint", "GetLeft", "GetRight", "GetBottom", "GetTop", "GetCenter" }) do f[k] = nil end end
 
   step("every movable piece is registered with what it needs", function()
-    local want = { "hub", "dock", "strip", "breath", "buffs", "cleanse", "finder", "flight", "skull", "procs", "brackets", "pips", "threat", "dps", "farm", "bags", "bank" }
+    local want = { "hub", "dock", "strip", "breath", "buffs", "finder", "flight", "skull", "procs", "brackets", "pips", "threat", "dps", "farm", "bags", "bank" }
     for _, id in ipairs(want) do local d = MV.byId[id]; assert(d and d.label and (d.at or d.get), id) end
     assert(#MV.list == #want, "count " .. #MV.list)
     for _, id in ipairs({ "dock", "strip", "buffs", "procs", "brackets", "pips", "threat", "dps" }) do assert(MV.byId[id].frame, id .. " attached") end

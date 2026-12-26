@@ -69,7 +69,7 @@ SlashCmdList.ROZZAUI = function(msg)
   elseif msg == "buffcheck" and R.modules.buffs and R.modules.buffs.Why then
     R.modules.buffs:Why()
   elseif msg == "cleansecheck" and R.modules.buffs and R.modules.buffs.db then
-    R.modules.buffs:WhyCleanse()
+    R.modules.buffs:WhyCure()
   elseif msg == "mailcheck" and R.BagMail and R.BagMail.Why then
     R.BagMail:Why()
   elseif msg == "sparklecheck" and R.modules.nodes and R.modules.nodes.db then

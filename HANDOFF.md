@@ -49,7 +49,7 @@ Modules/
   Farm/                farming sessions and history
   Nodes/               herb/ore map pins; Sparkle (glow on the nearest node, art from dev/art/make_sparkle.py)
   Threat/              threat meter, tiny DPS meter
-  Buffs/               missing-buff reminder (secure button): self, group, nearby; consumables, poisons; Cleanse.lua = the cleanse grid
+  Buffs/               missing-buff reminder (secure button): self, group, nearby; consumables, poisons; Cleanse.lua = cure warning on the stock unit frames
   Combat/              Class tools (id combat): wand right-click + wand sound; Scrolls.lua = mage scrolls
   Procs/               Procs: flank brackets + alert row, buff + glow watching, per-class sections (Mage.lua; Death.lua = priest SW:D)
   Finder/              target finder (ROZZAfind macro)
@@ -184,7 +184,7 @@ For Myles and Claude to go through together, the next time the game is running. 
 5. Not planned: action bars, healing frames, quest voices (Bartender, VuhDo and Spoken do those).
 
 **Built, not yet seen working in game**
-- Cleanse grid (2.2.0): the click in combat, and the game drawing the debuffs. `/rozza cleansecheck`.
+- Cure warning (2.3.0): the sign on the stock frames in a fight, and that it goes with the debuff. `/rozza cleansecheck`.
 - Buffs: a lower rank for low-level targets (1.19.2; the 10-level rule is Classic's), target before food (1.20.6), elixir refused by a stronger buff (1.17.2).
 - Sparkle: on herbs, options per character (1.20.1). Untargeted heals with it on: the friend is testing.
 - Scrolls: left-click, drag and selling at a vendor (Myles tests with the next scroll). `/rozza scrollcheck` after a click tells whether the direct cast or the macro does it.
@@ -490,11 +490,10 @@ Still open, check in game:
 - Cause (since 1.13.0): `Move.Attach` turned the mouse on after the alert frames had turned it off, so the invisible proc row (220 x 64, just above the middle of the screen, always shown) swallowed every click there. Alerts are now `quiet = true` in `R:Movable` (procs, pips, skull, breath): no mouse, except while their test runs.
 - Bag glow lasts until you point at the item (Myles's choice): not cleared by closing the bags, kept in the character's record (`rec.fresh`). Turning the setting off and on clears them all.
 
-**2.2.0** (/reload): **Cleanse grid** (`Modules/Buffs/Cleanse.lua`), Myles's request, after BuffTap's "cleanse from the grid". A frame for everyone in the party or raid; clicking one casts your debuff removal on them, in combat too. Off until turned on, per character (`M:Mine().cleanse`, `.cleanseAlways`); size and spot are account-wide.
-- Druid, mage, paladin, priest and shaman. Two spells: one on the left button, one on the right, because in combat the game won't say which kind of debuff someone has, so nothing can choose for you. The click always casts, debuff or not.
-- The debuffs are drawn by the game: an `AuraContainer` (`CustomAuraContainerTemplate`) with `AddAuraSlot(key, "HARMFUL", { candidateFilters = { includeDispelTypes, excludeSpellIDs }, initializeFrame })`. Only its enums are in Forever's API docs; the calls were learned from BuffTap (MPL-2.0, read for facts, nothing copied). If they fail, the frames still cleanse and `/rozza cleansecheck` says why.
-- Everything secure is set up out of combat; frames show and hide through state drivers. All 40 raid numbers have a place, so someone joining mid-fight can't overlap. Mutating Injection isn't drawn. Not confirmed in game.
-
+**2.3.0** (/reload): **Cure warning** (`Modules/Buffs/Cleanse.lua`) in place of 2.2.0's cleanse grid, which only ever was on Myles's PC (in git at 986b460). Myles: "the least intrusive way... flash a party member's stock UI frame with a warning sign". They cure with Clique's hover keys, so ours only warns: no frames of its own, no clicks, no casting.
+- A pulsing sign (`Media/Procs/warning.tga`, from `dev/art/make_warning.py`) on the portrait of PlayerFrame and `PartyFrame.MemberFrame1-4`, in the corner of raid-style frames (`CompactPartyFrameMember`, `CompactRaidGroupNMember`, `CompactRaidFrame`). Tinted by kind. Two cures (druid, priest, shaman): two signs. On by default, per character (`M:Mine().cureWarn`).
+- In combat who has which debuff is hidden, so the game shows the sign: an `AuraContainer` (`CustomAuraContainerTemplate`) with `AddAuraSlot(key, "HARMFUL", { candidateFilters = { includeDispelTypes, excludeSpellIDs }, initializeFrame })` as a child of the unit frame, set up out of combat. Only its enums are in Forever's API docs; the calls were learned from BuffTap (MPL-2.0, read for facts, nothing copied). If one fails, the whole thing stops and `/rozza cleansecheck` says why. Nothing is set on the game's own frames.
+- Not confirmed in game.
 **2.1.2** (/reload): Settings cards grow to fit their text, row by row (`lay` in `Core/Settings.lua`, measured again each time the page shows); before, long ones were cut off in game, where text runs wider than in our drawings. Link is called ROZZAlink™ wherever the player sees it (module id, files and message prefix are still link / ROZZAui).
 **Myles's rule: the link must keep working when he and his friend are on different versions.** The rules are at the top of `Link.lua`; the test "link: other versions" holds the released messages and only ever gets new ones added.
 
