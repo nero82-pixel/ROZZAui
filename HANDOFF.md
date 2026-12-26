@@ -159,7 +159,7 @@ For Myles and Claude to go through together, the next time the game is running. 
 | Graphics | Grass, view distance, weather past the game's sliders; FPS in the info strip; off by default | working (2026-12-25) |
 | Fishing | Space casts and reels in with a pole on; other sounds quiet, splash loud | working ("looks good so far", 1.19.1) |
 | Travel time | Distance and time to the map pin or selected quest, in the info strip | built 1.18.1, not reported |
-| Link | On joining a group, links by itself: the friend's XP% (red in a fight) and flight with ETA on a bar under the info strip; flight times and nodes shared | built 2.1.0, not seen in game |
+| Link | On joining a group, links by itself: the friend's XP% (red in a fight) and flight with ETA on a bar under the info strip; flight times and nodes shared | working (both players, 2026-12-26: XP, combat red, flight, nodes and flight times synced) |
 | Flight timer | Times flights, counts down the next time | working |
 | Social | Buff thanks (rate limits, per person, "thank everyone" mode, random emote, ignores warrior shouts), emote wheel on ` | working |
 
@@ -184,7 +184,6 @@ For Myles and Claude to go through together, the next time the game is running. 
 5. Not planned: action bars, healing frames, quest voices (Bartender, VuhDo and Spoken do those).
 
 **Built, not yet seen working in game**
-- Link (2.1.0): needs both of them on 2.1.0 or later, so a push first. `/rozza linkcheck` on both sides if nothing shows.
 - Buffs: a lower rank for low-level targets (1.19.2; the 10-level rule is Classic's), target before food (1.20.6), elixir refused by a stronger buff (1.17.2).
 - Sparkle: on herbs, options per character (1.20.1). Untargeted heals with it on: the friend is testing.
 - Scrolls: left-click, drag and selling at a vendor (Myles tests with the next scroll). `/rozza scrollcheck` after a click tells whether the direct cast or the macro does it.
@@ -493,12 +492,12 @@ Still open, check in game:
 **2.1.2** (/reload): Settings cards grow to fit their text, row by row (`lay` in `Core/Settings.lua`, measured again each time the page shows); before, long ones were cut off in game, where text runs wider than in our drawings. Link is called ROZZAlink™ wherever the player sees it (module id, files and message prefix are still link / ROZZAui).
 **Myles's rule: the link must keep working when he and his friend are on different versions.** The rules are at the top of `Link.lua`; the test "link: other versions" holds the released messages and only ever gets new ones added.
 
-**2.1.1** (/reload): Myles found the top bar too crowded: Link now has its own small bar under the info strip (`M:BuildBar` / `M:Draw`), only while linked. It's a child of the strip, so it moves, scales and hides with it (above it when the strip is at the bottom of the screen). The friend's XP is red while they fight: they send it (last field of `S`), and `UnitAffectingCombat` on their unit counts too. `Strip.lua` is back as it was in 2.0.0. Not seen in game yet.
+**2.1.1** (/reload): Myles found the top bar too crowded: Link now has its own small bar under the info strip (`M:BuildBar` / `M:Draw`), only while linked. It's a child of the strip, so it moves, scales and hides with it (above it when the strip is at the bottom of the screen). The friend's XP is red while they fight: they send it (last field of `S`), and `UnitAffectingCombat` on their unit counts too. `Strip.lua` is back as it was in 2.0.0. Confirmed in game (Myles, 2026-12-26).
 
 **2.1.0** (/reload): **Link** (`Modules/Link/Link.lua`), Myles's request: his and his friend's ROZZAui talk while grouped, with no button. Hidden addon messages (prefix `ROZZAui`) on the group channel; the message kinds are listed at the top of the file.
 - Joining a group or loading in while in one says hello; any ROZZAui in the group answers. Not limited to the one friend. Info strip slot: "Bob 43%" (level at the cap), plus "flying X to Y  ETA: 1:05" ("unknown" when neither has timed the route). Hidden with the strip in combat if "Hide bars in combat" is on.
 - Each side asks for what the other learned since last time (`db.got[id]`; `db.id` marks one install, the same on all characters), and anything new found while linked goes over at once. One message per 1.1 s, so the first share of a lot of nodes takes a minute or two. Shared ones carry `shared = name`: they are not passed on, never replace your own, and a node's becomes yours when you gather it. Forgetting a zone's nodes doesn't bring the friend's back later (only what's new is asked for).
-- From Forever's API docs: `C_ChatInfo.SendAddonMessage` works on groups and returns a result (3 and 8 too fast, 11 blocked); `InChatMessagingLockdown()` says when messages are blocked, and then they wait. `UnitXP` isn't marked secret. How it behaves in game is not confirmed.
+- From Forever's API docs: `C_ChatInfo.SendAddonMessage` works on groups and returns a result (3 and 8 too fast, 11 blocked); `InChatMessagingLockdown()` says when messages are blocked, and then they wait. `UnitXP` isn't marked secret. Confirmed in game between the two of them (2026-12-26).
 - Other link ideas offered, not asked for yet: shared crafting book, wanted list, "meet me here" pin, shared sniper, combined farming.
 
 **2.0.0** (/reload): the version Myles calls v2. No change in the addon since 1.21.0; the test, draw and install scripts are in `dev/` now, and sections 1, 2 and 8 of this file are new.
