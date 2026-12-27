@@ -6,7 +6,11 @@
 -- In combat the game doesn't tell addons who has which debuff. So the sign is
 -- shown by the game itself: its AuraContainer is told beforehand to show only
 -- kinds you can remove, and we never learn whether one is up. That is all set up
--- out of combat; the pulse runs all the time on the (mostly empty) container.
+-- out of combat; the pulse runs all the time on a (mostly empty) frame of ours.
+-- What the game refuses (its Blizzard_AuraContainer): scripts on its container,
+-- and touching its aura buttons later, while auras are secret. So the container
+-- sits in our own frame, which pulses, and the buttons are pinned once to spots
+-- of ours, which we move instead.
 local _, R = ...
 local T, W = R.T, R.W
 local IsSecret = R.IsSecret
@@ -21,7 +25,9 @@ M.CLEANSE = {
   PRIEST  = { { { 527, "Magic" } }, { { 552, "Disease" }, { 528, "Disease" } } },
   SHAMAN  = { { { 526, "Poison" } }, { { 2870, "Disease" } } },
 }
--- No sign: removing it hurts the group (Mutating Injection goes off)
+-- Better not removed (Mutating Injection goes off). The game ignores this for
+-- debuffs on friendly players unless the spell is one it never hides, so the
+-- sign most likely shows for it anyway
 local LEAVE = { [28169] = true }
 local COLORS = { Magic = { 0.2, 0.6, 1 }, Curse = { 0.75, 0.3, 1 }, Poison = { 0.2, 0.9, 0.2 }, Disease = { 1, 0.5, 0 } }
 
@@ -77,7 +83,7 @@ function M.Hosts()
 end
 
 ---------------------------------------------------------------------------
--- The signs. M.signs[game frame] = our container on it
+-- The signs. M.signs[game frame] = our frame on it; .box = the game's container in that
 ---------------------------------------------------------------------------
 M.signs = {}
 local SIZE, SMALL = 28, 16 -- on a portrait; in the corner of a raid-style frame
@@ -101,72 +107,73 @@ local function Spot(c, f, i)
   end
 end
 
--- ab: the game's button for one debuff. Only its looks are ours.
-local function Dress(c, ab, i)
-  if not c.looks[i] then
-    c.looks[i] = true
-    ab:EnableMouse(false) -- clicks belong to the unit frame
-    if ab.SetCancelAuraButtons then ab:SetCancelAuraButtons(nil) end
-    local colors = {}
-    for kind, k in pairs(COLORS) do colors[kind] = CreateColor(k[1], k[2], k[3], 1) end
-    local style = Enum.CustomAuraButtonDispelTypeTextureStyle
-    ab:AddDispelTypeTexture(Sign(ab), { showWhenHarmful = true, style = style and style.PreserveAsset, customDispelColorMap = colors })
-  end
-  Spot(c, ab, i)
+-- ab: the game's button for one debuff, just made. Only its looks are ours, and
+-- this is the one moment we touch it.
+local function Dress(ab, spot)
+  ab:EnableMouse(false) -- clicks belong to the unit frame
+  if ab.SetCancelAuraButtons then ab:SetCancelAuraButtons(nil) end
+  ab:SetAllPoints(spot)
+  local colors = {}
+  for kind, k in pairs(COLORS) do colors[kind] = CreateColor(k[1], k[2], k[3], 1) end
+  local style = Enum.CustomAuraButtonDispelTypeTextureStyle
+  ab:AddDispelTypeTexture(Sign(ab), { showWhenHarmful = true, style = style and style.PreserveAsset, customDispelColorMap = colors })
 end
 
 local function Key(i) return "ROZZA_CURE_" .. i end
 
 local function Container(host)
   local f = host.frame
-  local c = CreateFrame("AuraContainer", nil, f, "CustomAuraContainerTemplate")
-  c.slots, c.looks, c.portrait = {}, {}, host.portrait
-  c:SetAllPoints(f)
-  c:SetFrameLevel(f:GetFrameLevel() + 20)
-  c:EnableMouse(false)
-  local pulse = c:CreateAnimationGroup()
+  local s = CreateFrame("Frame", nil, f)
+  s:Hide()
+  s.slots, s.spots, s.portrait = {}, {}, host.portrait
+  s:SetAllPoints(f)
+  s:SetFrameLevel(f:GetFrameLevel() + 20)
+  s:EnableMouse(false)
+  local pulse = s:CreateAnimationGroup()
   pulse:SetLooping("BOUNCE")
   local a = pulse:CreateAnimation("Alpha")
   a:SetDuration(0.45); a:SetFromAlpha(1); a:SetToAlpha(0.3)
-  c.pulse = pulse
-  c:HookScript("OnShow", function() pulse:Play() end) -- it stops while the unit frame is hidden
-  return c
+  s.pulse = pulse
+  s:SetScript("OnShow", function() pulse:Play() end) -- it stops while the unit frame is hidden
+  s.box = CreateFrame("AuraContainer", nil, s, "CustomAuraContainerTemplate")
+  s.box:SetAllPoints(s)
+  s.box:EnableMouse(false)
+  return s
 end
 
-local function Watch(c, unit)
+local function Watch(s, unit)
+  local box = s.box
   for i = 1, 2 do
     local cure = M.cures[i]
     if cure then
+      if not s.spots[i] then s.spots[i] = CreateFrame("Frame", nil, s); s.spots[i]:EnableMouse(false) end
+      Spot(s, s.spots[i], i)
       local kinds = {}
       for _, k in ipairs(cure.kinds) do kinds[k] = true end
       local filters = { includeDispelTypes = kinds, excludeSpellIDs = LEAVE }
-      if not c.slots[i] then
-        c.slots[i] = true
-        c:AddAuraSlot(Key(i), "HARMFUL", { sortMethod = 0, sortDirection = 0, candidateFilters = filters,
-          initializeFrame = function(ab)
-            if InCombatLockdown() then M.cureLate = true; return end
-            Dress(c, ab, i)
-          end })
+      if not s.slots[i] then
+        -- the game swallows errors in here, so carry them out ourselves
+        local ok, err = false, "the game made no debuff button"
+        box:AddAuraSlot(Key(i), "HARMFUL", { sortMethod = 0, sortDirection = 0, candidateFilters = filters,
+          initializeFrame = function(ab) ok, err = pcall(Dress, ab, s.spots[i]) end })
+        if not ok then error(err, 0) end
+        s.slots[i] = true
       else
-        c:SetAuraSlotCandidateFilters(Key(i), filters)
-        local ab = c:GetAuraSlotFrame(Key(i))
-        if ab then Dress(c, ab, i) end
+        box:SetAuraSlotCandidateFilters(Key(i), filters)
       end
     end
-    if c.slots[i] then c:SetAuraSlotEnabled(Key(i), cure ~= nil) end
+    if s.slots[i] then box:SetAuraSlotEnabled(Key(i), cure ~= nil) end
   end
-  c.unit = unit
-  c:SetUnit(unit)
-  c:SetEnabled(true)
-  c:Show()
-  c.pulse:Play()
+  s.unit = unit
+  box:SetUnit(unit)
+  box:SetEnabled(true)
+  s:Show()
+  s.pulse:Play()
 end
-
 -- Put a sign on every unit frame there is, for the cures you know now
 function M:CureSync()
   if InCombatLockdown() or self.cureBroken then return end
   self.cures = self:Cures()
-  self.cureLate = nil
   local seen = {}
   if On() and next(self.cures) then
     for _, host in ipairs(M.Hosts()) do
@@ -187,7 +194,7 @@ function M:CureSync()
     end
   end
   for f, c in pairs(self.signs) do
-    if not seen[f] then pcall(c.SetEnabled, c, false); c:Hide() end
+    if not seen[f] then c:Hide(); pcall(c.box.SetEnabled, c.box, false) end
   end
 end
 
@@ -198,8 +205,8 @@ function M:CureMoved(f)
   local unit = Member(f.unit)
   if unit == c.unit then return end
   c.unit = unit
-  if unit then c:SetUnit(unit) end
-  c:SetEnabled(unit ~= nil)
+  if unit then c.box:SetUnit(unit) end
+  c.box:SetEnabled(unit ~= nil)
 end
 
 ---------------------------------------------------------------------------
@@ -256,8 +263,7 @@ function M:WhyCure()
   for _, c in pairs(self.signs) do if c:IsShown() then units[#units + 1] = tostring(c.unit) .. (c:IsVisible() and "" or " (frame hidden)") end end
   table.sort(units)
   say("unit frames found: " .. #M.Hosts() .. ", with a sign ready: " .. (#units > 0 and table.concat(units, ", ") or "none"))
-  if self.cureBroken then say("the game refused: " .. self.cureBroken)
-  elseif self.cureLate then say("partly set up, the rest after combat") end
+  if self.cureBroken then say("the game refused: " .. self.cureBroken) end
   for _, s in ipairs(out) do R:Print(s) end
   return out
 end

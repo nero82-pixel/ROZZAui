@@ -184,7 +184,7 @@ For Myles and Claude to go through together, the next time the game is running. 
 5. Not planned: action bars, healing frames, quest voices (Bartender, VuhDo and Spoken do those).
 
 **Built, not yet seen working in game**
-- Cure warning (2.3.0): the sign on the stock frames in a fight, and that it goes with the debuff. `/rozza cleansecheck`.
+- Cure warning (2.3.1): the sign on the stock frames in a fight, and that it goes with the debuff. `/rozza cleansecheck`.
 - Buffs: a lower rank for low-level targets (1.19.2; the 10-level rule is Classic's), target before food (1.20.6), elixir refused by a stronger buff (1.17.2).
 - Sparkle: on herbs, options per character (1.20.1). Untargeted heals with it on: the friend is testing.
 - Scrolls: left-click, drag and selling at a vendor (Myles tests with the next scroll). `/rozza scrollcheck` after a click tells whether the direct cast or the macro does it.
@@ -489,6 +489,12 @@ Still open, check in game:
 **1.16.2** (/reload): Myles: right-click to turn the camera failed about 40% of the time, wand setting off too.
 - Cause (since 1.13.0): `Move.Attach` turned the mouse on after the alert frames had turned it off, so the invisible proc row (220 x 64, just above the middle of the screen, always shown) swallowed every click there. Alerts are now `quiet = true` in `R:Movable` (procs, pips, skull, breath): no mouse, except while their test runs.
 - Bag glow lasts until you point at the item (Myles's choice): not cleared by closing the bags, kept in the character's record (`rec.fresh`). Turning the setting off and on clears them all.
+
+**2.3.1** (/reload): 2.3.0's cure warning never started: `HookScript(): Cannot assign script handler for 'onshow' (cannot replace a forbidden script handler)`.
+- The source of the template is `Interface/AddOns/Blizzard_AuraContainer/` in Gethe/wow-ui-source, branch forever (`Blizzard_CustomAuraContainer.lua`, `Blizzard_CustomAuraButton.lua`, `Blizzard_AuraContainerUtil.lua`). Read that before changing `Cleanse.lua`.
+- No scripts on the container or its buttons: the pulse and its OnShow are on a frame of ours around it. The buttons are closed to addons after `initializeFrame` while auras are secret (`DenyTaintedAccessWhenAurasAreSecret`): they are pinned once to a spot frame of ours, and we move that. Errors inside `initializeFrame` don't come back to the caller, so we carry them out.
+- `excludeSpellIDs` is ignored for debuffs on friendly units unless the spell is never secret, so Mutating Injection most likely gets a sign after all. No way round it.
+- The test stand-in now refuses the same things. Not confirmed in game.
 
 **2.3.0** (/reload): **Cure warning** (`Modules/Buffs/Cleanse.lua`) in place of 2.2.0's cleanse grid, which only ever was on Myles's PC (in git at 986b460). Myles: "the least intrusive way... flash a party member's stock UI frame with a warning sign". They cure with Clique's hover keys, so ours only warns: no frames of its own, no clicks, no casting.
 - A pulsing sign (`Media/Procs/warning.tga`, from `dev/art/make_warning.py`) on the portrait of PlayerFrame and `PartyFrame.MemberFrame1-4`, in the corner of raid-style frames (`CompactPartyFrameMember`, `CompactRaidGroupNMember`, `CompactRaidFrame`). Tinted by kind. Two cures (druid, priest, shaman): two signs. On by default, per character (`M:Mine().cureWarn`).

@@ -628,7 +628,7 @@ do
   PartyFrame = {}
   for i = 1, 4 do local f = host(); f.unitToken = "party" .. i; f.Portrait = f:CreateTexture(); PartyFrame["MemberFrame" .. i] = f end
   local tank = PartyFrame.MemberFrame1
-  local function slot(f, i) local s = BU.signs[f].__slots["ROZZA_CURE_" .. i]; return s and s.on and s or nil end
+  local function slot(f, i) local s = BU.signs[f].box.__slots["ROZZA_CURE_" .. i]; return s and s.on and s or nil end
   local function kinds(f, i) local o = {}; for k in pairs(slot(f, i).candidates.includeDispelTypes) do o[#o + 1] = k end table.sort(o); return table.concat(o, " ") end
   step("cure warning: no cure, nothing made on the game's frames", function()
     PCLASS = "WARRIOR"; BU:CureSync(); assert(not next(BU.signs))
@@ -637,11 +637,11 @@ do
   step("cure warning: a sign on you and the party, only for what you can remove", function()
     learn("Dispel Magic", 527); FIRE("SPELLS_CHANGED")
     local c = BU.signs[tank]
-    assert(c and BU.signs[PlayerFrame] and c.__unit == "party1" and BU.signs[PlayerFrame].__unit == "player")
+    assert(c and BU.signs[PlayerFrame] and c.box.__unit == "party1" and BU.signs[PlayerFrame].box.__unit == "player")
     assert(kinds(tank, 1) == "Magic" and not slot(tank, 2) and slot(tank, 1).filter == "HARMFUL")
     assert(slot(tank, 1).candidates.excludeSpellIDs[28169], "Mutating Injection isn't offered")
     assert(c.portrait == tank.Portrait)
-    assert(c.__mouse == false and slot(tank, 1).frame.__mouse == false, "takes no clicks")
+    assert(c.__mouse == false and c.box.__mouse == false and slot(tank, 1).frame.__mouse == false, "takes no clicks")
     assert(not tank.__attr and not PlayerFrame.__attr, "the game's frames keep their own clicks")
   end)
   step("cure warning: a second cure gets its own sign", function()
@@ -650,11 +650,11 @@ do
   step("cure warning: nothing is set up in a fight, it catches up after", function()
     local late = host("party2"); CompactPartyFrameMember3 = late
     fight = true; FIRE("GROUP_ROSTER_UPDATE"); FLUSH(); assert(not BU.signs[late])
-    fight = false; FIRE("PLAYER_REGEN_ENABLED"); assert(BU.signs[late] and BU.signs[late].__unit == "party2" and not BU.signs[late].portrait)
+    fight = false; FIRE("PLAYER_REGEN_ENABLED"); assert(BU.signs[late] and BU.signs[late].box.__unit == "party2" and not BU.signs[late].portrait)
   end)
   step("cure warning: raid-style frame handed to someone else mid-fight", function()
     local f = CompactPartyFrameMember3
-    fight = true; f.unit = "party4"; BU:CureMoved(f); assert(BU.signs[f].__unit == "party4")
+    fight = true; f.unit = "party4"; BU:CureMoved(f); assert(BU.signs[f].box.__unit == "party4")
     f.unit = "nameplate3"; BU:CureMoved(f); assert(BU.signs[f].unit == nil)
     fight = false; FIRE("PLAYER_REGEN_ENABLED"); assert(not BU.signs[f]:IsShown(), "not a group member: no sign")
     CompactPartyFrameMember3 = nil
@@ -662,7 +662,7 @@ do
   step("cure warning: raid frames too", function()
     CompactRaidGroup2Member5, CompactRaidFrame7 = host("raid10"), host("raid7")
     FIRE("GROUP_ROSTER_UPDATE"); FLUSH()
-    assert(BU.signs[CompactRaidGroup2Member5].__unit == "raid10" and BU.signs[CompactRaidFrame7].__unit == "raid7")
+    assert(BU.signs[CompactRaidGroup2Member5].box.__unit == "raid10" and BU.signs[CompactRaidFrame7].box.__unit == "raid7")
     CompactRaidGroup2Member5, CompactRaidFrame7 = nil, nil
   end)
   step("cure warning: test shows it, a fight ends it", function()
@@ -677,6 +677,19 @@ do
   step("cure warning: paladin, all kinds in one sign", function()
     PCLASS = "PALADIN"; learn("Purify", 1152); FIRE("SPELLS_CHANGED"); assert(kinds(tank, 1) == "Disease Poison" and not slot(tank, 2))
     learn("Cleanse", 4987); FIRE("SPELLS_CHANGED"); assert(kinds(tank, 1) == "Disease Magic Poison")
+  end)
+  step("cure warning: an error while dressing the game's button is caught too", function()
+    local had, errs, cc = BU.signs, #R.errors, CreateColor
+    BU.signs = {}; CreateColor = function() error("no colours") end
+    BU:CureSync(); CreateColor = cc
+    assert(BU.cureBroken and BU.cureBroken:find("no colours") and #R.errors == errs + 1)
+    for _, s in pairs(BU.signs) do assert(not s:IsShown()) end
+    BU.signs, BU.cureBroken = had, nil
+    table.remove(R.errors)
+  end)
+  step("cure warning: the stand-in refuses what the game refuses", function()
+    assert(not pcall(function() BU.signs[tank].box:HookScript("OnShow", function() end) end))
+    assert(not pcall(function() slot(tank, 1).frame:ClearAllPoints() end))
   end)
   step("cure warning: the game refuses: one error, nothing left behind", function()
     local cf, had, errs = CreateFrame, BU.signs, #R.errors

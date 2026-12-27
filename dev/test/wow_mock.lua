@@ -368,12 +368,22 @@ function ClearOverrideBindings(owner) BINDS = {}; if _clear then _clear(owner) e
 -- the game's own debuff drawing: frames are made straight away, as out of combat
 function CreateColor(r, g, b, a) return { r = r, g = g, b = b, a = a } end
 Enum.CustomAuraButtonDispelTypeTextureStyle = { PreserveAsset = 3 }
+function NoScripts(f) for _, k in ipairs({ "SetScript", "HookScript" }) do f[k] = function() error("Cannot assign script handler (cannot replace a forbidden script handler)") end end end
+do
+  local cf = CreateFrame
+  function CreateFrame(kind, ...) local f = cf(kind, ...); if kind == "AuraContainer" then NoScripts(f) end return f end
+end
 function Methods.AddAuraSlot(s, key, filter, o)
   s.__slots = s.__slots or {}
   assert(not s.__slots[key], "slot added twice")
   local ab = newObj("Button", nil, s)
+  NoScripts(ab)
   s.__slots[key] = { frame = ab, filter = filter, candidates = o.candidateFilters, on = true }
-  o.initializeFrame(ab)
+  pcall(o.initializeFrame, ab) -- the game calls it securely: an error doesn't come back
+  -- then it closes the button to addons (in the game: while auras are secret)
+  for _, k in ipairs({ "ClearAllPoints", "SetPoint", "SetAllPoints", "SetSize", "EnableMouse", "AddDispelTypeTexture" }) do
+    ab[k] = function() error("aura button is restricted: " .. k) end
+  end
 end
 function Methods.SetAuraSlotCandidateFilters(s, key, f) s.__slots[key].candidates = f end
 function Methods.GetAuraSlotFrame(s, key) return s.__slots[key].frame end
