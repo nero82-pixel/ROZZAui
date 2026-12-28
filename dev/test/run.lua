@@ -174,6 +174,20 @@ step("dock click", function() R.Dock.buttons[1].__scripts.OnClick(R.Dock.buttons
 step("strip slots", function() for _, c in ipairs(R.Strip.cells) do if c.__scripts.OnEnter then c.__scripts.OnEnter(c) end end end)
 step("rcut", function() SlashCmdList.ROZZAECON() end)
 step("modifier", function() FIRE("MODIFIER_STATE_CHANGED", "LSHIFT", 1) end)
+step("shift redraws item tooltips only, never a unit's", function()
+  local G, n, data = GameTooltip, 0, nil
+  local shown, redraw, get, was = rawget(G, "IsShown"), rawget(G, "RefreshData"), rawget(G, "GetPrimaryTooltipData"), issecretvalue
+  G.IsShown = function() return true end
+  G.RefreshData = function() n = n + 1 end
+  G.GetPrimaryTooltipData = function() return data end
+  local function press(d) data, n = d, 0; FIRE("MODIFIER_STATE_CHANGED", "LSHIFT", 1); return n end
+  local item, unit, none = press({ type = 0 }), press({ type = 2 }), press(nil)
+  issecretvalue = function(v) return v == 0 end
+  local hidden = press({ type = 0 })
+  issecretvalue = was
+  G.IsShown, G.RefreshData, G.GetPrimaryTooltipData = shown, redraw, get
+  assert(item == 1, "an item is redrawn"); assert(unit == 0, "a unit isn't"); assert(none == 0, "plain text isn't"); assert(hidden == 0, "a hidden kind isn't")
+end)
 step("item info", function() FIRE("GET_ITEM_INFO_RECEIVED", 10); FLUSH() end)
 print("strip texts:")
 for _, c in ipairs(R.Strip.cells) do print("   ", (c.text.__text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))) end

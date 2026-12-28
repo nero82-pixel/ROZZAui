@@ -93,10 +93,18 @@ function M:OnEnable(db)
   end)
   R:Listen("PRICES_CHANGED", function() if R.CraftPanel.frame and R.CraftPanel.frame:IsShown() then R.CraftPanel:Refresh() end end)
 
-  -- Shift shows a full-stack column: refresh the tooltip when it changes
+  -- Shift shows a full-stack column: refresh the tooltip when it changes.
+  -- Items only: redrawn by an addon, a unit's tooltip fails on its hidden name
+  -- colour, and pcall doesn't catch that (the game reports it itself).
+  local function ItemShown()
+    local data = GameTooltip:GetPrimaryTooltipData()
+    local kind = data and data.type
+    return kind ~= nil and not R.IsSecret(kind) and kind == Enum.TooltipDataType.Item
+  end
   R:On("MODIFIER_STATE_CHANGED", function(key)
     if (key == "LSHIFT" or key == "RSHIFT") and GameTooltip:IsShown() and GameTooltip.RefreshData then
-      pcall(GameTooltip.RefreshData, GameTooltip)
+      local ok, item = pcall(ItemShown)
+      if ok and item then pcall(GameTooltip.RefreshData, GameTooltip) end
     end
   end)
 
