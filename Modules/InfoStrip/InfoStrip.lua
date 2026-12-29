@@ -35,6 +35,48 @@ local function Durability()
   return any and lowest or nil
 end
 
+-- Rallying Cry of the Dragonslayer (2 hours). The game's own buff timer rounds
+-- to whole hours for a long while; the real end time is in the buff itself.
+-- In a fight the game can hide buffs, so there the last end time seen counts on.
+local CRY, CRY_IDS = "Rallying Cry of the Dragonslayer", { 22888, 355363, 1304452 }
+local cryEnds
+
+local function CryAura()
+  local U = C_UnitAuras
+  if not U then return nil end
+  if U.GetPlayerAuraBySpellID then
+    for _, id in ipairs(CRY_IDS) do
+      local ok, a = pcall(U.GetPlayerAuraBySpellID, id)
+      if ok and a then return a end
+    end
+  end
+  if U.GetAuraDataBySpellName then
+    local ok, a = pcall(U.GetAuraDataBySpellName, "player", CRY, "HELPFUL")
+    if ok then return a end
+  end
+end
+
+-- Seconds left, or nil without the buff
+function M:CryLeft()
+  local a = CryAura()
+  if a then
+    local e = a.expirationTime
+    if not R.IsSecret(e) and type(e) == "number" and e > 0 then cryEnds = e end
+  elseif not InCombatLockdown() then
+    cryEnds = nil
+  end
+  local left = cryEnds and cryEnds - GetTime()
+  if left and left > 0 then return left end
+end
+
+local function CryClock(sec)
+  sec = math.floor(sec)
+  local h, m = math.floor(sec / 3600), math.floor(sec % 3600 / 60)
+  if h > 0 then return ("%dh %02dm"):format(h, m) end
+  if m >= 10 then return m .. "m" end
+  return ("%d:%02d"):format(m, sec % 60)
+end
+
 local function CharName(c)
   local cc = c.rec.class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[c.rec.class]
   return cc and ("|c" .. cc.colorStr .. c.name .. "|r") or c.name
@@ -169,6 +211,21 @@ function M:OnEnable()
     tooltip = function(lines)
       table.insert(lines, "Lowest item durability")
       return "Durability"
+    end,
+  })
+
+  -- only there while you have the buff
+  R.Strip:AddSlot("rallyingcry", {
+    order = 32, hold = true,
+    text = function()
+      local left = M:CryLeft()
+      if not left then return false end
+      return T.Hex("muted", "Rallying Cry ") .. T.Hex(left < 600 and "warn" or "text", CryClock(left))
+    end,
+    tooltip = function(lines)
+      local left = M:CryLeft()
+      if left then table.insert(lines, { "Time left", CryClock(left) }) end
+      return CRY
     end,
   })
 end

@@ -490,6 +490,8 @@ Still open, check in game:
 - Cause (since 1.13.0): `Move.Attach` turned the mouse on after the alert frames had turned it off, so the invisible proc row (220 x 64, just above the middle of the screen, always shown) swallowed every click there. Alerts are now `quiet = true` in `R:Movable` (procs, pips, skull, breath): no mouse, except while their test runs.
 - Bag glow lasts until you point at the item (Myles's choice): not cleared by closing the bags, kept in the character's record (`rec.fresh`). Turning the setting off and on clears them all.
 
+**2.4.0** (/reload): Myles: Rallying Cry of the Dragonslayer shows 2h for ages. New info strip slot `rallyingcry` (InfoStrip.lua) with the real time left from the buff's `expirationTime`, only there while you have it. Spell ids 22888, 355363, 1304452 (all 2 hours), then by name. In a fight, where buffs can be hidden, it counts on from the last end time seen. Not yet seen in game.
+
 **2.3.2** (/reload): Swatter showed `UnitPlayerControlled ... Secret values are only allowed during untainted execution`: Shift (Economy.lua, full-stack column) redrew every tooltip, and on a unit whose identity is hidden the game's own colour code fails when an addon starts it. pcall doesn't help, because the redraw runs through `securecallfunction`, which reports errors itself. Now only item tooltips are redrawn. Never call `GameTooltip:RefreshData()` on a unit.
 
 **2.3.1** (/reload): 2.3.0's cure warning never started: `HookScript(): Cannot assign script handler for 'onshow' (cannot replace a forbidden script handler)`.

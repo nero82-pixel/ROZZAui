@@ -174,6 +174,32 @@ step("dock click", function() R.Dock.buttons[1].__scripts.OnClick(R.Dock.buttons
 step("strip slots", function() for _, c in ipairs(R.Strip.cells) do if c.__scripts.OnEnter then c.__scripts.OnEnter(c) end end end)
 step("rcut", function() SlashCmdList.ROZZAECON() end)
 step("modifier", function() FIRE("MODIFIER_STATE_CHANGED", "LSHIFT", 1) end)
+step("rallying cry: the real time left", function()
+  local U, gt, fight, was = C_UnitAuras, GetTime, InCombatLockdown, issecretvalue
+  local by, nm = U.GetPlayerAuraBySpellID, U.GetAuraDataBySpellName
+  local now, inFight, aura = 1000, false, nil
+  GetTime = function() return now end; InCombatLockdown = function() return inFight end
+  U.GetPlayerAuraBySpellID = function(id) if id == 355363 then return aura end end
+  U.GetAuraDataBySpellName = function() end
+  local slot; for _, s in ipairs(R.Strip.slots) do if s.id == "rallyingcry" then slot = s end end
+  local function text() local t = slot.text(); return t and t:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "") end
+  local function is(want) local got = text(); assert(got == want, tostring(got)) end
+  is(false)
+  aura = { expirationTime = now + 7200 }; is("Rallying Cry 2h 00m")
+  now = now + 779; is("Rallying Cry 1h 47m")
+  inFight = true; aura = nil; now = now + 60; is("Rallying Cry 1h 46m") -- hidden in a fight: counts on
+  issecretvalue = function(v) return v == "SECRET" end
+  aura = { expirationTime = "SECRET" }; now = now + 60; is("Rallying Cry 1h 45m")
+  issecretvalue = was
+  inFight = false; aura = { expirationTime = now + 2700 }; is("Rallying Cry 45m")
+  local lines = {}; assert(slot.tooltip(lines) == "Rallying Cry of the Dragonslayer" and lines[1][2] == "45m")
+  aura = { expirationTime = now + 65 }; is("Rallying Cry 1:05")
+  now = now + 66; is(false)
+  aura = { expirationTime = now + 7200 }; is("Rallying Cry 2h 00m"); aura = nil; is(false)
+  U.GetAuraDataBySpellName = function(_, n) if n == "Rallying Cry of the Dragonslayer" then return { expirationTime = now + 3600 } end end
+  is("Rallying Cry 1h 00m"); U.GetAuraDataBySpellName = function() end; is(false)
+  GetTime, InCombatLockdown, U.GetPlayerAuraBySpellID, U.GetAuraDataBySpellName = gt, fight, by, nm
+end)
 step("shift redraws item tooltips only, never a unit's", function()
   local G, n, data = GameTooltip, 0, nil
   local shown, redraw, get, was = rawget(G, "IsShown"), rawget(G, "RefreshData"), rawget(G, "GetPrimaryTooltipData"), issecretvalue
