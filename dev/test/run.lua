@@ -185,19 +185,19 @@ step("rallying cry: the real time left", function()
   local function text() local t = slot.text(); return t and t:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "") end
   local function is(want) local got = text(); assert(got == want, tostring(got)) end
   is(false)
-  aura = { expirationTime = now + 7200 }; is("Rallying Cry 2h 00m")
-  now = now + 779; is("Rallying Cry 1h 47m")
-  inFight = true; aura = nil; now = now + 60; is("Rallying Cry 1h 46m") -- hidden in a fight: counts on
+  aura = { expirationTime = now + 7200 }; is("Ony 2h 00m")
+  now = now + 779; is("Ony 1h 47m")
+  inFight = true; aura = nil; now = now + 60; is("Ony 1h 46m") -- hidden in a fight: counts on
   issecretvalue = function(v) return v == "SECRET" end
-  aura = { expirationTime = "SECRET" }; now = now + 60; is("Rallying Cry 1h 45m")
+  aura = { expirationTime = "SECRET" }; now = now + 60; is("Ony 1h 45m")
   issecretvalue = was
-  inFight = false; aura = { expirationTime = now + 2700 }; is("Rallying Cry 45m")
+  inFight = false; aura = { expirationTime = now + 2700 }; is("Ony 45m")
   local lines = {}; assert(slot.tooltip(lines) == "Rallying Cry of the Dragonslayer" and lines[1][2] == "45m")
-  aura = { expirationTime = now + 65 }; is("Rallying Cry 1:05")
+  aura = { expirationTime = now + 65 }; is("Ony 1:05")
   now = now + 66; is(false)
-  aura = { expirationTime = now + 7200 }; is("Rallying Cry 2h 00m"); aura = nil; is(false)
+  aura = { expirationTime = now + 7200 }; is("Ony 2h 00m"); aura = nil; is(false)
   U.GetAuraDataBySpellName = function(_, n) if n == "Rallying Cry of the Dragonslayer" then return { expirationTime = now + 3600 } end end
-  is("Rallying Cry 1h 00m"); U.GetAuraDataBySpellName = function() end; is(false)
+  is("Ony 1h 00m"); U.GetAuraDataBySpellName = function() end; is(false)
   GetTime, InCombatLockdown, U.GetPlayerAuraBySpellID, U.GetAuraDataBySpellName = gt, fight, by, nm
 end)
 step("shift redraws item tooltips only, never a unit's", function()

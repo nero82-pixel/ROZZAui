@@ -220,7 +220,7 @@ function M:OnEnable()
     text = function()
       local left = M:CryLeft()
       if not left then return false end
-      return T.Hex("muted", "Rallying Cry ") .. T.Hex(left < 600 and "warn" or "text", CryClock(left))
+      return T.Hex("muted", "Ony ") .. T.Hex(left < 600 and "warn" or "text", CryClock(left))
     end,
     tooltip = function(lines)
       local left = M:CryLeft()
