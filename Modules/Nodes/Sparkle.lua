@@ -8,6 +8,12 @@
 -- That takes a few game settings. Yours are kept and put back when the sparkle is
 -- turned off and every time you log out, so removing the addon leaves nothing.
 -- The game does the looking and the animating: nothing here runs every frame.
+--
+-- The catch, a fault of the game's: while it has a person as its interact target
+-- and you have no target, your heals and buffs go to them instead of you (and
+-- show as out of range). So we let go of the settings as soon as it picks
+-- anyone, in every fight, and where you rest. After someone was picked we look
+-- again once you've moved on.
 local _, R = ...
 local T, W = R.T, R.W
 local IsSecret = R.IsSecret
@@ -192,10 +198,49 @@ function M:SparkleOn()
   return true
 end
 
+-- Did the game pick a person (or something it won't name)? A corpse can't be buffed.
+local function Someone(picked)
+  local guid = UnitGUID("softinteract")
+  if IsSecret(guid) then return true end
+  if guid == nil then guid = picked end
+  if IsSecret(guid) then return true end
+  if type(guid) ~= "string" or guid == "" or guid:find("^GameObject") then return false end
+  local dead = UnitIsDead("softinteract")
+  return IsSecret(dead) or not dead
+end
+
+-- May the game look for nodes now? If not, why not
+function M:Looking()
+  if self.sparkFight then return false, "you're in a fight" end
+  if self.sparkAside then return false, "someone was near" end
+  local rest = IsResting and IsResting()
+  if not IsSecret(rest) and rest then return false, "you're resting" end
+  return true
+end
+
+local LOOK_AGAIN = 5 -- seconds, and only once you've moved
+function M:StepAside()
+  self.sparkAside = (self.sparkAsides or 0) + 1
+  self.sparkAsides = self.sparkAside
+  self.sparkMoved, self.sparkOnMove = self.sparkMoving, nil
+  lastGUID = nil
+  self:ApplySparkle()
+  self:AgainSoon()
+end
+function M:AgainSoon()
+  local n = self.sparkAside
+  R:After(LOOK_AGAIN, function()
+    if not n or n ~= M.sparkAside then return end
+    if not M.sparkMoved then M.sparkOnMove = true; return end -- standing by them: wait until you walk
+    M.sparkAside = nil
+    M:ApplySparkle()
+  end)
+end
+
 function M:LookNear()
   if self.sparkTest then return end
   self.sparkWait = nil
-  local kind = self:SparkleOn() and self:Near()
+  local kind = self:SparkleOn() and self:Looking() and self:Near()
   if not (kind and self:Spark()[kind == "herb" and "sparkHerbs" or "sparkOre"]) then return self:DropSparkle() end
   local plate = Plate("softinteract")
   if plate then self:HangSparkle(plate) else self:DropSparkle(); self.sparkWait = true end -- its nameplate is on the way
@@ -205,7 +250,7 @@ end
 -- The game settings: ours while it's on, yours otherwise (Core/Game.lua)
 ---------------------------------------------------------------------------
 function M:ApplySparkle()
-  if self:SparkleOn() then R.Game:Hold("sparkle", GAME, ATLEAST) else R.Game:Release("sparkle") end
+  if self:SparkleOn() and self:Looking() then R.Game:Hold("sparkle", GAME, ATLEAST) else R.Game:Release("sparkle") end
   if not InCombatLockdown() then self:LookNear() end
 end
 
@@ -232,6 +277,10 @@ function M:WhySparkle()
   local on, rival = self:SparkleOn()
   R:Print("sparkle: " .. (on and "on" or rival and "waiting, " .. rival .. " is on" or "off")
     .. "  |  herbs " .. (self:Spark().sparkHerbs and "yes" or "no") .. ", ore " .. (self:Spark().sparkOre and "yes" or "no"))
+  local looking, why = self:Looking()
+  if on and not looking then R:Print("paused, because " .. why .. ": it starts again by itself") end
+  local own = R.db.gameWas and R.db.gameWas.SoftTargetInteract or (not (on and looking) and R.Game.Read("SoftTargetInteract"))
+  if own == "3" or own == "2" then R:Print("your own Enable Interact Key is on (Options > Controls): with it, heals and buffs can go to people near you") end
   local kind, id, name = self:Near()
   R:Print("the game's pick: " .. (id and ((name or "name hidden") .. ", object " .. id .. ", " .. (kind or "not a herb or ore I know")) or "nothing, or not an object"))
   local ok, locked = pcall(function() return C_NamePlate.GetNamePlateForUnit("softinteract", true) end)
@@ -268,21 +317,31 @@ function M:BuildSparkleOptions(outer)
   W.Button(L.card("Test", "Shows it in the middle of the screen for 15 seconds."), "Test", "primary", function() M:TestSparkle() end, 80):SetPoint("RIGHT", -12, 0)
   L.caps("Good to know")
   L.card("Game settings", "This turns on the game's Interact Key targeting. Your own settings come back when you turn it off or log out.", 12)
+  L.card("Pauses by itself", "Near people, in fights and where you rest. Otherwise the game can give them your heals and buffs.", 12)
   scroll:SetContentHeight(-L.y + 40)
 end
 
 function M:EnableSparkle()
   R:On("PLAYER_SOFT_INTERACT_CHANGED", function(...)
     -- (old, new); the new one is nothing when you walk away
-    lastGUID = Plain((select(select("#", ...) >= 2 and 2 or 1, ...)))
-    M:LookNear()
+    local picked = select(select("#", ...) >= 2 and 2 or 1, ...)
+    lastGUID = Plain(picked)
+    if M:SparkleOn() and M:Looking() and Someone(picked) then M:StepAside() else M:LookNear() end
   end)
+  R:On("PLAYER_STARTED_MOVING", function()
+    M.sparkMoving, M.sparkMoved = true, true
+    if M.sparkOnMove then M.sparkOnMove = nil; M:AgainSoon() end
+  end)
+  R:On("PLAYER_STOPPED_MOVING", function() M.sparkMoving = false end)
+  R:On("PLAYER_UPDATE_RESTING", function() M:ApplySparkle() end)
+  -- (this comes just before the game locks its settings for the fight)
+  R:On("PLAYER_REGEN_DISABLED", function() M.sparkFight = true; M:ApplySparkle(); M:LookNear() end)
   R:On("NAME_PLATE_UNIT_ADDED", function() if M.sparkWait then M:LookNear() end end)
   R:On("NAME_PLATE_UNIT_REMOVED", function(unit)
     if M.sparkOn and not M.sparkTest and Plate(unit) == M.sparkOn then M:DropSparkle(); M.sparkWait = true end
   end)
-  R:On("PLAYER_REGEN_ENABLED", function() M:ApplySparkle() end)
-  R:On("PLAYER_ENTERING_WORLD", function() lastGUID = nil; R:After(1, function() M:ApplySparkle() end) end)
+  R:On("PLAYER_REGEN_ENABLED", function() M.sparkFight = false; M:ApplySparkle() end)
+  R:On("PLAYER_ENTERING_WORLD", function() lastGUID, M.sparkAside, M.sparkOnMove, M.sparkMoving = nil, nil, nil, false; M.sparkFight = InCombatLockdown() and true or false; R:After(1, function() M:ApplySparkle() end) end)
   local on, rival = self:SparkleOn()
   if not on and rival then self:SparkleChanged() end
 end

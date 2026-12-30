@@ -2827,6 +2827,28 @@ do -- the sparkle
     fight = true; N:Spark().sparkHerbs, N:Spark().sparkOre = false, false; N:SparkleChanged(); assert(CV.SoftTargetInteract == "3", "not in a fight")
     fight = false; FIRE("PLAYER_REGEN_ENABLED"); assert(yours() and not R.db.gameWas)
   end)
+  step("sparkle: lets go near people, in fights and where you rest", function()
+    local dead, rest, isDead, resting = UnitIsDead, IsResting, false, false
+    UnitIsDead = function(u) if u == "softinteract" then return isDead end return dead(u) end
+    IsResting = function() return resting end
+    local function held() return CV.SoftTargetInteract == "3" end
+    local function npc() GUID, NAME, PLATE = "Creature-0-6925-0-11-843-00001", "Gina MacGregor", plate; FIRE("PLAYER_SOFT_INTERACT_CHANGED", nil, GUID) end
+    N:Spark().sparkHerbs = true; N:SparkleChanged(); near(1618, "Peacebloom", plate); assert(held() and N.sparkOn == plate)
+    npc(); assert(yours() and not N.sparkOn and not R.db.gameWas, "let go at once")
+    near(nil); FLUSH(); assert(yours(), "standing by them: stays off")
+    SlashCmdList.ROZZAUI("sparklecheck")
+    FIRE("PLAYER_STARTED_MOVING"); assert(yours()); FLUSH(); assert(held(), "moved on: looks again")
+    npc(); assert(yours(), "still them"); FIRE("PLAYER_STOPPED_MOVING"); near(nil); FLUSH(); assert(held(), "was walking when they were picked")
+    near(1618, "Peacebloom", plate); assert(N.sparkOn == plate)
+    isDead = true; npc(); assert(held(), "a corpse is fine"); isDead = false
+    near(1618, "Peacebloom", plate)
+    FIRE("PLAYER_REGEN_DISABLED"); fight = true; assert(yours() and not N.sparkOn, "off for the fight")
+    fight = false; FIRE("PLAYER_REGEN_ENABLED"); assert(held() and N.sparkOn == plate, "back after it")
+    resting = true; FIRE("PLAYER_UPDATE_RESTING"); assert(yours() and not N.sparkOn, "resting")
+    resting = false; FIRE("PLAYER_UPDATE_RESTING"); assert(held())
+    N:Spark().sparkHerbs = false; N:SparkleChanged(); npc(); assert(yours() and not N.sparkAside, "off: not our business")
+    near(nil); UnitIsDead, IsResting = dead, rest
+  end)
   step("sparkle: a longer distance of yours stays", function()
     CV.nameplateGameObjectMaxDistance = "60"; N:Spark().sparkHerbs = true; N:SparkleChanged()
     assert(CV.nameplateGameObjectMaxDistance == "60" and R.db.gameWas.nameplateGameObjectMaxDistance == nil)
